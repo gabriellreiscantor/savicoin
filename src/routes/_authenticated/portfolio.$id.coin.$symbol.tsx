@@ -157,32 +157,33 @@ function CoinConfigPage() {
         )}
       </Section>
 
-      <Section title="stop loss (por moeda)" hint="Valor absoluto em USDT. Prevalece sobre o SL % do portfólio.">
-        <div className="flex items-center gap-3">
+      <Section title="stop loss (por moeda)" hint="Compare com o orçamento da grade. Stop muito acima disso só age depois do estrago — proteção de fachada.">
+        <div className="flex items-center gap-3 flex-wrap">
           <NumberInput value={cfg.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
           <SlIndicator tone={slT} slUsd={cfg.sl_usd} orc={orc} />
         </div>
+        <Helper>
+          Orçamento da grade neste lado: <span className="mono">${orc.toFixed(2)}</span>. SL menor que a grade limita a perda por ciclo.
+        </Helper>
         {suggestedSl != null && (
           <button className="mt-2 text-[11px] text-[color:var(--accent-gold)] underline underline-offset-2"
             onClick={() => upd("sl_usd", suggestedSl)}>
             usar sugerido: ${suggestedSl}
           </button>
         )}
-        <p className="mt-2 text-[11px] text-[color:var(--fg-muted)]">
-          No CoinTech2u o padrão (1ª ordem 4, SL 100) só corta depois de 25× a ordem inicial — stops altos demais não protegem nada.
-        </p>
       </Section>
 
-      <Section title="dobrar 1ª ordem (recuperação)" hint="Martingale entre ciclos. Após um SL naquele lado, o próximo ciclo abre com 1ª ordem em dobro. Volta ao normal após um TP.">
+      <Section title="dobrar 1ª ordem (recuperação)" hint="Após um SL naquele lado, o próximo ciclo abre com 1ª ordem em dobro. Volta ao normal após um TP.">
         <Row label="LONG" disabled={cfg.posicao === "short"}>
           <PillSwitch value={cfg.dobrar_long} onChange={(v) => upd("dobrar_long", v)} />
         </Row>
         <Row label="SHORT" disabled={cfg.posicao === "long"}>
           <PillSwitch value={cfg.dobrar_short} onChange={(v) => upd("dobrar_short", v)} />
         </Row>
+        <Helper>Recupera mais rápido E afunda mais rápido. Dobra o orçamento de pior caso daquele lado.</Helper>
         {(cfg.dobrar_long || cfg.dobrar_short) && (
           <div className="mt-3 rounded-[8px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-2.5 text-[11px] text-[color:var(--loss)]">
-            Recupera mais rápido e afunda mais rápido. O orçamento de pior caso <b>dobra</b> nesse lado com isto ativo.
+            Com recuperação ativa, um único stop faz o próximo ciclo abrir com o dobro de risco.
           </div>
         )}
       </Section>
