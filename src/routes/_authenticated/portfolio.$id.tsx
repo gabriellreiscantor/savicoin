@@ -5,8 +5,9 @@ import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
+import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { toast } from "sonner";
-import { ChevronLeft, Play, History, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -24,14 +25,24 @@ function PortfolioPage() {
   const [moedas, setMoedas] = useState<Moeda[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [prices, setPrices] = useState<Record<string, number>>({});
+  const [configs, setConfigs] = useState<Record<string, any>>({});
+  const [estrategias, setEstrategias] = useState<Record<string, any>>({});
 
   async function load() {
-    const [{ data: pd }, { data: md }, { data: od }] = await Promise.all([
+    const [{ data: pd }, { data: md }, { data: od }, { data: cd }, { data: ed }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("id", id).maybeSingle(),
       supabase.from("moedas_estado").select("*").eq("portfolio_id", id).order("symbol"),
       supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(60),
+      supabase.from("moedas_config").select("*").eq("portfolio_id", id),
+      supabase.from("config_estrategias").select("*"),
     ]);
     setP(pd); setMoedas(md ?? []); setOrdens((od ?? []) as any);
+    const cMap: Record<string, any> = {};
+    for (const c of (cd ?? []) as any[]) cMap[c.symbol] = c;
+    setConfigs(cMap);
+    const eMap: Record<string, any> = {};
+    for (const e of (ed ?? []) as any[]) eMap[e.estrategia] = e;
+    setEstrategias(eMap);
   }
 
   useEffect(() => {
@@ -244,7 +255,8 @@ function PortfolioPage() {
         </div>
         <div className="grid gap-2">
           {moedas.map((m, i) => (
-            <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i} />
+            <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
+              portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
           ))}
         </div>
       </section>
@@ -387,7 +399,8 @@ function Stat({ label, value, tone, tip }: { label: string; value: string; tone:
   );
 }
 
-function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: string; livePrice?: number; index: number }) {
+function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { m: any; portfolioId: string; livePrice?: number; index: number; portfolio?: any; cfg?: any; est?: any }) {
+  const [anatOpen, setAnatOpen] = useState(false);
   const cascade = useCascade(index);
   const [busy, setBusy] = useState(false);
   async function toggle(field: "toggle_first_order" | "toggle_next_order", value: boolean) {
@@ -514,6 +527,47 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
           )}
         </div>
       )}
+
+      {cfg && est && portfolio && (() => {
+        const first = Math.max(Number(cfg.first_order_long_usd) || 0, Number(cfg.first_order_short_usd) || 0) || 1;
+        const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
+        const banca = Number(portfolio.capital_usd ?? 0) || first * 20;
+        const hedge = cfg.posicao === "long+short" && !!portfolio.hedge_mode;
+        const a = anatomiaLucro(first, perfil, 1, banca, hedge);
+        const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+        return (
+          <div className="mt-3 border-t border-[color:var(--hairline)] pt-2">
+            <button onClick={() => setAnatOpen((o) => !o)}
+              className="flex w-full items-center justify-between caps text-[9px] text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
+              <span>anatomia do lucro</span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className={`mono ${a.resultado >= 0 ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}>
+                  {a.resultado >= 0 ? "+" : ""}{fmt(a.resultado)}/mês
+                </span>
+                <ChevronDown size={11} className={`transition ${anatOpen ? "rotate-180" : ""}`} />
+              </span>
+            </button>
+            {anatOpen && (
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[10px]">
+                <span className="text-[color:var(--fg-muted)]">tp direto</span>
+                <span className="mono text-right">{fmt(a.tp_direto_usd)}</span>
+                <span className="text-[color:var(--fg-muted)]">tp c/ camadas</span>
+                <span className="mono text-right">{fmt(a.tp_camadas_min)}–{fmt(a.tp_camadas_max)}</span>
+                <span className="text-[color:var(--fg-muted)]">perda por stop</span>
+                <span className="mono text-right text-[color:var(--loss)]">−{fmt(a.stop_usd)}</span>
+                <span className="text-[color:var(--fg-muted)]">ciclos/mês</span>
+                <span className="mono text-right">{Math.round(a.ciclos_mes)}</span>
+                <span className="text-[color:var(--fg-muted)]">taxas/mês</span>
+                <span className="mono text-right text-[color:var(--fg-secondary)]">−{fmt(a.taxas)}</span>
+                <span className="text-[color:var(--fg-muted)]">% da banca</span>
+                <span className={`mono text-right ${a.resultado >= 0 ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}>
+                  {a.resultado_pct_banca >= 0 ? "+" : ""}{a.resultado_pct_banca.toFixed(2)}%
+                </span>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }
