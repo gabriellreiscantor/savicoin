@@ -559,6 +559,26 @@ function NewPortfolioWizard() {
             )}
           </div>
 
+          {/* Risk sliders */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">risco e guards</h2>
+            <div className="mt-3 space-y-4 text-sm">
+              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
+                slug="sl"
+                helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%"
+                slug="equity-guard"
+                helper={`Se o portfólio cair até $${((capital * cutLossPct) / 100).toFixed(0)}, o robô fecha tudo e para sozinho. Sua perda máxima absoluta.`} />
+              <Slider label="profit transfer (equity ≥)" value={profitPct} onChange={setProfitPct} min={105} max={200} suffix="%"
+                slug="profit-guard"
+                helper={`Ao atingir $${((capital * profitPct) / 100).toFixed(0)}, o lucro é transferido para sua Funding wallet — fora do alcance do robô.`} />
+              <Slider label="perda máxima do dia" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} suffix="% do capital"
+                slug="circuit-breaker"
+                helper={`Se os stops do dia somarem $${((capital * perdaDiaPct) / 100).toFixed(0)}, o robô pausa por 24h. Evita dia de fúria do mercado.`} />
+            </div>
+          </div>
+
+
           {/* V4 · item 9a — TP piso bloqueante */}
           {tpAbaixoPiso && (
             <div className="rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-4 text-[12px] text-[color:var(--loss)] flex items-start gap-2">
