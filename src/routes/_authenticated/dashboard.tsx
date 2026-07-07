@@ -205,8 +205,9 @@ function StatusBadge({ status, dry }: { status: string; dry: boolean }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${map[status]}`}>{status.toLowerCase()}</span>
-      <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+      <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
         {dry ? "dry run" : "live"}
+        <InfoTip slug={dry ? "dry-run" : undefined} text={dry ? "Modo simulado: preços reais, decisões reais, ZERO dinheiro real. Nada é enviado à exchange." : "Modo ao vivo: ordens reais enviadas à Bybit com seu capital."} />
       </span>
     </div>
   );
