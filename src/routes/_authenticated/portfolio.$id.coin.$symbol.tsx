@@ -20,6 +20,7 @@ function CoinConfigPage() {
   const [portfolio, setPortfolio] = useState<any>(null);
   const [minOrderUsd, setMinOrderUsd] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [atrPct1h, setAtrPct1h] = useState<number | null>(null);
 
   useEffect(() => {
     (async () => {
