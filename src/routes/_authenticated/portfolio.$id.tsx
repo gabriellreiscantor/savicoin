@@ -267,10 +267,10 @@ function PortfolioPage() {
       <section>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="caps text-[12px]">moedas</h2>
-          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{moedas.length}</span>
+          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
         </div>
         <div className="grid gap-2">
-          {moedas.map((m, i) => (
+          {visibleMoedas.map((m, i) => (
             <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
               portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
           ))}
