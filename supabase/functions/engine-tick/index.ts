@@ -209,6 +209,15 @@ async function processLado(
   const pausado = portfolio.pausado_ate && new Date(portfolio.pausado_ate) > new Date();
   if (portfolio.parado || pausado) return;
 
+  // V3 · Fase 2A — kill switch do portfólio (freio de emergência do usuário).
+  if (portfolio.kill_switch) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `${symbol}[${lado}]: abertura bloqueada · kill switch ativo`,
+    });
+    return;
+  }
+
   // V3 · item 6 — freio de correlação global do portfólio.
   if (blockNewCycles) {
     await sb.from("eventos_log").insert({
@@ -216,6 +225,31 @@ async function processLado(
       mensagem: `${symbol}[${lado}]: abertura bloqueada · freio de correlação (mercado caindo em bloco)`,
     });
     return;
+  }
+
+  // V3 · Fase 2B — funding aware. Bloqueia abertura se |funding| desfavorável
+  // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
+  if (portfolio.funding_aware !== false) {
+    try {
+      const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const j = await r.json();
+      const row = j?.result?.list?.[0];
+      const fundingRate = parseFloat(row?.fundingRate ?? "0");
+      const nextMs = parseInt(row?.nextFundingTime ?? "0");
+      const minsToFunding = nextMs ? (nextMs - Date.now()) / 60000 : 999;
+      const iminente = minsToFunding > 0 && minsToFunding < 30;
+      // Long paga quando funding > 0. Short paga quando funding < 0.
+      const desfavoravel = !isShort
+        ? fundingRate > 0.0005
+        : fundingRate < -0.0005;
+      if (iminente && desfavoravel) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "info",
+          mensagem: `${symbol}[${lado}]: abertura adiada · funding ${(fundingRate * 100).toFixed(4)}% em ${minsToFunding.toFixed(0)}min`,
+        });
+        return;
+      }
+    } catch { /* falha na consulta pública não deve travar o motor */ }
   }
 
   // Guard de volatilidade (ATR)
