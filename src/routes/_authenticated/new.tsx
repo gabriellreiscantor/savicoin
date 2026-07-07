@@ -303,8 +303,11 @@ function NewPortfolioWizard() {
                   }`}
                   style={modo === m.key ? { background: "rgba(227,179,76,0.06)" } : undefined}
                 >
-                  <div>
-                    <div className={`caps text-[12px] ${m.color}`}>{m.label}</div>
+                  <div className="flex-1">
+                    <div className={`caps text-[12px] ${m.color} flex items-center`}>
+                      {m.label}
+                      <InfoTip text={MODO_TIP[m.key] ?? m.desc} />
+                    </div>
                     <div className="mt-0.5 text-[11px] text-[color:var(--fg-secondary)]">{m.desc}</div>
                   </div>
                   <RiskDots risk={m.risk} />
