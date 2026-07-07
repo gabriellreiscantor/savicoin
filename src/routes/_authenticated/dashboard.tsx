@@ -126,6 +126,35 @@ function DashboardPage() {
         </div>
       </section>
 
+      {(utilBanners.sub.length > 0 || utilBanners.sobre.length > 0) && (
+        <div className="space-y-2">
+          {utilBanners.sub.length > 0 && (
+            <div className="rounded-[10px] border border-[color:var(--info)]/40 bg-[color:var(--info)]/5 p-3 text-[11px] text-[color:var(--info)] flex items-start gap-2">
+              <TrendingUp size={13} className="mt-0.5 shrink-0" />
+              <div>
+                {utilBanners.sub.length === 1
+                  ? <>Portfólio <b>{utilBanners.sub[0].p.nome}</b> está sub-utilizado ({utilBanners.sub[0].pct.toFixed(0)}% do orçamento em pior caso).</>
+                  : <>{utilBanners.sub.length} portfólios sub-utilizados: {utilBanners.sub.map((s) => s.p.nome).join(", ")}.</>
+                } Sua banca comporta mais moedas — mais ciclos/mês com o mesmo risco relativo.
+                <Link to="/estrategias" className="underline ml-1">Abrir otimizador</Link>.
+              </div>
+            </div>
+          )}
+          {utilBanners.sobre.length > 0 && (
+            <div className="rounded-[10px] border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold-soft)] p-3 text-[11px] text-[color:var(--accent-gold)] flex items-start gap-2">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              <div>
+                {utilBanners.sobre.length === 1
+                  ? <>Portfólio <b>{utilBanners.sobre[0].p.nome}</b> acima do recomendado ({utilBanners.sobre[0].pct.toFixed(0)}% no pior caso).</>
+                  : <>{utilBanners.sobre.length} portfólios acima do recomendado: {utilBanners.sobre.map((s) => s.p.nome).join(", ")}.</>
+                } Num crash, as últimas camadas podem falhar por falta de saldo. Reduza moedas ou camadas.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+
       <div className="flex items-end justify-between">
         <h2 className="caps text-[12px]">portfólios</h2>
         <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
