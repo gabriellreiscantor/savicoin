@@ -85,6 +85,7 @@ async function processLado(
   moeda: any,
   cfg: any,
   est: Estrategia,
+  blockNewCycles: boolean,
 ) {
   const symbol: string = moeda.symbol;
   const lado: "long" | "short" = moeda.lado_hint === "short" ? "short" : "long";
