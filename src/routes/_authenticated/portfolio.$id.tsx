@@ -604,7 +604,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
         const first = Math.max(Number(cfg.first_order_long_usd) || 0, Number(cfg.first_order_short_usd) || 0) || 1;
         const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
         const banca = Number(portfolio.capital_usd ?? 0) || first * 20;
-        const hedge = cfg.posicao === "long+short" && !!portfolio.hedge_mode;
+        const hedge = false; // Anatomia por CARD é de um único lado; passar hedge=true dobraria em cada card e o total apareceria 2×.
         const a = anatomiaLucro(first, perfil, 1, banca, hedge);
         const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
         return (
