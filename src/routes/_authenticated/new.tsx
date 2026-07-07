@@ -551,38 +551,68 @@ function NewPortfolioWizard() {
                 No pior cenário, as últimas camadas não teriam saldo. Reduza moedas, desative hedge ou escolha modo mais conservador.
               </p>
             )}
+            {noLimite && !excede && (
+              <label className="mt-3 flex items-start gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)] cursor-pointer">
+                <input type="checkbox" checked={aceitaLimite} onChange={(e) => setAceitaLimite(e.target.checked)} className="mt-0.5" />
+                <span>Orçamento em {orcPct.toFixed(0)}% do capital — sem folga para variação. Entendo que estou no limite.</span>
+              </label>
+            )}
           </div>
 
-          {/* Risk sliders */}
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <h2 className="caps text-[12px]">risco e guards</h2>
-            <div className="mt-3 space-y-4 text-sm">
-              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
-                slug="sl"
-                helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
-              <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%"
-                slug="equity-guard"
-                helper={`Se o portfólio cair até $${((capital * cutLossPct) / 100).toFixed(0)}, o robô fecha tudo e para sozinho. Sua perda máxima absoluta.`} />
-              <Slider label="profit transfer (equity ≥)" value={profitPct} onChange={setProfitPct} min={105} max={200} suffix="%"
-                slug="profit-guard"
-                helper={`Ao atingir $${((capital * profitPct) / 100).toFixed(0)}, o lucro é transferido para sua Funding wallet — fora do alcance do robô.`} />
-              <Slider label="perda máxima do dia" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} suffix="% do capital"
-                slug="circuit-breaker"
-                helper={`Se os stops do dia somarem $${((capital * perdaDiaPct) / 100).toFixed(0)}, o robô pausa por 24h. Evita dia de fúria do mercado.`} />
+          {/* V4 · item 9a — TP piso bloqueante */}
+          {tpAbaixoPiso && (
+            <div className="rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-4 text-[12px] text-[color:var(--loss)] flex items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-medium">TP abaixo do piso de custos</div>
+                <div className="mt-1 text-[11px]">
+                  TP efetivo <span className="mono">{effTp}%</span> &lt; piso <span className="mono">{TP_FLOOR_PCT}%</span> (2× taker+maker ida+volta ≈ 0.075%). Toda ordem sairia no negativo. Ajuste o override de TP ou escolha outro modo.
+                </div>
+              </div>
             </div>
+          )}
+
+          {/* V4 · item 9c — ordem mínima bloqueante */}
+          {moedasAbaixoDoMin.length > 0 && (
+            <div className="rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-4 text-[12px] text-[color:var(--loss)] flex items-start gap-2">
+              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+              <div>
+                <div className="font-medium">1ª ordem padrão (${DEFAULT_FIRST}) abaixo do mínimo da exchange</div>
+                <ul className="mt-1 text-[11px] mono">
+                  {moedasAbaixoDoMin.map((s) => (
+                    <li key={s}>· {s}: mínimo ~${minOrderFor(s)}</li>
+                  ))}
+                </ul>
+                <div className="mt-2 text-[11px]">Remova essas moedas ou aumente a 1ª ordem depois na tela de cada uma.</div>
+              </div>
+            </div>
+          )}
+
+          {/* V4 · item 8 — transparência dos defaults hardcoded do custom */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
+            <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
+              <SpecRow label="1ª ordem (long/short)" value={`$${DEFAULT_FIRST}`} mono />
+              <SpecRow label="alavancagem" value="2x" mono />
+              <SpecRow label="dobrar 1ª ordem" value="off" />
+              <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
+            </dl>
+            <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+              Editáveis por moeda depois de criado — nenhum valor fica invisível.
+            </p>
           </div>
 
-          {excede ? (
-            <button disabled
-              className="w-full rounded-[10px] border border-[color:var(--loss)]/40 py-3 font-display text-sm text-[color:var(--loss)]/80">
-              Ajustar configuração
-            </button>
-          ) : (
-            <button onClick={salvar} disabled={saving || symbols.length === 0}
-              className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-50 disabled:hover:translate-y-0">
-              {saving ? "criando..." : "criar em dry run"}
-            </button>
-          )}
+          <button onClick={salvar} disabled={saving || symbols.length === 0 || bloqueado}
+            className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0 disabled:cursor-not-allowed">
+            {saving
+              ? "criando..."
+              : bloqueado
+                ? (excede ? "Orçamento excede capital — ajuste"
+                  : tpAbaixoPiso ? "TP abaixo do piso — ajuste"
+                  : moedasAbaixoDoMin.length > 0 ? "Ordem mínima não cabe — ajuste"
+                  : "Confirme o aviso acima")
+                : "criar em dry run"}
+          </button>
         </div>
       )}
     </div>
