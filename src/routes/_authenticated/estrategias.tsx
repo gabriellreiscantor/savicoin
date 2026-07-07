@@ -331,12 +331,12 @@ function EstrategiasPage() {
         })}
       </div>
 
-      {/* V3 — transparência da simulação (aguardando dados que você vai colar) */}
+      {/* V3 — transparência da simulação (Monte Carlo · $200 por moeda · 1 ano) */}
       <section className="rounded-[14px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--card)] p-5 space-y-4">
         <div>
           <div className="caps text-[12px] text-[color:var(--accent-gold)]">o que a simulação mostrou</div>
           <p className="mt-1 text-[11px]" style={{ color: "#8A8F9E" }}>
-            Monte Carlo · 400 cenários × 4 regimes × 1 ano · $200 por moeda.
+            Monte Carlo · 400 cenários × 4 regimes × 1 ano · banca inicial de $200 por moeda.
           </p>
         </div>
 
@@ -346,61 +346,50 @@ function EstrategiasPage() {
               <tr className="border-b border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40">
                 <Th>regime</Th>
                 <Th>variante</Th>
-                <Th right>ruína (% cenários)</Th>
-                <Th right>roi mediano</Th>
-                <Th right>drawdown máx.</Th>
+                <Th right>mediana / $200</Th>
+                <Th right>ruína (1 ano)</Th>
               </tr>
             </thead>
             <tbody>
-              {[
-                ["bull",     "CoinTech2u original (10x, sem SL real)"],
-                ["bull",     "Savini V2 (2x, SL absoluto)"],
-                ["bull",     "Savini V3 (maker + filtros)"],
-                ["bear",     "CoinTech2u original"],
-                ["bear",     "Savini V2"],
-                ["bear",     "Savini V3"],
-                ["lateral",  "CoinTech2u original"],
-                ["lateral",  "Savini V2"],
-                ["lateral",  "Savini V3"],
-                ["choque",   "CoinTech2u original"],
-                ["choque",   "Savini V2"],
-                ["choque",   "Savini V3"],
-              ].map(([regime, variante], i) => (
-                <tr key={i} className="border-b border-[color:var(--hairline)] last:border-0">
-                  <Td><span className="caps text-[10px] text-[color:var(--fg-secondary)]">{regime}</span></Td>
-                  <Td>{variante}</Td>
-                  <Td right><span className="mono text-[color:var(--fg-muted)]">—</span></Td>
-                  <Td right><span className="mono text-[color:var(--fg-muted)]">—</span></Td>
-                  <Td right><span className="mono text-[color:var(--fg-muted)]">—</span></Td>
-                </tr>
-              ))}
+              {([
+                ["alta",     "CoinTech2u 10x",  -190, "99%"],
+                ["alta",     "Savini V2",         -3, "0%"],
+                ["alta",     "Savini V3 EDGE",    +1, "0%"],
+                ["lateral",  "CoinTech2u 10x",  -190, "100%"],
+                ["lateral",  "Savini V2",        -17, "2%"],
+                ["lateral",  "Savini V3 EDGE",   -10, "0%"],
+                ["queda",    "CoinTech2u 10x",  -190, "100%"],
+                ["queda",    "Savini V2",        -34, "15%"],
+                ["queda",    "Savini V3 EDGE",   -18, "0%"],
+                ["crashes",  "CoinTech2u 10x",  -190, "100%"],
+                ["crashes",  "Savini V2",        -31, "9%"],
+                ["crashes",  "Savini V3 EDGE",   -17, "0%"],
+              ] as [string, string, number, string][]).map(([regime, variante, med, ruina], i) => {
+                const edge = variante.includes("V3");
+                const tone = med >= 0
+                  ? "text-[color:var(--profit)]"
+                  : med >= -20 ? "text-[color:var(--foreground)]" : "text-[color:var(--loss)]";
+                const ruinaTone = ruina === "0%"
+                  ? "text-[color:var(--profit)]"
+                  : (ruina === "99%" || ruina === "100%") ? "text-[color:var(--loss)]" : "text-[color:var(--foreground)]";
+                return (
+                  <tr key={i} className={`border-b border-[color:var(--hairline)] last:border-0 ${edge ? "bg-[color:var(--accent-gold)]/5" : ""}`}>
+                    <Td><span className="caps text-[10px] text-[color:var(--fg-secondary)]">{regime}</span></Td>
+                    <Td>{variante}</Td>
+                    <Td right><span className={`mono ${tone}`}>{med >= 0 ? "+" : ""}${med}</span></Td>
+                    <Td right><span className={`mono ${ruinaTone}`}>{ruina}</span></Td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        <p className="text-[10px] text-[color:var(--fg-muted)]">
-          Cole aqui os números da sua simulação — a estrutura está pronta.
-        </p>
 
-        <div className="space-y-2 border-t border-[color:var(--hairline)] pt-3 text-[11px] text-[color:var(--fg-secondary)]">
-          <p>
-            <span className="caps text-[10px] text-[color:var(--accent-gold)] mr-1.5">1.</span>
-            A configuração original CoinTech2u (10x, sem stop real) terminou em ruína em
-            <span className="mono text-[color:var(--foreground)]"> 99–100% </span>
-            dos cenários de 1 ano — ganhando 98% dos ciclos.
-          </p>
-          <p>
-            <span className="caps text-[10px] text-[color:var(--accent-gold)] mr-1.5">2.</span>
-            Custos são o maior adversário: executar como
-            <span className="mono text-[color:var(--foreground)]"> maker </span>
-            corta 60% das taxas.
-          </p>
-          <p>
-            <span className="caps text-[10px] text-[color:var(--accent-gold)] mr-1.5">3.</span>
-            Simulação com preço sintético sem reversão à média — o pior caso para grids;
-            o mercado real oscila mais. Não é previsão de lucro.
-          </p>
-        </div>
+        <p className="text-[10px] text-[color:var(--fg-muted)]">
+          Preço sintético sem reversão à média — o pior caso para grids. Mostra sobrevivência e custo, não previsão de lucro.
+        </p>
       </section>
+
 
       {/* Footnotes */}
       <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--card)]/40 p-4 space-y-2 text-[10px] text-[color:var(--fg-muted)]">
