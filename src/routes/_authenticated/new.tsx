@@ -65,10 +65,19 @@ const MODO_TIP: Record<string, string> = {
   multiplication: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
 };
 
-function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
+// posicao efetiva conforme modo + hedge — decide o lado que o engine vai operar em cada moeda.
+// apenas_short (bear) → short. permitir_short + hedge → long+short. Caso contrário → long.
+function effectivePosicao(modo: Modo | undefined, hedge: boolean): "long" | "short" | "long+short" {
+  if (modo?.apenas_short) return "short";
+  if (hedge && modo?.permitir_short) return "long+short";
+  return "long";
+}
+
+function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, posicao: "long" | "short" | "long+short"): number {
   let sum = capital * (base_pct / 100);
   for (let i = 1; i <= max_so; i++) sum += capital * (base_pct / 100) * Math.pow(mult_volume, i);
-  return sum * nCoins * (hedge ? 2 : 1);
+  const sideMult = posicao === "long+short" ? 2 : 1;
+  return sum * nCoins * sideMult;
 }
 
 function NewPortfolioWizard() {
