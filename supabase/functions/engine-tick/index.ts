@@ -2,7 +2,8 @@
 // DRY-RUN por padrão. Cada moeda opera em hedge real: uma linha por lado (long/short)
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { loadCreds, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
 import type { BybitCreds } from "../_shared/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
