@@ -129,13 +129,14 @@ function CoinConfigPage() {
         </div>
       </Section>
 
-      <Section title="tamanho da 1ª ordem">
+      <Section title="tamanho da 1ª ordem" hint="Tamanho da entrada inicial de cada ciclo, em dólares. Precisa ser maior que o mínimo da Bybit.">
         <Row label="LONG (USDT)" disabled={cfg.posicao === "short"}>
           <NumberInput value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
         </Row>
         <Row label="SHORT (USDT)" disabled={cfg.posicao === "long"}>
           <NumberInput value={cfg.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
         </Row>
+        <Helper>Cada camada seguinte cresce conforme o multiplicador da estratégia.</Helper>
       </Section>
 
       <Section title="alavancagem">
