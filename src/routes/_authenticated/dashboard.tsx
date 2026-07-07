@@ -30,13 +30,19 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }] = await Promise.all([
+    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }] = await Promise.all([
       supabase.from("portfolios").select("*").order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
+      supabase.from("moedas_config").select("portfolio_id, first_order_long_usd, first_order_short_usd"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
+    const grouped: Record<string, any[]> = {};
+    for (const c of (cd ?? []) as any[]) {
+      (grouped[c.portfolio_id] ||= []).push(c);
+    }
+    setCfgs(grouped);
     const lastO = od?.[0]?.created_at;
     const lastE = ed?.[0]?.created_at;
     const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
