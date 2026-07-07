@@ -187,7 +187,7 @@ function NewPortfolioWizard() {
                       <div className="mt-[6px] text-[11px] text-[color:var(--fg-secondary)]">{p.descricao}</div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="mono text-[18px] text-[color:var(--foreground)]">{capitalText}</span>
+                      <span className="font-mono text-[18px] text-[color:var(--foreground)]">{capitalText}</span>
                       {selected && <Check size={14} strokeWidth={3} className="text-[color:var(--accent-gold)]" />}
                     </div>
                   </button>
