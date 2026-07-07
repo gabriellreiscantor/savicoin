@@ -231,9 +231,15 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="mono text-sm">{m.symbol}</span>
+            <Link to="/portfolio/$id/coin/$symbol" params={{ id: portfolioId, symbol: m.symbol }}
+              className="mono text-sm underline-offset-4 hover:underline">
+              {m.symbol}
+            </Link>
             {m.lado_hint && m.lado_hint !== "auto" && (
               <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)]">{m.lado_hint}</span>
+            )}
+            {m.recuperacao_ativa && (
+              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">recuperação 2×</span>
             )}
             {m.pausada && <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">paused</span>}
             {m.ciclo_ativo && (
@@ -242,6 +248,7 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
               </span>
             )}
           </div>
+
           <div className="mono mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-[color:var(--fg-secondary)]">
             {m.ciclo_ativo ? (
               <>
