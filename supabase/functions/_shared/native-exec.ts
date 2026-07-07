@@ -14,8 +14,10 @@ import {
   cancelAll,
   getOpenOrders,
   getOrderHistory,
+  getPositionList,
   placeOrder,
   setTradingStop,
+  walletBalance,
 } from "./bybit-client.ts";
 
 type SB = ReturnType<typeof createClient>;
