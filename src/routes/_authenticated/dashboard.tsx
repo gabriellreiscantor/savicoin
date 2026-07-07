@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
+import { InfoTip } from "@/lib/glossary";
 import { ChevronRight, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
