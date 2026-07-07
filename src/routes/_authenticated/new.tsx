@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/new")({
   component: NewPortfolioWizard,
 });
 
-type Modo = { modo: string; base_pct: number; max_so: number; desvio_pct: number; mult_desvio: number; mult_volume: number; tp_pct: number };
+type Modo = { modo: string; base_pct: number; max_so: number; desvio_pct: number; mult_desvio: number; mult_volume: number; tp_pct: number; permitir_short?: boolean; apenas_short?: boolean };
 type CoinSet = { key: string; label: string; symbols: string[]; descricao: string | null };
 type Preset = {
   key: string; label: string; descricao: string | null;
