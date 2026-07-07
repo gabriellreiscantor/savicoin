@@ -75,6 +75,19 @@ function DashboardPage() {
     return pts.slice(-30);
   }, [ordens]);
 
+  const utilBanners = useMemo(() => {
+    const sub: { p: Portfolio; pct: number }[] = [];
+    const sobre: { p: Portfolio; pct: number }[] = [];
+    for (const p of items) {
+      const list = cfgs[p.id];
+      if (!list || list.length === 0) continue;
+      const u = utilPortfolio(Number(p.capital_usd), !!p.hedge_mode, list);
+      if (u.status === "sub") sub.push({ p, pct: u.pct });
+      else if (u.status === "sobre") sobre.push({ p, pct: u.pct });
+    }
+    return { sub, sobre };
+  }, [items, cfgs]);
+
   return (
     <div className="space-y-5">
       {/* HERO */}
