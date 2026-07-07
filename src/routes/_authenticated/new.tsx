@@ -38,13 +38,8 @@ const CUSTOM_META: CoinSetMeta = {
   minCapital: 0,
 };
 
-// Ordem mínima aproximada em USDT (Bybit linear perp, notional ~ min qty × preço de referência).
-const MIN_ORDER_USDT: Record<string, number> = {
-  BTCUSDT: 110, ETHUSDT: 40, SOLUSDT: 5, BNBUSDT: 12, XRPUSDT: 5,
-  DOGEUSDT: 5, ADAUSDT: 5, LINKUSDT: 5, AVAXUSDT: 5, DOTUSDT: 5,
-  ATOMUSDT: 5, NEARUSDT: 5, UNIUSDT: 5, AAVEUSDT: 5, CRVUSDT: 5,
-  LTCUSDT: 5, MATICUSDT: 5, ARBUSDT: 5, OPUSDT: 5, TRXUSDT: 5,
-};
+// Ordem mínima aprox. — fonte única em src/lib/validators.ts (compartilhada com tela da moeda).
+const MIN_ORDER_USDT = SHARED_MIN;
 
 // Sugestões de moedas para modo custom.
 const CUSTOM_SUGGESTIONS = [
