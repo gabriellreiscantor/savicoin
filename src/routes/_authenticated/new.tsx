@@ -169,9 +169,12 @@ function NewPortfolioWizard() {
                 const risk = PRESET_RISK[p.key] ?? 2;
                 const selected = presetKey === p.key;
                 const rc = riskColor(risk);
+                const capitalMatch = p.label.match(/\(([^)]+)\)$/);
+                const capitalText = capitalMatch ? capitalMatch[1] : `$${p.capital_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+                const title = p.label.replace(/\s*\([^)]+\)$/, "").trim();
                 return (
                   <button key={p.key} onClick={() => aplicarPreset(p.key)}
-                    className={`relative flex w-full items-start gap-3 rounded-[10px] border p-4 pl-5 text-left transition ${
+                    className={`relative flex w-full items-center gap-3 rounded-[10px] border py-[18px] pl-5 pr-4 text-left transition ${
                       selected
                         ? "border-[color:var(--accent-gold)]"
                         : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]"
@@ -180,21 +183,24 @@ function NewPortfolioWizard() {
                   >
                     <span className="absolute inset-y-3 left-0 w-[3px] rounded-full" style={{ background: rc }} />
                     <div className="flex-1 min-w-0">
-                      <div className="caps text-[12px]">{p.label}</div>
-                      <div className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">{p.descricao}</div>
+                      <div className="caps text-[12px]">{title}</div>
+                      <div className="mt-[6px] text-[11px] text-[color:var(--fg-secondary)]">{p.descricao}</div>
                     </div>
-                    <RiskDots risk={risk} />
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[18px] text-[color:var(--foreground)]">{capitalText}</span>
+                      {selected && <Check size={14} strokeWidth={3} className="text-[color:var(--accent-gold)]" />}
+                    </div>
                   </button>
                 );
               })}
               <button onClick={() => aplicarPreset("custom")}
-                className={`w-full rounded-[10px] border p-4 text-left transition ${
+                className={`w-full rounded-[10px] border py-[13px] px-4 text-left transition ${
                   presetKey === "custom" ? "border-[color:var(--accent-gold)]" : "border-[color:var(--border)] border-dashed hover:border-[color:var(--border-strong)]"
                 }`}
                 style={presetKey === "custom" ? { background: "rgba(227,179,76,0.06)" } : undefined}
               >
                 <div className="caps text-[12px]">custom</div>
-                <div className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Configuração livre — escolha modo, moedas e guards manualmente.</div>
+                <div className="mt-[6px] text-[11px] text-[color:var(--fg-secondary)]">Configuração livre — escolha modo, moedas e guards manualmente.</div>
               </button>
             </div>
           </div>
