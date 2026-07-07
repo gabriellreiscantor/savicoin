@@ -296,6 +296,12 @@ async function processLado(
   const qty = first / price;
   const grade = buildGrade(first, est, vol.desvio_efetivo);
 
+  // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
+  if (native) {
+    await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!);
+    return;
+  }
+
   await sb.from("ordens_log").insert({
     portfolio_id: portfolio.id, symbol, tipo: "base",
     lado, qtd: qty, preco: price, dry_run: true,
