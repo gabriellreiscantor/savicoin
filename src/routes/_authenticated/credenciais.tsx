@@ -53,7 +53,25 @@ function CredsPage() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Remover essa credencial? Portfólios que a usavam voltam para simulação.")) return;
+    if (!confirm("Remover essa credencial? Se houver portfólios com posições REAIS abertas na Bybit, o app vai tentar fechá-las agora (best-effort) antes de apagar. Continuar?")) return;
+
+    // V4 · A5 — best-effort: fecha posições nativas ANTES de deletar a credencial.
+    try {
+      const { data: ports } = await (supabase as any)
+        .from("portfolios")
+        .select("id, execucao_modo, credential_id")
+        .eq("credential_id", id)
+        .neq("execucao_modo", "dry_run");
+      const impacted = (ports ?? []) as { id: string }[];
+      for (const p of impacted) {
+        const { error } = await (supabase as any).functions.invoke("close-all", { body: { portfolio_id: p.id } });
+        if (error) toast.error(`Falha ao fechar portfolio ${p.id.slice(0, 8)}: ${error.message}`);
+      }
+      if (impacted.length) toast.info(`Fechado ${impacted.length} portfólio(s) native antes de remover.`);
+    } catch (e: any) {
+      toast.error(`Pré-fechamento falhou: ${e.message ?? e}. Verifique posições abertas na Bybit manualmente.`);
+    }
+
     const { error } = await (supabase as any).from("exchange_credentials").delete().eq("id", id);
     if (error) { toast.error(error.message); return; }
     toast.success("Credencial removida");
