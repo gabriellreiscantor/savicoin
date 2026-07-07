@@ -338,13 +338,16 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
     });
   }
 
+  // Credenciais nativas (Fase 2C) — carregadas 1x por tick, compartilhadas entre moedas.
+  const creds = await loadCreds(sb, portfolio);
+
   for (const m of moedas) {
     try {
       const cfg = cfgBySym.get(m.symbol);
       if (!cfg) continue; // requer config
       const est = estMap.get(cfg.estrategia);
       if (!est) continue;
-      await processLado(sb, portfolio, m, cfg, est, blockNewCycles);
+      await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
     } catch (err) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "error",
