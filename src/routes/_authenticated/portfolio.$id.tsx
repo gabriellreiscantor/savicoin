@@ -543,7 +543,11 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
                 <span>px {price?.toFixed(4) ?? "—"}</span>
               </>
             ) : (
-              <span className="text-[color:var(--fg-muted)]">Aguardando ponto de entrada (RSI alto demais para comprar agora).</span>
+              <span className="text-[color:var(--fg-muted)]">
+                {m.lado_hint === "short"
+                  ? "Aguardando ponto de entrada (RSI ainda não subiu o bastante para vender)."
+                  : "Aguardando ponto de entrada (RSI alto demais para comprar agora)."}
+              </span>
             )}
             <span>tp {m.ciclos}</span>
             <span>sl {m.stops}</span>
