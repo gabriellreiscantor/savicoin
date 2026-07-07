@@ -161,6 +161,11 @@ function PortfolioPage() {
             <History size={15} />
           </Link>
         </div>
+        {!p.parado && (
+          <p className="mt-2 text-[11px] leading-snug" style={{ color: "#8A8F9E" }}>
+            Segurar fecha TODAS as posições a mercado e para o robô. Lucros e perdas flutuantes viram definitivos.
+          </p>
+        )}
       </section>
 
       {sparkPoints.length >= 2 && (
