@@ -1,1 +1,4 @@
 project_id = "irxxwkqecownqlpzxpsj"
+
+[functions.engine-tick]
+verify_jwt = false
