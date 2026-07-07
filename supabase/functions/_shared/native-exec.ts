@@ -75,6 +75,35 @@ function bybitOk(res: any): boolean {
   return res && res.retCode === 0;
 }
 
+// Hedge on Bybit: positionIdx 1=long, 2=short. One-way: positionIdx 0.
+function pIdxFor(portfolio: any, side: "long" | "short"): 0 | 1 | 2 {
+  return portfolio.hedge_mode ? (side === "short" ? 2 : 1) : 0;
+}
+
+async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 0 | 1 | 2) {
+  const ts = Date.now().toString();
+  const recvWindow = "5000";
+  const query = new URLSearchParams({ category: "linear", symbol }).toString();
+  const preSign = ts + creds.api_key + recvWindow + query;
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(creds.api_secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(preSign));
+  const sign = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
+  const url = `${HOSTS[creds.env]}/v5/position/list?${query}`;
+  const res = await fetch(url, {
+    headers: {
+      "X-BAPI-API-KEY": creds.api_key,
+      "X-BAPI-TIMESTAMP": ts,
+      "X-BAPI-RECV-WINDOW": recvWindow,
+      "X-BAPI-SIGN": sign,
+    },
+  });
+  const j = await res.json();
+  const list: any[] = j?.result?.list ?? [];
+  return list.find((p) => Number(p.positionIdx) === positionIdx) ?? list[0] ?? null;
+}
+
+
 async function getPosition(creds: BybitCreds, symbol: string, positionIdx: 1 | 2) {
   const r = await fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`);
   // Position endpoint precisa ser assinado; usamos placeOrder helper... na verdade GET.
