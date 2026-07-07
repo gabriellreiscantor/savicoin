@@ -1,5 +1,6 @@
 // Savini DCA engine tick — runs every minute via pg_cron.
 // Phase 1: DRY-RUN ONLY. Uses public Bybit endpoints to simulate.
+// v1.1: suporta overrides de preset, hedge_mode (lado_hint) e per-side rows.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -26,6 +27,15 @@ type Modo = {
 
 type GradeLevel = { idx: number; trigger_pct: number; valor_usd: number; executado: boolean };
 
+function effectiveModo(portfolio: any, modo: Modo): Modo {
+  return {
+    ...modo,
+    base_pct: portfolio.base_pct_override != null ? Number(portfolio.base_pct_override) : modo.base_pct,
+    max_so:   portfolio.max_so_override   != null ? Number(portfolio.max_so_override)   : modo.max_so,
+    tp_pct:   portfolio.tp_pct_override   != null ? Number(portfolio.tp_pct_override)   : modo.tp_pct,
+  };
+}
+
 async function getTicker(symbol: string): Promise<number | null> {
   try {
     const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
@@ -42,14 +52,13 @@ async function getKlines(symbol: string, interval: string, limit: number) {
     `${BYBIT}/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`,
   );
   const j = await r.json();
-  // Bybit returns newest first: [start, open, high, low, close, volume, turnover]
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
     open: parseFloat(c[1]),
     high: parseFloat(c[2]),
     low: parseFloat(c[3]),
     close: parseFloat(c[4]),
-  })).reverse(); // oldest first
+  })).reverse();
 }
 
 function computeRSI(closes: number[], period = 14): number | null {
@@ -118,7 +127,6 @@ async function processMoeda(
     const notional = Number(moeda.preco_medio) * Number(moeda.qtd_total);
     const pnlUsd = (pnlPct / 100) * notional;
 
-    // Take profit
     if (pnlPct >= modo.tp_pct) {
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo: "tp",
@@ -135,7 +143,6 @@ async function processMoeda(
       return;
     }
 
-    // Stop loss
     if (pnlPct <= -Number(portfolio.stop_loss_pct)) {
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo: "stop",
@@ -160,7 +167,6 @@ async function processMoeda(
       return;
     }
 
-    // Safety order
     if (moeda.next_order && moeda.grade) {
       const grade: GradeLevel[] = moeda.grade;
       const next = grade.find((g) => !g.executado);
@@ -170,7 +176,6 @@ async function processMoeda(
           : Number(moeda.preco_medio) * (1 - next.trigger_pct / 100);
         const cruzou = isShort ? price >= trigger : price <= trigger;
         if (cruzou) {
-          // Surge protection
           const k = await getKlines(symbol, "5", 15);
           if (k.length >= 15) {
             const atr = computeATR(k.slice(0, 14), 14);
@@ -205,23 +210,34 @@ async function processMoeda(
   const pausado = portfolio.pausado_ate && new Date(portfolio.pausado_ate) > new Date();
   if (portfolio.parado || pausado) return;
 
-  // RSI/ATR filters
-  const k15 = await getKlines(symbol, "15", 30);
-  if (k15.length < 20) return;
-  const closes = k15.map((c) => c.close);
-  const rsi = computeRSI(closes, 14);
-  const atr = computeATR(k15, 14);
-  const lastClose = closes[closes.length - 1];
-  const atrPct = atr ? (atr / lastClose) * 100 : 0;
-  if (atrPct > 1.5) return; // volatilidade alta
-
+  const ladoHint: string = moeda.lado_hint ?? "auto";
   let lado: "long" | "short";
-  if (modo.apenas_short) lado = "short";
-  else if (rsi != null && rsi > 70 && modo.permitir_short) lado = "short";
-  else if (rsi != null && rsi > 70) return; // aguarda
-  else lado = "long";
 
-  // Abrir ordem base
+  if (ladoHint === "long" || ladoHint === "short") {
+    // Hedge mode / lado forçado: sem filtro RSI de direção, mas mantém ATR guard
+    const k15 = await getKlines(symbol, "15", 30);
+    if (k15.length < 20) return;
+    const atr = computeATR(k15, 14);
+    const lastClose = k15[k15.length - 1].close;
+    const atrPct = atr ? (atr / lastClose) * 100 : 0;
+    if (atrPct > 1.5) return;
+    lado = ladoHint as "long" | "short";
+  } else {
+    const k15 = await getKlines(symbol, "15", 30);
+    if (k15.length < 20) return;
+    const closes = k15.map((c) => c.close);
+    const rsi = computeRSI(closes, 14);
+    const atr = computeATR(k15, 14);
+    const lastClose = closes[closes.length - 1];
+    const atrPct = atr ? (atr / lastClose) * 100 : 0;
+    if (atrPct > 1.5) return;
+
+    if (modo.apenas_short) lado = "short";
+    else if (rsi != null && rsi > 70 && modo.permitir_short) lado = "short";
+    else if (rsi != null && rsi > 70) return;
+    else lado = "long";
+  }
+
   const valorBase = Number(portfolio.capital_usd) * (modo.base_pct / 100);
   const qty = valorBase / price;
   const grade = buildGrade(Number(portfolio.capital_usd), modo);
@@ -236,7 +252,6 @@ async function processMoeda(
 }
 
 async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, modosMap: Map<string, Modo>) {
-  // Reset diário
   const hoje = new Date().toISOString().slice(0, 10);
   if (portfolio.dia_atual !== hoje) {
     await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
@@ -244,8 +259,9 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
     portfolio.perda_dia = 0;
   }
 
-  const modo = modosMap.get(portfolio.modo);
-  if (!modo) return;
+  const baseModo = modosMap.get(portfolio.modo);
+  if (!baseModo) return;
+  const modo = effectiveModo(portfolio, baseModo);
 
   const { data: moedas } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id);
   if (!moedas) return;
@@ -256,7 +272,7 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
     } catch (err) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "error",
-        mensagem: `${m.symbol}: ${String(err).slice(0, 300)}`,
+        mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
       });
       await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
     }
