@@ -5,72 +5,171 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Savini DCA Cloud — trading dark theme.
- * Palette: bg #0d1117, panel #161b22, border #30363d,
- * profit #3fb950, loss #f85149, accent #ffd33d, muted #8b949e.
+ * Savini DCA Cloud — cockpit financeiro premium.
+ * Cor de identidade: dourado champanhe. Verde/vermelho SOMENTE P&L.
  */
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--elevated);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--accent-gold);
+  --color-primary-foreground: var(--gold-ink);
+  --color-secondary: var(--elevated);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--surface-muted);
+  --color-muted-foreground: var(--fg-muted);
+  --color-accent: var(--accent-gold);
+  --color-accent-foreground: var(--gold-ink);
+  --color-destructive: var(--loss);
+  --color-destructive-foreground: #fff;
   --color-border: var(--border);
-  --color-input: var(--input);
-  --color-ring: var(--ring);
+  --color-input: var(--border);
+  --color-ring: var(--accent-gold);
   --color-profit: var(--profit);
   --color-loss: var(--loss);
-  --color-warn: var(--warn);
-  --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --color-warn: var(--accent-gold);
+  --color-info: var(--info);
+
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-display: "Chakra Petch", "Inter", sans-serif;
 }
 
 :root {
-  --radius: 0.5rem;
-  --background: oklch(0.16 0.015 260);
-  --foreground: oklch(0.94 0.01 250);
-  --card: oklch(0.21 0.018 260);
-  --card-foreground: oklch(0.94 0.01 250);
-  --popover: oklch(0.21 0.018 260);
-  --popover-foreground: oklch(0.94 0.01 250);
-  --primary: oklch(0.78 0.17 145);       /* profit green as brand */
-  --primary-foreground: oklch(0.15 0.02 260);
-  --secondary: oklch(0.28 0.02 260);
-  --secondary-foreground: oklch(0.94 0.01 250);
-  --muted: oklch(0.25 0.015 260);
-  --muted-foreground: oklch(0.68 0.02 250);
-  --accent: oklch(0.87 0.16 90);         /* yellow accent */
-  --accent-foreground: oklch(0.18 0.02 260);
-  --destructive: oklch(0.65 0.24 27);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.3 0.02 260);
-  --input: oklch(0.28 0.02 260);
-  --ring: oklch(0.78 0.17 145);
-  --profit: oklch(0.78 0.17 145);
-  --loss: oklch(0.65 0.24 27);
-  --warn: oklch(0.87 0.16 90);
+  --background: #07090F;
+  --foreground: #EDEAE2;
+  --fg-secondary: #8A8F9E;
+  --fg-muted: #565B69;
+
+  --card: #0E1219;
+  --elevated: #131826;
+  --surface-muted: #10141D;
+  --border: #1C2230;
+  --border-strong: #2A3140;
+  --hairline: #151A26;
+
+  --accent-gold: #E3B34C;
+  --accent-gold-hover: #F0C86E;
+  --accent-gold-soft: rgba(227, 179, 76, 0.12);
+  --gold-ink: #0A0800;
+
+  --profit: #2FBF71;
+  --loss: #E5484D;
+  --info: #5B8DEF;
 }
 
 .dark { color-scheme: dark; }
 
 @layer base {
-  html, body { background-color: var(--color-background); color: var(--color-foreground); }
-  * { border-color: var(--color-border); }
-  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  .tabular { font-variant-numeric: tabular-nums; }
+  html, body {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  * { border-color: var(--border); }
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+  }
+  .tabular, .font-mono { font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+  .font-display { font-family: var(--font-display); letter-spacing: 0.02em; }
+  .caps {
+    font-family: var(--font-display);
+    text-transform: uppercase;
+    letter-spacing: 0.14em;
+    font-weight: 500;
+  }
+  input, textarea, select {
+    font-family: var(--font-sans);
+  }
+  input.mono, textarea.mono {
+    font-family: var(--font-mono);
+  }
+  ::selection { background: var(--accent-gold-soft); color: var(--foreground); }
+}
+
+/* Decorative background grid for login */
+.bg-grid {
+  background-image:
+    linear-gradient(to right, #10141D 1px, transparent 1px),
+    linear-gradient(to bottom, #10141D 1px, transparent 1px);
+  background-size: 48px 48px;
+  opacity: 0.4;
+}
+
+/* Gold glow — used sparingly on active engine elements */
+.gold-glow { box-shadow: 0 0 8px 0 rgba(227, 179, 76, 0.35); }
+
+/* Skeleton shimmer */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, #10141D 0%, #1C2230 50%, #10141D 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+/* Engine pulse ring */
+@keyframes ring-pulse {
+  0% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.06); opacity: 0.6; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.ring-pulse { animation: ring-pulse 900ms ease-out; }
+
+@keyframes ring-orbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+.ring-orbit { animation: ring-orbit 8s linear infinite; }
+
+/* Number flash */
+@keyframes flash-up {
+  0% { color: var(--profit); }
+  100% { color: inherit; }
+}
+@keyframes flash-down {
+  0% { color: var(--loss); }
+  100% { color: inherit; }
+}
+.flash-up { animation: flash-up 300ms ease-out; }
+.flash-down { animation: flash-down 300ms ease-out; }
+
+/* Cascade card entry */
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.card-in { animation: card-in 320ms ease-out backwards; }
+
+/* Ambient sparkline draw */
+@keyframes draw-line {
+  from { stroke-dashoffset: var(--dash-len, 2000); }
+  to { stroke-dashoffset: 0; }
+}
+.draw-line {
+  stroke-dasharray: var(--dash-len, 2000);
+  animation: draw-line 12s linear infinite;
+}
+.draw-once {
+  stroke-dasharray: var(--dash-len, 2000);
+  stroke-dashoffset: var(--dash-len, 2000);
+  animation: draw-line 900ms ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-pulse, .ring-orbit, .flash-up, .flash-down, .card-in, .draw-line, .draw-once, .shimmer {
+    animation: none !important;
+  }
 }
