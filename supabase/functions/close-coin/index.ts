@@ -1,5 +1,9 @@
-// Fecha (dry-run) posição de uma moeda e marca first_order=false.
+// Fecha uma moeda específica.
+// - DRY-RUN: simula com preço atual + fee taker.
+// - NATIVE (testnet/mainnet): cancelAll do símbolo + Market reduce-only na Bybit.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { loadCreds, nativeCloseSymbol } from "../_shared/native-exec.ts";
+import { feeUsd } from "../_shared/simfill.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -11,7 +15,7 @@ Deno.serve(async (req) => {
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return new Response("Unauthorized", { status: 401, headers: corsHeaders });
 
-  const sb = createClient(
+  const sbUser = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ?? Deno.env.get("SUPABASE_ANON_KEY")!,
     { global: { headers: { Authorization: authHeader } } },
@@ -20,23 +24,39 @@ Deno.serve(async (req) => {
   const { portfolio_id, symbol } = await req.json();
   if (!portfolio_id || !symbol) return new Response("Missing fields", { status: 400, headers: corsHeaders });
 
+  const { data: p } = await sbUser.from("portfolios").select("*").eq("id", portfolio_id).maybeSingle();
+  if (!p) return new Response("Not found", { status: 404, headers: corsHeaders });
+
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const { data: m } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio_id).eq("symbol", symbol).maybeSingle();
   if (!m) return new Response("Not found", { status: 404, headers: corsHeaders });
 
   let pnlUsd = 0;
-  if (m.ciclo_ativo && m.preco_medio) {
+  let fees = 0;
+  const creds = await loadCreds(sb, p);
+
+  if (creds && m.ciclo_ativo) {
+    // V4 · A1 — fecha de verdade.
+    pnlUsd = await nativeCloseSymbol(sb, p, m, creds);
+    await sb.from("ordens_log").insert({
+      portfolio_id, symbol, tipo: "close_manual",
+      lado: m.lado, qtd: m.qtd_total, preco: m.preco_medio, pnl_usd: pnlUsd, dry_run: false,
+    });
+  } else if (m.ciclo_ativo && m.preco_medio) {
+    // DRY-RUN
     const r = await fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${symbol}`);
     const j = await r.json();
     const price = parseFloat(j?.result?.list?.[0]?.lastPrice) || Number(m.preco_medio);
     const isShort = m.lado === "short";
+    const notional = Number(m.preco_medio) * Number(m.qtd_total);
     const pnlPct = isShort
       ? ((Number(m.preco_medio) - price) / Number(m.preco_medio)) * 100
       : ((price - Number(m.preco_medio)) / Number(m.preco_medio)) * 100;
-    pnlUsd = (pnlPct / 100) * Number(m.preco_medio) * Number(m.qtd_total);
+    fees = feeUsd(notional, "taker");
+    pnlUsd = (pnlPct / 100) * notional - fees;
     await sb.from("ordens_log").insert({
       portfolio_id, symbol, tipo: "close_manual",
-      lado: isShort ? "long" : "short", qtd: m.qtd_total, preco: price, pnl_usd: pnlUsd,
-      dry_run: true,
+      lado: m.lado, qtd: m.qtd_total, preco: price, pnl_usd: pnlUsd, dry_run: true,
     });
   }
 
@@ -45,10 +65,12 @@ Deno.serve(async (req) => {
     first_order: false, lucro_moeda: Number(m.lucro_moeda) + pnlUsd,
   }).eq("id", m.id);
 
-  const { data: p } = await sb.from("portfolios").select("lucro_acumulado").eq("id", portfolio_id).maybeSingle();
-  if (p) await sb.from("portfolios").update({ lucro_acumulado: Number(p.lucro_acumulado) + pnlUsd }).eq("id", portfolio_id);
+  await sb.from("portfolios").update({
+    lucro_acumulado: Number(p.lucro_acumulado) + pnlUsd,
+    taxas_acumuladas_usd: Number(p.taxas_acumuladas_usd ?? 0) + fees,
+  }).eq("id", portfolio_id);
 
-  return new Response(JSON.stringify({ ok: true, pnl: pnlUsd }), {
+  return new Response(JSON.stringify({ ok: true, native: !!creds, pnl: pnlUsd }), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 });
