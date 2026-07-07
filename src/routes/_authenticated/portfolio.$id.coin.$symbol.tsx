@@ -188,7 +188,7 @@ function CoinConfigPage() {
         )}
       </Section>
 
-      <Section title="orçamento de pior caso">
+      <Section title="orçamento de pior caso" hint="Soma de todas as camadas se o preço andar todo contra o ciclo. Precisa caber no capital do portfólio.">
         <div className="flex items-baseline justify-between">
           <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{cfg.posicao}</span>
           <span className="mono text-2xl">${orc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
