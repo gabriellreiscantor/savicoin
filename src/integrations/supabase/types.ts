@@ -242,6 +242,7 @@ export type Database = {
           id: string
           lado: string | null
           lado_hint: string
+          last_tick_at: string | null
           lucro_moeda: number
           next_order: boolean
           pausada: boolean
@@ -262,6 +263,7 @@ export type Database = {
           id?: string
           lado?: string | null
           lado_hint?: string
+          last_tick_at?: string | null
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
@@ -282,6 +284,7 @@ export type Database = {
           id?: string
           lado?: string | null
           lado_hint?: string
+          last_tick_at?: string | null
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
@@ -378,6 +381,8 @@ export type Database = {
           preset_key: string | null
           profit_guard_transfer_at_usd: number | null
           stop_loss_pct: number
+          taxas_acumuladas_usd: number
+          tick_lock_at: string | null
           tp_pct_override: number | null
           user_id: string
         }
@@ -408,6 +413,8 @@ export type Database = {
           preset_key?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
+          taxas_acumuladas_usd?: number
+          tick_lock_at?: string | null
           tp_pct_override?: number | null
           user_id: string
         }
@@ -438,6 +445,8 @@ export type Database = {
           preset_key?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
+          taxas_acumuladas_usd?: number
+          tick_lock_at?: string | null
           tp_pct_override?: number | null
           user_id?: string
         }
@@ -536,7 +545,24 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      v_portfolio_pnl_realized: {
+        Row: {
+          n_stops: number | null
+          n_tps: number | null
+          perdas_totais_usd: number | null
+          pnl_realizado_usd: number | null
+          portfolio_id: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordens_log_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       list_my_credentials: {
@@ -550,6 +576,8 @@ export type Database = {
           label: string
         }[]
       }
+      release_lock_portfolio: { Args: { p_id: string }; Returns: undefined }
+      try_lock_portfolio: { Args: { p_id: string }; Returns: boolean }
     }
     Enums: {
       [_ in never]: never

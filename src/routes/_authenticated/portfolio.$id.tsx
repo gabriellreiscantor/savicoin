@@ -148,9 +148,16 @@ function PortfolioPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio. Já é dinheiro travado." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
           <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
+        <div className="mt-2 flex items-baseline justify-between text-[11px]">
+          <span className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center">
+            taxas pagas <InfoTip text="Soma das taxas de todos os ciclos (maker + taker) desde a criação do portfólio. Reduz o lucro bruto." />
+          </span>
+          <span className="mono text-[color:var(--fg-secondary)]">−${Number(p.taxas_acumuladas_usd ?? 0).toFixed(2)}</span>
+        </div>
+
 
         {/* Equity range */}
         <div className="mt-5">
@@ -296,13 +303,20 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
     );
   }
 
+  const [showMainnet, setShowMainnet] = useState(false);
+  const [mainnetTyped, setMainnetTyped] = useState("");
+  const [check1, setCheck1] = useState(false);
+  const [check2, setCheck2] = useState(false);
+  const [check3, setCheck3] = useState(false);
   async function promoverMainnet() {
-    if (!linked) return;
-    const ok = confirm(
-      `PROMOVER PARA MAINNET?\n\nA credencial "${linked.label}" passará a operar com dinheiro REAL.\nRecomendado só após rodar dias em testnet sem erros.\n\nConfirmar?`,
-    );
-    if (!ok) return;
-    await patch({ execucao_modo: "mainnet" });
+    if (!linked || mainnetTyped !== "MAINNET" || !check1 || !check2 || !check3) return;
+    try {
+      await patch({ execucao_modo: "mainnet" });
+      setShowMainnet(false);
+      setMainnetTyped(""); setCheck1(false); setCheck2(false); setCheck3(false);
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao promover");
+    }
   }
 
   const badgeClass =
@@ -364,11 +378,56 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
             Ao rodar dias em testnet sem erros, você pode promover para mainnet. Vai operar com dinheiro real e ordens reais na Bybit.
           </div>
           <button
-            onClick={promoverMainnet}
+            onClick={() => setShowMainnet(true)}
             className="mt-2 w-full rounded-[8px] border border-[color:var(--loss)]/40 py-2 text-[12px] text-[color:var(--loss)] hover:bg-[color:var(--loss)]/10"
           >
             Promover para mainnet (dinheiro real)
           </button>
+        </div>
+      )}
+
+      {showMainnet && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setShowMainnet(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--card)] p-5 space-y-3">
+            <div className="flex items-center gap-2 text-[color:var(--loss)]">
+              <AlertTriangle size={18} />
+              <div className="font-display text-[15px]">Promover para MAINNET</div>
+            </div>
+            <p className="text-[12px] text-[color:var(--fg-secondary)]">
+              A credencial <b>{linked?.label}</b> passará a enviar ordens com <b>dinheiro real</b> na Bybit. Marque tudo abaixo e digite MAINNET para confirmar.
+            </p>
+            <label className="flex items-start gap-2 text-[11px] cursor-pointer">
+              <input type="checkbox" checked={check1} onChange={(e) => setCheck1(e.target.checked)} className="mt-0.5" />
+              <span>Rodei este portfólio pelo menos 3 dias em testnet sem erros graves nos logs.</span>
+            </label>
+            <label className="flex items-start gap-2 text-[11px] cursor-pointer">
+              <input type="checkbox" checked={check2} onChange={(e) => setCheck2(e.target.checked)} className="mt-0.5" />
+              <span>Sei que o capital deste portfólio ({formatUsd(Number(p.capital_usd))}) pode ser perdido no pior caso.</span>
+            </label>
+            <label className="flex items-start gap-2 text-[11px] cursor-pointer">
+              <input type="checkbox" checked={check3} onChange={(e) => setCheck3(e.target.checked)} className="mt-0.5" />
+              <span>Configurei a Bybit em modo Hedge (se hedge_mode ligado aqui) e desmarquei "Withdraw" na permissão da API.</span>
+            </label>
+            <div>
+              <label className="text-[11px] text-[color:var(--fg-secondary)]">Digite <b className="text-[color:var(--loss)]">MAINNET</b> para confirmar:</label>
+              <input
+                value={mainnetTyped}
+                onChange={(e) => setMainnetTyped(e.target.value)}
+                className="mt-1 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[13px]"
+                autoFocus
+              />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button onClick={() => setShowMainnet(false)} className="flex-1 rounded-[8px] border border-[color:var(--border)] py-2 text-[12px]">Cancelar</button>
+              <button
+                onClick={promoverMainnet}
+                disabled={mainnetTyped !== "MAINNET" || !check1 || !check2 || !check3}
+                className="flex-1 rounded-[8px] bg-[color:var(--loss)] py-2 text-[12px] text-white disabled:opacity-40"
+              >
+                Promover
+              </button>
+            </div>
+          </div>
         </div>
       )}
       {modo === "mainnet" && (

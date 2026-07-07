@@ -123,6 +123,24 @@ export function getOpenOrders(creds: BybitCreds, symbol: string) {
   });
 }
 
+// Wallet balance da conta (UNIFIED). Devolve totalEquity em USD.
+export async function walletBalance(creds: BybitCreds): Promise<number | null> {
+  const j = await signedRequest(creds, "GET", "/v5/account/wallet-balance", {
+    accountType: "UNIFIED",
+  });
+  const eq = parseFloat(j?.result?.list?.[0]?.totalEquity ?? "");
+  return Number.isFinite(eq) ? eq : null;
+}
+
+// Lista posições abertas do símbolo (assinado).
+export function getPositionList(creds: BybitCreds, symbol: string) {
+  return signedRequest(creds, "GET", "/v5/position/list", {
+    category: "linear",
+    symbol,
+  });
+}
+
+
 // Histórico recente de ordens (inclui Cancelled/Rejected que caem do realtime rápido).
 export function getOrderHistory(creds: BybitCreds, symbol: string) {
   return signedRequest(creds, "GET", "/v5/order/history", {

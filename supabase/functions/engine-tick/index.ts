@@ -2,7 +2,8 @@
 // DRY-RUN por padrão. Cada moeda opera em hedge real: uma linha por lado (long/short)
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { loadCreds, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
 import type { BybitCreds } from "../_shared/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -114,46 +115,87 @@ async function processLado(
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
-    // MODO NATIVO: a Bybit gerencia TP/SL/safety. Só reconciliamos.
     if (native) {
       await nativeReconcile(sb, portfolio, moeda, est, creds!);
+      await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
       return;
     }
-    const pnlPct = isShort
-      ? ((Number(moeda.preco_medio) - price) / Number(moeda.preco_medio)) * 100
-      : ((price - Number(moeda.preco_medio)) / Number(moeda.preco_medio)) * 100;
-    const notional = Number(moeda.preco_medio) * Number(moeda.qtd_total);
-    const pnlUsd = (pnlPct / 100) * notional * Number(cfg.alavancagem);
 
-    // TP
-    if (pnlPct >= est.tp_pct) {
+    // V4 · B1 — Fills a partir do kline entre o último tick e agora, não do preço instantâneo.
+    const avg = Number(moeda.preco_medio);
+    const qtd = Number(moeda.qtd_total);
+    const notional = avg * qtd;
+    const alav = Number(cfg.alavancagem);
+    const tpTargetPrice = isShort ? avg * (1 - est.tp_pct / 100) : avg * (1 + est.tp_pct / 100);
+    // SL absoluto por moeda tem prioridade; fallback SL % do portfólio.
+    const slUsd = cfg.sl_usd != null ? Number(cfg.sl_usd) : null;
+    const slPctPort = Number(portfolio.stop_loss_pct ?? 0) / 100;
+    // Converte slUsd para variação de preço equivalente: slUsd = (dp/avg)*notional*alav ⇒ dp = slUsd*avg/(notional*alav).
+    const slPriceGap = slUsd != null && notional > 0 && alav > 0
+      ? (slUsd * avg) / (notional * alav)
+      : (slPctPort > 0 ? avg * slPctPort : null);
+    const slPrice = slPriceGap != null
+      ? (isShort ? avg + slPriceGap : avg - slPriceGap)
+      : null;
+
+    // Próxima safety pendente
+    const gradeArr: GradeLevel[] = (moeda.grade ?? []) as GradeLevel[];
+    const nextSafety = moeda.next_order ? gradeArr.find((g) => !g.executado) : undefined;
+    const safetyPrice = nextSafety
+      ? (isShort ? avg * (1 + nextSafety.trigger_pct / 100) : avg * (1 - nextSafety.trigger_pct / 100))
+      : null;
+
+    const since = moeda.last_tick_at ? new Date(moeda.last_tick_at).getTime() : Date.now() - 60_000;
+    const candles = await getKlines1m(symbol, since);
+    const gates: SimGate[] = [];
+    if (slPrice != null) gates.push({ kind: "stop", price: slPrice });
+    if (safetyPrice != null && nextSafety) gates.push({ kind: "safety", price: safetyPrice, extra: nextSafety });
+    gates.push({ kind: "tp", price: tpTargetPrice });
+
+    const sim = simulateFills(candles, lado, gates);
+    // O primeiro disparo é o evento deste tick.
+    const first = sim.fired[0];
+    const nowIso = new Date().toISOString();
+
+    if (first && first.kind === "tp") {
+      // TP maker (limit) → fee maker no notional na entrada + saída.
+      const feeIn = feeUsd(notional, "taker"); // base entrou a mercado
+      const feeOut = feeUsd(notional, "maker"); // TP como limit
+      const pnlGross = ((isShort ? (avg - first.price) : (first.price - avg)) / avg) * notional * alav;
+      const pnlNet = pnlGross - feeIn - feeOut;
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo: "tp",
-        lado, qtd: moeda.qtd_total, preco: price, pnl_usd: pnlUsd, dry_run: true,
+        lado, qtd: qtd, preco: first.price, pnl_usd: pnlNet, dry_run: true,
       });
       await sb.from("moedas_estado").update({
         ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0,
         grade: null, ciclos: moeda.ciclos + 1,
-        lucro_moeda: Number(moeda.lucro_moeda) + pnlUsd,
-        recuperacao_ativa: false, // TP desativa recuperação
+        lucro_moeda: Number(moeda.lucro_moeda) + pnlNet,
+        recuperacao_ativa: false, last_tick_at: nowIso,
       }).eq("id", moeda.id);
       await sb.from("portfolios").update({
-        lucro_acumulado: Number(portfolio.lucro_acumulado) + pnlUsd,
+        lucro_acumulado: Number(portfolio.lucro_acumulado) + pnlNet,
+        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut,
       }).eq("id", portfolio.id);
       return;
     }
 
-    // Stop loss: prioridade SL em USD (por moeda). Fallback SL % do portfólio.
-    const slUsd = cfg.sl_usd != null ? Number(cfg.sl_usd) : null;
-    const hitSlUsd = slUsd != null && pnlUsd <= -slUsd;
-    const hitSlPct = slUsd == null && pnlPct <= -Number(portfolio.stop_loss_pct);
-    if (hitSlUsd || hitSlPct) {
+    if (first && first.kind === "stop") {
+      // Stop é taker (fechamento a mercado, pior caso).
+      const feeIn = feeUsd(notional, "taker");
+      const feeOut = feeUsd(notional, "taker");
+      const pnlGross = ((isShort ? (avg - first.price) : (first.price - avg)) / avg) * notional * alav;
+      const pnlNet = pnlGross - feeIn - feeOut;
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo: "stop",
-        lado, qtd: moeda.qtd_total, preco: price, pnl_usd: pnlUsd, dry_run: true,
+        lado, qtd: qtd, preco: first.price, pnl_usd: pnlNet, dry_run: true,
       });
-      const novaPerdaDia = Number(portfolio.perda_dia) + Math.abs(pnlUsd);
-      const patch: any = { perda_dia: novaPerdaDia };
+      const novaPerdaDia = Number(portfolio.perda_dia) + Math.abs(pnlNet);
+      const patch: any = {
+        perda_dia: novaPerdaDia,
+        lucro_acumulado: Number(portfolio.lucro_acumulado) + pnlNet,
+        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut,
+      };
       if (portfolio.perda_maxima_dia_usd && novaPerdaDia >= Number(portfolio.perda_maxima_dia_usd)) {
         patch.pausado_ate = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
         await sb.from("eventos_log").insert({
@@ -161,57 +203,57 @@ async function processLado(
           mensagem: `Circuit breaker: perda diária ${novaPerdaDia.toFixed(2)} atingiu limite`,
         });
       }
-      patch.lucro_acumulado = Number(portfolio.lucro_acumulado) + pnlUsd;
       await sb.from("portfolios").update(patch).eq("id", portfolio.id);
-      // Se "dobrar 1a ordem" ligado nesse lado → ativa recuperação para o próximo ciclo.
-      const ativarRecup = dobrar;
       await sb.from("moedas_estado").update({
         ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0,
         grade: null, stops: moeda.stops + 1,
-        lucro_moeda: Number(moeda.lucro_moeda) + pnlUsd,
-        recuperacao_ativa: ativarRecup,
+        lucro_moeda: Number(moeda.lucro_moeda) + pnlNet,
+        recuperacao_ativa: dobrar, last_tick_at: nowIso,
       }).eq("id", moeda.id);
       return;
     }
 
-    // Safety orders
-    if (moeda.next_order && moeda.grade) {
-      const grade: GradeLevel[] = moeda.grade;
-      const next = grade.find((g) => !g.executado);
-      if (next) {
-        const trigger = isShort
-          ? Number(moeda.preco_medio) * (1 + next.trigger_pct / 100)
-          : Number(moeda.preco_medio) * (1 - next.trigger_pct / 100);
-        const cruzou = isShort ? price >= trigger : price <= trigger;
-        if (cruzou) {
-          const k = await getKlines(symbol, "5", 15);
-          if (k.length >= 15) {
-            const atr = computeATR(k.slice(0, 14), 14);
-            const cur = k[k.length - 1];
-            if (atr && (cur.high - cur.low) > 2.5 * atr) {
-              await sb.from("eventos_log").insert({
-                portfolio_id: portfolio.id, nivel: "warn",
-                mensagem: `${symbol}[${lado}]: SO ${next.idx} bloqueada por surge protection`,
-              });
-              return;
-            }
-          }
-          const qty = next.valor_usd / price;
-          const newQty = Number(moeda.qtd_total) + qty;
-          const newAvg = (Number(moeda.preco_medio) * Number(moeda.qtd_total) + price * qty) / newQty;
-          next.executado = true;
-          await sb.from("ordens_log").insert({
-            portfolio_id: portfolio.id, symbol, tipo: "safety",
-            lado, qtd: qty, preco: price, dry_run: true,
+    if (first && first.kind === "safety" && nextSafety) {
+      // Safety é limit (maker) — desconta fee maker na entrada dessa camada.
+      // Surge protection ainda vale.
+      const k5 = await getKlines(symbol, "5", 15);
+      if (k5.length >= 15) {
+        const atr5 = computeATR(k5.slice(0, 14), 14);
+        const cur = k5[k5.length - 1];
+        if (atr5 && (cur.high - cur.low) > 2.5 * atr5) {
+          await sb.from("eventos_log").insert({
+            portfolio_id: portfolio.id, nivel: "warn",
+            mensagem: `${symbol}[${lado}]: SO ${nextSafety.idx} bloqueada por surge protection`,
           });
-          await sb.from("moedas_estado").update({
-            preco_medio: newAvg, qtd_total: newQty, so_usadas: moeda.so_usadas + 1, grade,
-          }).eq("id", moeda.id);
+          await sb.from("moedas_estado").update({ last_tick_at: nowIso }).eq("id", moeda.id);
+          return;
         }
       }
+      const fillPrice = first.price;
+      const qtyNew = nextSafety.valor_usd / fillPrice;
+      const newQty = qtd + qtyNew;
+      const newAvg = (avg * qtd + fillPrice * qtyNew) / newQty;
+      const feeMaker = feeUsd(nextSafety.valor_usd, "maker");
+      nextSafety.executado = true;
+      await sb.from("ordens_log").insert({
+        portfolio_id: portfolio.id, symbol, tipo: "safety",
+        lado, qtd: qtyNew, preco: fillPrice, dry_run: true,
+      });
+      await sb.from("moedas_estado").update({
+        preco_medio: newAvg, qtd_total: newQty,
+        so_usadas: moeda.so_usadas + 1, grade: gradeArr,
+        last_tick_at: nowIso,
+      }).eq("id", moeda.id);
+      await sb.from("portfolios").update({
+        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeMaker,
+      }).eq("id", portfolio.id);
+      return;
     }
+
+    await sb.from("moedas_estado").update({ last_tick_at: nowIso }).eq("id", moeda.id);
     return;
   }
+
 
   // === ABERTURA DE CICLO ===
   if (!moeda.first_order || moeda.pausada) return;
@@ -299,6 +341,7 @@ async function processLado(
   // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
   if (native) {
     await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!);
+    await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
     return;
   }
 
@@ -306,55 +349,87 @@ async function processLado(
     portfolio_id: portfolio.id, symbol, tipo: "base",
     lado, qtd: qty, preco: price, dry_run: true,
   });
+  const feeBase = feeUsd(first, "taker");
+  await sb.from("portfolios").update({
+    taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeBase,
+  }).eq("id", portfolio.id);
   await sb.from("moedas_estado").update({
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
+    last_tick_at: new Date().toISOString(),
   }).eq("id", moeda.id);
 }
 
 async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, estMap: Map<string, Estrategia>) {
-  const hoje = new Date().toISOString().slice(0, 10);
-  if (portfolio.dia_atual !== hoje) {
-    await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
-    portfolio.dia_atual = hoje; portfolio.perda_dia = 0;
+  // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
+  const lockRes = await (sb as any).rpc("try_lock_portfolio", { p_id: portfolio.id });
+  if (lockRes?.data !== true) {
+    return; // outro tick já está processando este portfolio.
   }
 
-  const [{ data: moedas }, { data: cfgs }] = await Promise.all([
-    sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id),
-    sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
-  ]);
-  if (!moedas) return;
-  const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
-
-  // V3 · item 6 — freio de correlação: se ≥60% das moedas em stress (so_usadas ≥ 3),
-  // suspender abertura de ciclos novos em TODAS até normalizar.
-  const totalCoins = moedas.length;
-  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
-  const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
-  const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
-  if (blockNewCycles) {
-    await sb.from("eventos_log").insert({
-      portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
-    });
-  }
-
-  // Credenciais nativas (Fase 2C) — carregadas 1x por tick, compartilhadas entre moedas.
-  const creds = await loadCreds(sb, portfolio);
-
-  for (const m of moedas) {
-    try {
-      const cfg = cfgBySym.get(m.symbol);
-      if (!cfg) continue; // requer config
-      const est = estMap.get(cfg.estrategia);
-      if (!est) continue;
-      await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
-    } catch (err) {
-      await sb.from("eventos_log").insert({
-        portfolio_id: portfolio.id, nivel: "error",
-        mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
-      });
-      await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
+  try {
+    const hoje = new Date().toISOString().slice(0, 10);
+    if (portfolio.dia_atual !== hoje) {
+      await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
+      portfolio.dia_atual = hoje; portfolio.perda_dia = 0;
     }
+
+    const [{ data: moedas }, { data: cfgs }] = await Promise.all([
+      sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id),
+      sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
+    ]);
+    if (!moedas) return;
+    const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
+
+    const totalCoins = moedas.length;
+    const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+    const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
+    const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
+    if (blockNewCycles) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
+      });
+    }
+
+    // Credenciais nativas — carregadas 1x por tick.
+    const creds = await loadCreds(sb, portfolio);
+
+    // V4 · A2 — Equity Guard native no início do tick. Se disparou, para tudo aqui.
+    if (creds) {
+      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds);
+      if (tripped) return;
+    }
+
+    // V4 · A3 — Adoção de órfãs ANTES de processar cada moeda em native.
+    if (creds) {
+      for (const m of moedas) {
+        const cfg = cfgBySym.get(m.symbol);
+        const est = cfg ? estMap.get(cfg.estrategia) : null;
+        if (!cfg || !est) continue;
+        await nativeAdoptOrphan(sb, portfolio, m, cfg, est, creds);
+      }
+      // Recarrega moedas (adopt pode ter alterado ciclo_ativo).
+      const { data: refreshed } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id);
+      if (refreshed) moedas.splice(0, moedas.length, ...refreshed);
+    }
+
+    for (const m of moedas) {
+      try {
+        const cfg = cfgBySym.get(m.symbol);
+        if (!cfg) continue;
+        const est = estMap.get(cfg.estrategia);
+        if (!est) continue;
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
+      } catch (err) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
+        });
+        await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
+      }
+    }
+  } finally {
+    await (sb as any).rpc("release_lock_portfolio", { p_id: portfolio.id });
   }
 }
 
