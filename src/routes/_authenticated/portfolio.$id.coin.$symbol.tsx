@@ -139,17 +139,20 @@ function CoinConfigPage() {
         <Helper>Cada camada seguinte cresce conforme o multiplicador da estratégia.</Helper>
       </Section>
 
-      <Section title="alavancagem">
-        <div className="flex items-center gap-3">
+      <Section title="alavancagem" hint="Multiplica a exposição em relação à margem. Aumenta lucro por ciclo e o risco de liquidação.">
+        <div className="flex items-center gap-3 flex-wrap">
           <Stepper value={cfg.alavancagem} min={1} max={10} onChange={(v) => upd("alavancagem", v)} />
           <div className="mono text-[11px] text-[color:var(--fg-secondary)]">
             liquidação estimada ≈ {liqPct.toFixed(1)}% do preço médio
           </div>
         </div>
+        <Helper>
+          Em {cfg.alavancagem}x, uma queda de ~{liqPct.toFixed(1)}% do preço médio liquida a posição na camada máxima.
+        </Helper>
         {cfg.alavancagem >= 5 && (
           <div className="mt-3 flex items-start gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)]">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-            <span>Acima de 5x, uma queda de ~{liqPct.toFixed(1)}% do preço médio liquida a posição na camada máxima.</span>
+            <span>Acima de 5x, o robô fica próximo da liquidação em movimentos comuns de mercado.</span>
           </div>
         )}
       </Section>
