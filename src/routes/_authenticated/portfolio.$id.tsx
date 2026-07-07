@@ -363,7 +363,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
         <div className="mt-4 rounded-[10px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-3 text-[11px] text-[color:var(--loss)] flex items-start gap-2">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <div>
-            Modo mainnet ativo. O motor está autorizado a enviar ordens reais quando a próxima sub-fase de execução nativa for ativada. Enquanto isso, ordens seguem em dry-run local.
+            Modo mainnet ativo. O motor manda ordens reais na Bybit (base a mercado, TP/SL nativos reduce-only, camadas maker limit). Falha grave derruba automático para simulação.
             <button onClick={() => patch({ execucao_modo: "testnet" })} className="ml-2 underline">voltar para testnet</button>
           </div>
         </div>
