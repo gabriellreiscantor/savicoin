@@ -18,6 +18,7 @@ type Preset = {
   capital_usd: number; modo: string; coin_set_key: string;
   base_pct_override: number | null; max_so_override: number | null; tp_pct_override: number | null;
   stop_loss_pct: number; equity_guard_pct: number; profit_guard_pct: number; perda_maxima_dia_pct: number;
+  hedge_mode: boolean; ordem_ui: number;
 };
 
 type CoinSetMeta = { desc: string; perfil: string; minCapital: number };
@@ -41,8 +42,14 @@ const MIN_ORDER_USDT: Record<string, number> = {
   DOGEUSDT: 5, ADAUSDT: 5, LINKUSDT: 5, AVAXUSDT: 5, DOTUSDT: 5,
   ATOMUSDT: 5, NEARUSDT: 5, UNIUSDT: 5, AAVEUSDT: 5, CRVUSDT: 5,
   LTCUSDT: 5, MATICUSDT: 5, ARBUSDT: 5, OPUSDT: 5, TRXUSDT: 5,
-  hedge_mode: boolean; ordem_ui: number;
 };
+
+// Sugestões de moedas para modo custom.
+const CUSTOM_SUGGESTIONS = [
+  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
+  "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "DOTUSDT",
+  "ATOMUSDT", "NEARUSDT", "UNIUSDT", "AAVEUSDT", "CRVUSDT",
+];
 
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
 
