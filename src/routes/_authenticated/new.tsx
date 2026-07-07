@@ -117,14 +117,25 @@ function NewPortfolioWizard() {
         perda_maxima_dia_usd: capital * (perdaDiaPct / 100),
       }).select().single();
       if (error) throw error;
-      const rows = hedgeMode
-        ? symbols.flatMap((symbol) => ([
-            { portfolio_id: p.id, symbol, lado_hint: "long" },
-            { portfolio_id: p.id, symbol, lado_hint: "short" },
-          ]))
-        : symbols.map((symbol) => ({ portfolio_id: p.id, symbol, lado_hint: "auto" }));
-      const { error: e2 } = await supabase.from("moedas_estado").insert(rows);
+      // Sempre criar rows por lado (hedge real, ao estilo CoinTech2u).
+      const estados = symbols.flatMap((symbol) => ([
+        { portfolio_id: p.id, symbol, lado_hint: "long" },
+        { portfolio_id: p.id, symbol, lado_hint: "short" },
+      ]));
+      const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
       if (e2) throw e2;
+      // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
+      const cfgs = symbols.map((symbol) => ({
+        portfolio_id: p.id, symbol,
+        posicao: hedgeMode ? "long+short" : "long",
+        estrategia: "ai",
+        first_order_long_usd: 4, first_order_short_usd: 4,
+        alavancagem: 2, sl_usd: null,
+        dobrar_long: false, dobrar_short: false,
+      }));
+      const { error: e3 } = await supabase.from("moedas_config").insert(cfgs);
+      if (e3) throw e3;
+
       toast.success(`Portfólio criado em DRY RUN${hedgeMode ? " · hedge" : ""}`);
       navigate({ to: "/portfolio/$id", params: { id: p.id } });
     } catch (err: any) {

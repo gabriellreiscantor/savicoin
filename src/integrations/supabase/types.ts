@@ -35,6 +35,39 @@ export type Database = {
         }
         Relationships: []
       }
+      config_estrategias: {
+        Row: {
+          camadas: number
+          desvio_pct: number
+          estrategia: string
+          label: string
+          lados: string
+          mult_desvio: number
+          mult_volume: number
+          tp_pct: number
+        }
+        Insert: {
+          camadas: number
+          desvio_pct: number
+          estrategia: string
+          label: string
+          lados: string
+          mult_desvio: number
+          mult_volume: number
+          tp_pct: number
+        }
+        Update: {
+          camadas?: number
+          desvio_pct?: number
+          estrategia?: string
+          label?: string
+          lados?: string
+          mult_desvio?: number
+          mult_volume?: number
+          tp_pct?: number
+        }
+        Relationships: []
+      }
       config_modos: {
         Row: {
           apenas_short: boolean
@@ -103,6 +136,69 @@ export type Database = {
           },
         ]
       }
+      moedas_config: {
+        Row: {
+          alavancagem: number
+          created_at: string
+          dobrar_long: boolean
+          dobrar_short: boolean
+          estrategia: string
+          first_order_long_usd: number
+          first_order_short_usd: number
+          id: string
+          portfolio_id: string
+          posicao: string
+          sl_usd: number | null
+          symbol: string
+          updated_at: string
+        }
+        Insert: {
+          alavancagem?: number
+          created_at?: string
+          dobrar_long?: boolean
+          dobrar_short?: boolean
+          estrategia?: string
+          first_order_long_usd?: number
+          first_order_short_usd?: number
+          id?: string
+          portfolio_id: string
+          posicao?: string
+          sl_usd?: number | null
+          symbol: string
+          updated_at?: string
+        }
+        Update: {
+          alavancagem?: number
+          created_at?: string
+          dobrar_long?: boolean
+          dobrar_short?: boolean
+          estrategia?: string
+          first_order_long_usd?: number
+          first_order_short_usd?: number
+          id?: string
+          portfolio_id?: string
+          posicao?: string
+          sl_usd?: number | null
+          symbol?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moedas_config_estrategia_fkey"
+            columns: ["estrategia"]
+            isOneToOne: false
+            referencedRelation: "config_estrategias"
+            referencedColumns: ["estrategia"]
+          },
+          {
+            foreignKeyName: "moedas_config_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       moedas_estado: {
         Row: {
           ciclo_ativo: boolean
@@ -119,6 +215,7 @@ export type Database = {
           portfolio_id: string
           preco_medio: number | null
           qtd_total: number | null
+          recuperacao_ativa: boolean
           so_usadas: number
           stops: number
           symbol: string
@@ -138,6 +235,7 @@ export type Database = {
           portfolio_id: string
           preco_medio?: number | null
           qtd_total?: number | null
+          recuperacao_ativa?: boolean
           so_usadas?: number
           stops?: number
           symbol: string
@@ -157,6 +255,7 @@ export type Database = {
           portfolio_id?: string
           preco_medio?: number | null
           qtd_total?: number | null
+          recuperacao_ativa?: boolean
           so_usadas?: number
           stops?: number
           symbol?: string
