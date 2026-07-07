@@ -5,8 +5,9 @@ import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
+import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { toast } from "sonner";
-import { ChevronLeft, Play, History, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
