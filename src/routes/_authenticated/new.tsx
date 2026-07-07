@@ -55,6 +55,7 @@ function NewPortfolioWizard() {
   const [tpPctOv, setTpPctOv] = useState<number | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const [usdBrl, setUsdBrl] = useState<number>(5.4);
 
   useEffect(() => {
     (async () => {
@@ -175,13 +176,28 @@ function NewPortfolioWizard() {
             <p className="mt-1 text-xs text-[color:var(--fg-secondary)]">
               Faixas de capital baseadas em tabelas CoinTech2u adaptadas · alavancagem 2–3x.
             </p>
-            <div className="mt-4 space-y-2">
+            <div className="mt-2 flex items-center justify-between">
+              <p className="text-[10px] text-[color:var(--fg-muted)] caps">cotação de referência</p>
+              <div className="flex items-center gap-1.5 text-[10px] text-[color:var(--fg-secondary)]">
+                <span className="caps">usd/brl</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={usdBrl}
+                  onChange={(e) => setUsdBrl(Number(e.target.value) || 0)}
+                  className="mono w-16 rounded-sm border border-[color:var(--border)] bg-[color:var(--background)] px-1.5 py-0.5 text-right text-[11px] outline-none focus:border-[color:var(--accent-gold)]"
+                />
+              </div>
+            </div>
+            <div className="mt-3 space-y-2">
               {presets.map((p) => {
                 const risk = PRESET_RISK[p.key] ?? 2;
                 const selected = presetKey === p.key;
                 const rc = riskColor(risk);
                 const capitalMatch = p.label.match(/\(([^)]+)\)$/);
                 const capitalText = capitalMatch ? capitalMatch[1] : `$${p.capital_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+                const brlValue = p.capital_usd * usdBrl;
+                const brlText = `R$${brlValue.toLocaleString("pt-BR", { maximumFractionDigits: 0 })}`;
                 const title = p.label.replace(/\s*\([^)]+\)$/, "").trim();
                 return (
                   <button key={p.key} onClick={() => aplicarPreset(p.key)}
@@ -198,7 +214,10 @@ function NewPortfolioWizard() {
                       <div className="mt-[6px] text-[11px] text-[color:var(--fg-secondary)]">{p.descricao}</div>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-[18px] text-[color:var(--foreground)]">{capitalText}</span>
+                      <div className="flex flex-col items-end leading-tight">
+                        <span className="font-mono text-[18px] text-[color:var(--foreground)]">{brlText}</span>
+                        <span className="font-mono text-[10px] text-[color:var(--fg-muted)]">{capitalText}</span>
+                      </div>
                       {selected && <Check size={14} strokeWidth={3} className="text-[color:var(--accent-gold)]" />}
                     </div>
                   </button>
