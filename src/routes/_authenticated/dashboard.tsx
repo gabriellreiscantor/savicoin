@@ -181,6 +181,10 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
 
       {/* Equity range bar */}
       <div className="mt-4">
+        <div className="flex items-center gap-1 mb-1">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
+          <InfoTip text="Onde seu equity está entre a perda máxima (esquerda) e a meta de saque (direita)." />
+        </div>
         <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
           <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
           <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
