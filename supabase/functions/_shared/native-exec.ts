@@ -194,18 +194,23 @@ export async function nativeOpenCycle(
 }
 
 // Reconcilia posição em ciclo ativo: detecta fills de safety, TP ou SL.
+// Reancora TP/SL nativo no novo preço médio após fills, e reposta/mercadeia camadas
+// que a Bybit rejeitou (PostOnly atravessando o book em queda rápida).
 export async function nativeReconcile(
   sb: SB,
   portfolio: any,
   moeda: any,
+  est: any,
   creds: BybitCreds,
 ) {
   const symbol: string = moeda.symbol;
   const lado: "long" | "short" = moeda.lado === "short" ? "short" : "long";
-  const positionIdx: 1 | 2 = lado === "short" ? 2 : 1;
+  const isShort = lado === "short";
+  const positionIdx = pIdxFor(portfolio, lado);
+  const orderSide = isShort ? "Sell" : "Buy";
 
   try {
-    const pos = await getPosition(creds, symbol, positionIdx);
+    const pos = await getPositionByIdx(creds, symbol, positionIdx);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
     const localQty = Number(moeda.qtd_total ?? 0);
@@ -231,28 +236,113 @@ export async function nativeReconcile(
       if (tipo === "tp") { patch.ciclos = moeda.ciclos + 1; patch.recuperacao_ativa = false; }
       else { patch.stops = moeda.stops + 1; }
       await sb.from("moedas_estado").update(patch).eq("id", moeda.id);
-      // Cancela quaisquer limits que ainda estejam abertos.
       try { await cancelAll(creds, symbol); } catch { /* noop */ }
       return;
     }
 
-    // Safety layer(s) fillaram — size cresceu.
+    const grade: GradeLevel[] = moeda.grade ?? [];
+    let gradeMutated = false;
+
+    // (A) Safety layer(s) fillaram → size cresceu. Reancora TP/SL no novo avgPrice.
     if (size > localQty + 1e-9) {
-      const grade: GradeLevel[] = moeda.grade ?? [];
-      // Marca como executadas as camadas cujo preço já foi cruzado.
-      const price = avgPrice || Number(moeda.preco_medio);
+      const priceRef = avgPrice || Number(moeda.preco_medio);
       for (const g of grade) {
         if (!g.executado && g.price != null) {
-          const cruzou = lado === "short" ? price >= g.price : price <= g.price;
-          if (cruzou) g.executado = true;
+          const cruzou = isShort ? priceRef >= g.price : priceRef <= g.price;
+          if (cruzou) { g.executado = true; gradeMutated = true; }
         }
       }
       const soUsadas = grade.filter((g) => g.executado).length;
       await sb.from("moedas_estado").update({
         preco_medio: avgPrice, qtd_total: size, so_usadas: soUsadas, grade,
       }).eq("id", moeda.id);
+
+      // CRÍTICO: TP/SL nativos foram calculados sobre o preço médio ANTIGO.
+      // Re-ancora agora, senão o TP fica inalcançável após a 1ª camada.
+      const tpPct = Number(est?.tp_pct ?? 1.3) / 100;
+      const tpPrice = isShort ? avgPrice * (1 - tpPct) : avgPrice * (1 + tpPct);
+      const slPctPort = Number(portfolio.stop_loss_pct ?? 0) / 100;
+      const slPrice = slPctPort > 0
+        ? (isShort ? avgPrice * (1 + slPctPort) : avgPrice * (1 - slPctPort))
+        : undefined;
+      const resTs = await setTradingStop(creds, {
+        symbol, positionIdx,
+        takeProfit: tpPrice.toPrecision(6),
+        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
+      });
+      if (!bybitOk(resTs)) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[NATIVE ${symbol}] reancoragem TP/SL falhou (${resTs?.retMsg}). Vou tentar de novo no próximo tick.`,
+        });
+      }
+    }
+
+    // (B) Detecta camadas PostOnly Cancelled/Rejected (atravessaram o book).
+    // Combina realtime + histórico recente. Repõe no preço original ou executa
+    // a mercado se o mercado já passou do nível.
+    const pendentes = grade.filter((g) => !g.executado && g.order_link_id && g.price != null);
+    if (pendentes.length) {
+      const [openRes, histRes, tickRes] = await Promise.all([
+        getOpenOrders(creds, symbol).catch(() => null),
+        getOrderHistory(creds, symbol).catch(() => null),
+        fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()).catch(() => null),
+      ]);
+      const openIds = new Set<string>(
+        ((openRes?.result?.list ?? []) as any[]).map((o) => String(o.orderLinkId)).filter(Boolean),
+      );
+      const badStatus = new Set(["Cancelled", "Rejected", "Deactivated"]);
+      const histBad = new Map<string, string>();
+      for (const o of (histRes?.result?.list ?? []) as any[]) {
+        if (o.orderLinkId && badStatus.has(String(o.orderStatus))) {
+          histBad.set(String(o.orderLinkId), String(o.orderStatus));
+        }
+      }
+      const lastPrice = parseFloat(tickRes?.result?.list?.[0]?.lastPrice ?? "0");
+
+      for (const g of pendentes) {
+        const linkId = g.order_link_id!;
+        const stillOpen = openIds.has(linkId);
+        const failed = histBad.get(linkId);
+        if (stillOpen || !failed) continue;
+
+        // Se o preço já atravessou o nível, executa a mercado (fallback);
+        // caso contrário, reposta como PostOnly no preço original.
+        const passou = lastPrice > 0 &&
+          (isShort ? lastPrice > g.price! : lastPrice < g.price!);
+        const qty = (g.valor_usd / g.price!).toFixed(3);
+        const newLink = `sav-${moeda.id}-s${g.idx}-r${Date.now()}`;
+
+        const args = passou
+          ? { symbol, side: orderSide as "Buy" | "Sell", orderType: "Market" as const,
+              qty, positionIdx, orderLinkId: newLink, timeInForce: "IOC" as const }
+          : { symbol, side: orderSide as "Buy" | "Sell", orderType: "Limit" as const,
+              qty, price: g.price!.toPrecision(6), positionIdx,
+              orderLinkId: newLink, timeInForce: "PostOnly" as const };
+
+        const resRe = await placeOrder(creds, args);
+        if (bybitOk(resRe)) {
+          g.order_link_id = newLink;
+          gradeMutated = true;
+          await sb.from("eventos_log").insert({
+            portfolio_id: portfolio.id, nivel: "info",
+            mensagem: `[NATIVE ${symbol}] SO ${g.idx} ${failed} → reposta como ${passou ? "Market (fallback)" : "PostOnly"}.`,
+          });
+        } else {
+          await sb.from("eventos_log").insert({
+            portfolio_id: portfolio.id, nivel: "warn",
+            mensagem: `[NATIVE ${symbol}] SO ${g.idx} ${failed} — retry falhou (${resRe?.retMsg}).`,
+          });
+        }
+      }
+    }
+
+    if (gradeMutated) {
+      await sb.from("moedas_estado").update({ grade }).eq("id", moeda.id);
     }
   } catch (err) {
     await panic(sb, portfolio, symbol, err);
   }
 }
+
