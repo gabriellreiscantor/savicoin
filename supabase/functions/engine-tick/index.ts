@@ -360,49 +360,76 @@ async function processLado(
 }
 
 async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, estMap: Map<string, Estrategia>) {
-  const hoje = new Date().toISOString().slice(0, 10);
-  if (portfolio.dia_atual !== hoje) {
-    await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
-    portfolio.dia_atual = hoje; portfolio.perda_dia = 0;
+  // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
+  const lockRes = await (sb as any).rpc("try_lock_portfolio", { p_id: portfolio.id });
+  if (lockRes?.data !== true) {
+    return; // outro tick já está processando este portfolio.
   }
 
-  const [{ data: moedas }, { data: cfgs }] = await Promise.all([
-    sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id),
-    sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
-  ]);
-  if (!moedas) return;
-  const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
-
-  // V3 · item 6 — freio de correlação: se ≥60% das moedas em stress (so_usadas ≥ 3),
-  // suspender abertura de ciclos novos em TODAS até normalizar.
-  const totalCoins = moedas.length;
-  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
-  const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
-  const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
-  if (blockNewCycles) {
-    await sb.from("eventos_log").insert({
-      portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
-    });
-  }
-
-  // Credenciais nativas (Fase 2C) — carregadas 1x por tick, compartilhadas entre moedas.
-  const creds = await loadCreds(sb, portfolio);
-
-  for (const m of moedas) {
-    try {
-      const cfg = cfgBySym.get(m.symbol);
-      if (!cfg) continue; // requer config
-      const est = estMap.get(cfg.estrategia);
-      if (!est) continue;
-      await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
-    } catch (err) {
-      await sb.from("eventos_log").insert({
-        portfolio_id: portfolio.id, nivel: "error",
-        mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
-      });
-      await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
+  try {
+    const hoje = new Date().toISOString().slice(0, 10);
+    if (portfolio.dia_atual !== hoje) {
+      await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
+      portfolio.dia_atual = hoje; portfolio.perda_dia = 0;
     }
+
+    const [{ data: moedas }, { data: cfgs }] = await Promise.all([
+      sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id),
+      sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
+    ]);
+    if (!moedas) return;
+    const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
+
+    const totalCoins = moedas.length;
+    const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+    const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
+    const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
+    if (blockNewCycles) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
+      });
+    }
+
+    // Credenciais nativas — carregadas 1x por tick.
+    const creds = await loadCreds(sb, portfolio);
+
+    // V4 · A2 — Equity Guard native no início do tick. Se disparou, para tudo aqui.
+    if (creds) {
+      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds);
+      if (tripped) return;
+    }
+
+    // V4 · A3 — Adoção de órfãs ANTES de processar cada moeda em native.
+    if (creds) {
+      for (const m of moedas) {
+        const cfg = cfgBySym.get(m.symbol);
+        const est = cfg ? estMap.get(cfg.estrategia) : null;
+        if (!cfg || !est) continue;
+        await nativeAdoptOrphan(sb, portfolio, m, cfg, est, creds);
+      }
+      // Recarrega moedas (adopt pode ter alterado ciclo_ativo).
+      const { data: refreshed } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id);
+      if (refreshed) moedas.splice(0, moedas.length, ...refreshed);
+    }
+
+    for (const m of moedas) {
+      try {
+        const cfg = cfgBySym.get(m.symbol);
+        if (!cfg) continue;
+        const est = estMap.get(cfg.estrategia);
+        if (!est) continue;
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
+      } catch (err) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
+        });
+        await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
+      }
+    }
+  } finally {
+    await (sb as any).rpc("release_lock_portfolio", { p_id: portfolio.id });
   }
 }
 
