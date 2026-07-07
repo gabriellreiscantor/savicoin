@@ -25,14 +25,24 @@ function PortfolioPage() {
   const [moedas, setMoedas] = useState<Moeda[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [prices, setPrices] = useState<Record<string, number>>({});
+  const [configs, setConfigs] = useState<Record<string, any>>({});
+  const [estrategias, setEstrategias] = useState<Record<string, any>>({});
 
   async function load() {
-    const [{ data: pd }, { data: md }, { data: od }] = await Promise.all([
+    const [{ data: pd }, { data: md }, { data: od }, { data: cd }, { data: ed }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("id", id).maybeSingle(),
       supabase.from("moedas_estado").select("*").eq("portfolio_id", id).order("symbol"),
       supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(60),
+      supabase.from("moedas_config").select("*").eq("portfolio_id", id),
+      supabase.from("config_estrategias").select("*"),
     ]);
     setP(pd); setMoedas(md ?? []); setOrdens((od ?? []) as any);
+    const cMap: Record<string, any> = {};
+    for (const c of (cd ?? []) as any[]) cMap[c.symbol] = c;
+    setConfigs(cMap);
+    const eMap: Record<string, any> = {};
+    for (const e of (ed ?? []) as any[]) eMap[e.estrategia] = e;
+    setEstrategias(eMap);
   }
 
   useEffect(() => {
