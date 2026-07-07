@@ -320,9 +320,29 @@ function CoinConfigPage() {
       </Section>
 
 
-      <button onClick={salvar} disabled={saving}
-        className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40">
-        {saving ? "Salvando..." : "Salvar configuração"}
+      {(tpAbaixoPiso || firstLongAbaixo || firstShortAbaixo) && (
+        <div className="rounded-[10px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-3 text-[11px] text-[color:var(--loss)] space-y-1 flex flex-col gap-1">
+          {tpAbaixoPiso && (
+            <div className="flex items-start gap-2"><AlertTriangle size={12} className="mt-0.5 shrink-0" />
+              <span>TP da estratégia ({est?.tp_pct}%) abaixo do piso {TP_FLOOR_PCT}% (2× custos). Escolha outra estratégia.</span>
+            </div>
+          )}
+          {firstLongAbaixo && (
+            <div className="flex items-start gap-2"><AlertTriangle size={12} className="mt-0.5 shrink-0" />
+              <span>1ª ordem LONG (${cfg?.first_order_long_usd}) abaixo do mínimo (~${minOrderUsd?.toFixed(2)}) desta moeda.</span>
+            </div>
+          )}
+          {firstShortAbaixo && (
+            <div className="flex items-start gap-2"><AlertTriangle size={12} className="mt-0.5 shrink-0" />
+              <span>1ª ordem SHORT (${cfg?.first_order_short_usd}) abaixo do mínimo (~${minOrderUsd?.toFixed(2)}) desta moeda.</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      <button onClick={salvar} disabled={saving || bloqueadoSalvar}
+        className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40 disabled:cursor-not-allowed">
+        {saving ? "Salvando..." : bloqueadoSalvar ? "Corrija os avisos acima" : "Salvar configuração"}
       </button>
 
       <p className="pb-8 text-center text-[10px] text-[color:var(--fg-muted)]">
