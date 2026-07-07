@@ -52,14 +52,14 @@ async function signedRequest(
 
 // --- Endpoints usados nas sub-fases futuras ---
 
-// positionIdx: 1 = long (hedge), 2 = short (hedge). Reduce-only implícito para trading-stop.
+// positionIdx: 0 = one-way, 1 = long (hedge), 2 = short (hedge).
 export function setTradingStop(
   creds: BybitCreds,
   args: {
     symbol: string;
     takeProfit?: string;
     stopLoss?: string;
-    positionIdx: 1 | 2;
+    positionIdx: 0 | 1 | 2;
     tpTriggerBy?: "LastPrice" | "MarkPrice" | "IndexPrice";
     slTriggerBy?: "LastPrice" | "MarkPrice" | "IndexPrice";
   },
@@ -85,7 +85,7 @@ export function placeOrder(
     orderType: "Market" | "Limit";
     qty: string;
     price?: string;
-    positionIdx: 1 | 2;
+    positionIdx: 0 | 1 | 2;
     reduceOnly?: boolean;
     timeInForce?: "GTC" | "IOC" | "FOK" | "PostOnly";
     orderLinkId?: string;
@@ -113,6 +113,25 @@ export function cancelAll(creds: BybitCreds, symbol: string) {
     symbol,
   });
 }
+
+// Lista ordens abertas / recentes (últimos 7 dias) — usado no reconcile para detectar
+// PostOnly que a Bybit rejeitou/cancelou por atravessar o book.
+export function getOpenOrders(creds: BybitCreds, symbol: string) {
+  return signedRequest(creds, "GET", "/v5/order/realtime", {
+    category: "linear",
+    symbol,
+  });
+}
+
+// Histórico recente de ordens (inclui Cancelled/Rejected que caem do realtime rápido).
+export function getOrderHistory(creds: BybitCreds, symbol: string) {
+  return signedRequest(creds, "GET", "/v5/order/history", {
+    category: "linear",
+    symbol,
+    limit: "50",
+  });
+}
+
 
 // Consulta funding rate atual + próximo pagamento (público, sem assinatura).
 export async function getFundingInfo(env: BybitEnv, symbol: string) {
