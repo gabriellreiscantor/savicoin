@@ -128,10 +128,10 @@ function CoinConfigPage() {
 
       <Section title="tamanho da 1ª ordem">
         <Row label="LONG (USDT)" disabled={cfg.posicao === "short"}>
-          <Number value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
+          <NumberInput value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
         </Row>
         <Row label="SHORT (USDT)" disabled={cfg.posicao === "long"}>
-          <Number value={cfg.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
+          <NumberInput value={cfg.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
         </Row>
       </Section>
 
@@ -152,7 +152,7 @@ function CoinConfigPage() {
 
       <Section title="stop loss (por moeda)" hint="Valor absoluto em USDT. Prevalece sobre o SL % do portfólio.">
         <div className="flex items-center gap-3">
-          <Number value={cfg.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
+          <NumberInput value={cfg.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
           <SlIndicator tone={slT} slUsd={cfg.sl_usd} orc={orc} />
         </div>
         {suggestedSl != null && (
@@ -246,7 +246,7 @@ function Segmented({ options, value, onChange }: { options: { key: string; label
   );
 }
 
-function Number({ value, onChange, step = 1, min = 0 }: { value: number; onChange: (v: number) => void; step?: number; min?: number }) {
+function NumberInput({ value, onChange, step = 1, min = 0 }: { value: number; onChange: (v: number) => void; step?: number; min?: number }) {
   return (
     <input type="number" value={value} step={step} min={min}
       onChange={(e) => onChange(parseFloat(e.target.value) || 0)}

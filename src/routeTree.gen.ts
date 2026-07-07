@@ -16,6 +16,7 @@ import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/ne
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
 import { Route as AuthenticatedHistoryIdRouteImport } from './routes/_authenticated/history.$id'
+import { Route as AuthenticatedPortfolioIdCoinSymbolRouteImport } from './routes/_authenticated/portfolio.$id.coin.$symbol'
 
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
@@ -52,6 +53,12 @@ const AuthenticatedHistoryIdRoute = AuthenticatedHistoryIdRouteImport.update({
   path: '/history/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedPortfolioIdCoinSymbolRoute =
+  AuthenticatedPortfolioIdCoinSymbolRouteImport.update({
+    id: '/coin/$symbol',
+    path: '/coin/$symbol',
+    getParentRoute: () => AuthenticatedPortfolioIdRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,7 +66,8 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
-  '/portfolio/$id': typeof AuthenticatedPortfolioIdRoute
+  '/portfolio/$id': typeof AuthenticatedPortfolioIdRouteWithChildren
+  '/portfolio/$id/coin/$symbol': typeof AuthenticatedPortfolioIdCoinSymbolRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -67,7 +75,8 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
-  '/portfolio/$id': typeof AuthenticatedPortfolioIdRoute
+  '/portfolio/$id': typeof AuthenticatedPortfolioIdRouteWithChildren
+  '/portfolio/$id/coin/$symbol': typeof AuthenticatedPortfolioIdCoinSymbolRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -77,7 +86,8 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/new': typeof AuthenticatedNewRoute
   '/_authenticated/history/$id': typeof AuthenticatedHistoryIdRoute
-  '/_authenticated/portfolio/$id': typeof AuthenticatedPortfolioIdRoute
+  '/_authenticated/portfolio/$id': typeof AuthenticatedPortfolioIdRouteWithChildren
+  '/_authenticated/portfolio/$id/coin/$symbol': typeof AuthenticatedPortfolioIdCoinSymbolRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -88,8 +98,16 @@ export interface FileRouteTypes {
     | '/new'
     | '/history/$id'
     | '/portfolio/$id'
+    | '/portfolio/$id/coin/$symbol'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/auth' | '/dashboard' | '/new' | '/history/$id' | '/portfolio/$id'
+  to:
+    | '/'
+    | '/auth'
+    | '/dashboard'
+    | '/new'
+    | '/history/$id'
+    | '/portfolio/$id'
+    | '/portfolio/$id/coin/$symbol'
   id:
     | '__root__'
     | '/'
@@ -99,6 +117,7 @@ export interface FileRouteTypes {
     | '/_authenticated/new'
     | '/_authenticated/history/$id'
     | '/_authenticated/portfolio/$id'
+    | '/_authenticated/portfolio/$id/coin/$symbol'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -158,21 +177,43 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHistoryIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/portfolio/$id/coin/$symbol': {
+      id: '/_authenticated/portfolio/$id/coin/$symbol'
+      path: '/coin/$symbol'
+      fullPath: '/portfolio/$id/coin/$symbol'
+      preLoaderRoute: typeof AuthenticatedPortfolioIdCoinSymbolRouteImport
+      parentRoute: typeof AuthenticatedPortfolioIdRoute
+    }
   }
 }
+
+interface AuthenticatedPortfolioIdRouteChildren {
+  AuthenticatedPortfolioIdCoinSymbolRoute: typeof AuthenticatedPortfolioIdCoinSymbolRoute
+}
+
+const AuthenticatedPortfolioIdRouteChildren: AuthenticatedPortfolioIdRouteChildren =
+  {
+    AuthenticatedPortfolioIdCoinSymbolRoute:
+      AuthenticatedPortfolioIdCoinSymbolRoute,
+  }
+
+const AuthenticatedPortfolioIdRouteWithChildren =
+  AuthenticatedPortfolioIdRoute._addFileChildren(
+    AuthenticatedPortfolioIdRouteChildren,
+  )
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedNewRoute: typeof AuthenticatedNewRoute
   AuthenticatedHistoryIdRoute: typeof AuthenticatedHistoryIdRoute
-  AuthenticatedPortfolioIdRoute: typeof AuthenticatedPortfolioIdRoute
+  AuthenticatedPortfolioIdRoute: typeof AuthenticatedPortfolioIdRouteWithChildren
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedNewRoute: AuthenticatedNewRoute,
   AuthenticatedHistoryIdRoute: AuthenticatedHistoryIdRoute,
-  AuthenticatedPortfolioIdRoute: AuthenticatedPortfolioIdRoute,
+  AuthenticatedPortfolioIdRoute: AuthenticatedPortfolioIdRouteWithChildren,
 }
 
 const AuthenticatedRouteRouteWithChildren =
