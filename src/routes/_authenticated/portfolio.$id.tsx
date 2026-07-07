@@ -113,9 +113,18 @@ function PortfolioPage() {
     else setP({ ...p, ...(optimistic ?? patch) });
   }
 
+  // V4 · Faixa 1 (hedge OFF) esconde o lado SHORT: engine-tick já bloqueia (cfg.posicao === "long" && isShort → return).
+  // Só contam/renderizam as linhas de moedas_estado que o motor efetivamente vai operar segundo cfg.posicao.
+  const visibleMoedas = moedas.filter((m: any) => {
+    const c = configs[m.symbol];
+    if (!c) return true;
+    if (c.posicao === "long" && m.lado_hint === "short") return false;
+    if (c.posicao === "short" && m.lado_hint === "long") return false;
+    return true;
+  });
   // V3 · item 6 — freio de correlação (cálculo local a partir do estado carregado).
-  const totalCoins = moedas.length;
-  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+  const totalCoins = visibleMoedas.length;
+  const stressed = visibleMoedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
