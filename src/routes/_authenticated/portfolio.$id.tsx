@@ -235,6 +235,8 @@ function PortfolioPage() {
         )}
       </section>
 
+      <ExecucaoCard p={p} patch={patchPortfolio} />
+
       <section>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="caps text-[12px]">moedas</h2>
