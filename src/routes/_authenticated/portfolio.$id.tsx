@@ -399,7 +399,8 @@ function Stat({ label, value, tone, tip }: { label: string; value: string; tone:
   );
 }
 
-function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: string; livePrice?: number; index: number }) {
+function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { m: any; portfolioId: string; livePrice?: number; index: number; portfolio?: any; cfg?: any; est?: any }) {
+  const [anatOpen, setAnatOpen] = useState(false);
   const cascade = useCascade(index);
   const [busy, setBusy] = useState(false);
   async function toggle(field: "toggle_first_order" | "toggle_next_order", value: boolean) {
