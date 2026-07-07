@@ -66,11 +66,12 @@ async function volatilityAware(symbol: string, desvio_config: number) {
   return { desvio_efetivo, atr_pct_1h: atrPct };
 }
 
-function buildGrade(firstUsd: number, est: Estrategia): GradeLevel[] {
+function buildGrade(firstUsd: number, est: Estrategia, desvio_efetivo?: number): GradeLevel[] {
   const grade: GradeLevel[] = [];
   let acc = 0;
+  const step0 = desvio_efetivo ?? est.desvio_pct;
   for (let i = 1; i < est.camadas; i++) {
-    const step = est.desvio_pct * Math.pow(est.mult_desvio, i - 1);
+    const step = step0 * Math.pow(est.mult_desvio, i - 1);
     acc += step;
     const valor = firstUsd * Math.pow(est.mult_volume, i);
     grade.push({ idx: i, trigger_pct: acc, valor_usd: valor, executado: false });
