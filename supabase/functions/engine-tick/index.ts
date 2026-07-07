@@ -341,6 +341,7 @@ async function processLado(
   // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
   if (native) {
     await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!);
+    await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
     return;
   }
 
@@ -348,8 +349,13 @@ async function processLado(
     portfolio_id: portfolio.id, symbol, tipo: "base",
     lado, qtd: qty, preco: price, dry_run: true,
   });
+  const feeBase = feeUsd(first, "taker");
+  await sb.from("portfolios").update({
+    taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeBase,
+  }).eq("id", portfolio.id);
   await sb.from("moedas_estado").update({
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
+    last_tick_at: new Date().toISOString(),
   }).eq("id", moeda.id);
 }
 
