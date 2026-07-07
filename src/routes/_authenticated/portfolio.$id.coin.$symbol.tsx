@@ -88,8 +88,10 @@ function CoinConfigPage() {
           <h1 className="mono text-lg">{symbol}</h1>
           <span className="caps text-[10px] text-[color:var(--fg-secondary)]">configuração da moeda</span>
         </div>
-        <div className="mt-2 text-[11px] text-[color:var(--fg-secondary)]">
-          tamanho mínimo da ordem: <span className="mono text-[color:var(--foreground)]">{minOrderUsd != null ? `~$${minOrderUsd.toFixed(2)}` : "—"}</span>
+        <div className="mt-2 text-[11px] text-[color:var(--fg-secondary)] flex items-center flex-wrap gap-1">
+          <span>tamanho mínimo da ordem:</span>
+          <span className="mono text-[color:var(--foreground)]">{minOrderUsd != null ? `~$${minOrderUsd.toFixed(2)}` : "—"}</span>
+          <InfoTip text="Menor ordem que a Bybit aceita nesta moeda. Sua 1ª ordem precisa ser maior que isso." />
         </div>
       </header>
 
