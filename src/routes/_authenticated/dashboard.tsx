@@ -119,7 +119,10 @@ function DashboardPage() {
 
       {!loading && items.length === 0 && (
         <div className="rounded-[14px] border border-dashed border-[color:var(--border)] bg-[color:var(--card)]/50 p-10 text-center">
-          <p className="text-sm text-[color:var(--fg-secondary)]">Nenhum portfólio ainda.</p>
+          <p className="text-sm text-[color:var(--foreground)]">Nenhum portfólio ainda.</p>
+          <p className="mt-1.5 text-[12px]" style={{ color: "#8A8F9E" }}>
+            Crie o primeiro em modo simulado — leva 2 minutos e não usa dinheiro real.
+          </p>
           <Link to="/new" className="mt-4 inline-flex items-center gap-1 rounded-[10px] bg-[color:var(--accent-gold)] px-4 py-2 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)]">
             <Plus size={16} /> Criar portfólio
           </Link>
