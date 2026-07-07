@@ -15,6 +15,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/new'
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
 import { Route as AuthenticatedHistoryIdRouteImport } from './routes/_authenticated/history.$id'
@@ -50,6 +51,12 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedCredenciaisRoute =
+  AuthenticatedCredenciaisRouteImport.update({
+    id: '/credenciais',
+    path: '/credenciais',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAjudaRoute = AuthenticatedAjudaRouteImport.update({
   id: '/ajuda',
   path: '/ajuda',
@@ -77,6 +84,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
+  '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
@@ -88,6 +96,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
+  '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
@@ -101,6 +110,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
+  '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
   '/_authenticated/new': typeof AuthenticatedNewRoute
@@ -114,6 +124,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
+    | '/credenciais'
     | '/dashboard'
     | '/estrategias'
     | '/new'
@@ -125,6 +136,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
+    | '/credenciais'
     | '/dashboard'
     | '/estrategias'
     | '/new'
@@ -137,6 +149,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/ajuda'
+    | '/_authenticated/credenciais'
     | '/_authenticated/dashboard'
     | '/_authenticated/estrategias'
     | '/_authenticated/new'
@@ -195,6 +208,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/credenciais': {
+      id: '/_authenticated/credenciais'
+      path: '/credenciais'
+      fullPath: '/credenciais'
+      preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ajuda': {
       id: '/_authenticated/ajuda'
       path: '/ajuda'
@@ -243,6 +263,7 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
+  AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
   AuthenticatedNewRoute: typeof AuthenticatedNewRoute
@@ -252,6 +273,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
+  AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,
   AuthenticatedNewRoute: AuthenticatedNewRoute,

@@ -136,6 +136,39 @@ export type Database = {
           },
         ]
       }
+      exchange_credentials: {
+        Row: {
+          api_key: string
+          api_secret: string
+          created_at: string
+          env: string
+          exchange: string
+          id: string
+          label: string
+          user_id: string
+        }
+        Insert: {
+          api_key: string
+          api_secret: string
+          created_at?: string
+          env?: string
+          exchange?: string
+          id?: string
+          label: string
+          user_id: string
+        }
+        Update: {
+          api_key?: string
+          api_secret?: string
+          created_at?: string
+          env?: string
+          exchange?: string
+          id?: string
+          label?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       moedas_config: {
         Row: {
           alavancagem: number
@@ -323,13 +356,17 @@ export type Database = {
           base_pct_override: number | null
           capital_usd: number
           created_at: string
+          credential_id: string | null
           dia_atual: string
           dry_run: boolean
           equity_guard_cut_loss_usd: number | null
           exchange: string
+          execucao_modo: string
           filtro_tendencia_ativo: boolean
+          funding_aware: boolean
           hedge_mode: boolean
           id: string
+          kill_switch: boolean
           lucro_acumulado: number
           max_so_override: number | null
           modo: string
@@ -349,13 +386,17 @@ export type Database = {
           base_pct_override?: number | null
           capital_usd: number
           created_at?: string
+          credential_id?: string | null
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          execucao_modo?: string
           filtro_tendencia_ativo?: boolean
+          funding_aware?: boolean
           hedge_mode?: boolean
           id?: string
+          kill_switch?: boolean
           lucro_acumulado?: number
           max_so_override?: number | null
           modo: string
@@ -375,13 +416,17 @@ export type Database = {
           base_pct_override?: number | null
           capital_usd?: number
           created_at?: string
+          credential_id?: string | null
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          execucao_modo?: string
           filtro_tendencia_ativo?: boolean
+          funding_aware?: boolean
           hedge_mode?: boolean
           id?: string
+          kill_switch?: boolean
           lucro_acumulado?: number
           max_so_override?: number | null
           modo?: string
@@ -397,6 +442,13 @@ export type Database = {
           user_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "portfolios_credential_id_fkey"
+            columns: ["credential_id"]
+            isOneToOne: false
+            referencedRelation: "exchange_credentials"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "portfolios_modo_fkey"
             columns: ["modo"]
@@ -487,7 +539,17 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      list_my_credentials: {
+        Args: never
+        Returns: {
+          api_key_masked: string
+          created_at: string
+          env: string
+          exchange: string
+          id: string
+          label: string
+        }[]
+      }
     }
     Enums: {
       [_ in never]: never
