@@ -1,0 +1,287 @@
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { toast } from "sonner";
+import { ChevronLeft, Check, AlertTriangle, Info } from "lucide-react";
+import { gradeTotalUsd, orcamentoMoeda, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+
+export const Route = createFileRoute("/_authenticated/portfolio/$id/coin/$symbol")({
+  ssr: false,
+  component: CoinConfigPage,
+});
+
+function CoinConfigPage() {
+  const { id, symbol } = Route.useParams();
+  const navigate = useNavigate();
+
+  const [cfg, setCfg] = useState<MoedaConfig | null>(null);
+  const [estrategias, setEstrategias] = useState<Estrategia[]>([]);
+  const [portfolio, setPortfolio] = useState<any>(null);
+  const [minOrderUsd, setMinOrderUsd] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const [pr, er, cr] = await Promise.all([
+        supabase.from("portfolios").select("*").eq("id", id).maybeSingle(),
+        supabase.from("config_estrategias").select("*"),
+        supabase.from("moedas_config").select("*").eq("portfolio_id", id).eq("symbol", symbol).maybeSingle(),
+      ]);
+      setPortfolio(pr.data);
+      setEstrategias((er.data ?? []) as Estrategia[]);
+      if (cr.data) setCfg(cr.data as MoedaConfig);
+      else setCfg({
+        portfolio_id: id, symbol, posicao: "long+short", estrategia: "ai",
+        first_order_long_usd: 4, first_order_short_usd: 4,
+        alavancagem: 2, sl_usd: null, dobrar_long: false, dobrar_short: false,
+      });
+
+      // minOrderQty via Bybit + preço atual
+      try {
+        const [ii, tk] = await Promise.all([
+          fetch(`https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=${symbol}`).then((r) => r.json()),
+          fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()),
+        ]);
+        const minQty = parseFloat(ii?.result?.list?.[0]?.lotSizeFilter?.minOrderQty);
+        const px = parseFloat(tk?.result?.list?.[0]?.lastPrice);
+        if (Number.isFinite(minQty) && Number.isFinite(px)) setMinOrderUsd(minQty * px);
+      } catch { /* noop */ }
+    })();
+  }, [id, symbol]);
+
+  const est = useMemo(() => estrategias.find((e) => e.estrategia === cfg?.estrategia), [estrategias, cfg?.estrategia]);
+  const orc = useMemo(() => (cfg && est ? orcamentoMoeda(cfg, est) : 0), [cfg, est]);
+  const suggestedSl = useMemo(() => (orc > 0 ? Math.round(orc * 1.2 * 100) / 100 : null), [orc]);
+  const slT = slTone(cfg?.sl_usd, orc);
+  const liqPct = cfg ? liquidacaoPct(cfg.alavancagem) : 0;
+
+  function upd<K extends keyof MoedaConfig>(k: K, v: MoedaConfig[K]) {
+    setCfg((c) => c ? { ...c, [k]: v } : c);
+  }
+
+  async function salvar() {
+    if (!cfg) return;
+    setSaving(true);
+    try {
+      const payload = { ...cfg, portfolio_id: id, symbol };
+      const { error } = await supabase.from("moedas_config").upsert(payload, { onConflict: "portfolio_id,symbol" });
+      if (error) throw error;
+      toast.success("Configuração salva");
+      navigate({ to: "/portfolio/$id", params: { id } });
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally { setSaving(false); }
+  }
+
+  if (!cfg || !est) return <div className="h-40 rounded-[14px] shimmer" />;
+
+  return (
+    <div className="space-y-4">
+      <button onClick={() => navigate({ to: "/portfolio/$id", params: { id } })}
+        className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
+        <ChevronLeft size={14} /> {portfolio?.nome ?? "portfólio"}
+      </button>
+
+      <header className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="flex items-baseline justify-between">
+          <h1 className="mono text-lg">{symbol}</h1>
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">configuração da moeda</span>
+        </div>
+        <div className="mt-2 text-[11px] text-[color:var(--fg-secondary)]">
+          tamanho mínimo da ordem: <span className="mono text-[color:var(--foreground)]">{minOrderUsd != null ? `~$${minOrderUsd.toFixed(2)}` : "—"}</span>
+        </div>
+      </header>
+
+      <Section title="posição">
+        <Segmented
+          options={[
+            { key: "long+short", label: "Long e Short" },
+            { key: "long", label: "Só Long" },
+            { key: "short", label: "Só Short" },
+          ]}
+          value={cfg.posicao}
+          onChange={(v) => upd("posicao", v as any)}
+        />
+      </Section>
+
+      <Section title="estratégia" hint="Multiplicadores replicam o comportamento observável do CoinTech2u — os valores exatos do servidor deles não são públicos.">
+        <div className="grid gap-2">
+          {estrategias.map((e) => {
+            const sel = cfg.estrategia === e.estrategia;
+            return (
+              <button key={e.estrategia} onClick={() => upd("estrategia", e.estrategia)}
+                className={`flex items-center justify-between rounded-[10px] border py-3 px-4 text-left transition ${sel ? "border-[color:var(--accent-gold)]" : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]"}`}
+                style={sel ? { background: "rgba(227,179,76,0.06)" } : undefined}
+              >
+                <div>
+                  <div className="caps text-[12px]">{e.label}</div>
+                  <div className="mt-0.5 mono text-[10px] text-[color:var(--fg-secondary)]">
+                    {e.camadas} camadas · vol ×{e.mult_volume} · desv ×{e.mult_desvio} · tp {e.tp_pct}% · {e.lados}
+                  </div>
+                </div>
+                {sel && <Check size={14} strokeWidth={3} className="text-[color:var(--accent-gold)]" />}
+              </button>
+            );
+          })}
+        </div>
+      </Section>
+
+      <Section title="tamanho da 1ª ordem">
+        <Row label="LONG (USDT)" disabled={cfg.posicao === "short"}>
+          <Number value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
+        </Row>
+        <Row label="SHORT (USDT)" disabled={cfg.posicao === "long"}>
+          <Number value={cfg.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
+        </Row>
+      </Section>
+
+      <Section title="alavancagem">
+        <div className="flex items-center gap-3">
+          <Stepper value={cfg.alavancagem} min={1} max={10} onChange={(v) => upd("alavancagem", v)} />
+          <div className="mono text-[11px] text-[color:var(--fg-secondary)]">
+            liquidação estimada ≈ {liqPct.toFixed(1)}% do preço médio
+          </div>
+        </div>
+        {cfg.alavancagem >= 5 && (
+          <div className="mt-3 flex items-start gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)]">
+            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+            <span>Acima de 5x, uma queda de ~{liqPct.toFixed(1)}% do preço médio liquida a posição na camada máxima.</span>
+          </div>
+        )}
+      </Section>
+
+      <Section title="stop loss (por moeda)" hint="Valor absoluto em USDT. Prevalece sobre o SL % do portfólio.">
+        <div className="flex items-center gap-3">
+          <Number value={cfg.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
+          <SlIndicator tone={slT} slUsd={cfg.sl_usd} orc={orc} />
+        </div>
+        {suggestedSl != null && (
+          <button className="mt-2 text-[11px] text-[color:var(--accent-gold)] underline underline-offset-2"
+            onClick={() => upd("sl_usd", suggestedSl)}>
+            usar sugerido: ${suggestedSl}
+          </button>
+        )}
+        <p className="mt-2 text-[11px] text-[color:var(--fg-muted)]">
+          No CoinTech2u o padrão (1ª ordem 4, SL 100) só corta depois de 25× a ordem inicial — stops altos demais não protegem nada.
+        </p>
+      </Section>
+
+      <Section title="dobrar 1ª ordem (recuperação)" hint="Martingale entre ciclos. Após um SL naquele lado, o próximo ciclo abre com 1ª ordem em dobro. Volta ao normal após um TP.">
+        <Row label="LONG" disabled={cfg.posicao === "short"}>
+          <PillSwitch value={cfg.dobrar_long} onChange={(v) => upd("dobrar_long", v)} />
+        </Row>
+        <Row label="SHORT" disabled={cfg.posicao === "long"}>
+          <PillSwitch value={cfg.dobrar_short} onChange={(v) => upd("dobrar_short", v)} />
+        </Row>
+        {(cfg.dobrar_long || cfg.dobrar_short) && (
+          <div className="mt-3 rounded-[8px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-2.5 text-[11px] text-[color:var(--loss)]">
+            Recupera mais rápido e afunda mais rápido. O orçamento de pior caso <b>dobra</b> nesse lado com isto ativo.
+          </div>
+        )}
+      </Section>
+
+      <Section title="orçamento de pior caso">
+        <div className="flex items-baseline justify-between">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{cfg.posicao}</span>
+          <span className="mono text-2xl">${orc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
+        </div>
+        {cfg.posicao !== "short" && (
+          <div className="mt-2 mono text-[11px] text-[color:var(--fg-muted)]">
+            long: ${gradeTotalUsd(cfg.first_order_long_usd, est, cfg.dobrar_long).toFixed(2)}
+          </div>
+        )}
+        {cfg.posicao !== "long" && (
+          <div className="mono text-[11px] text-[color:var(--fg-muted)]">
+            short: ${gradeTotalUsd(cfg.first_order_short_usd, est, cfg.dobrar_short).toFixed(2)}
+          </div>
+        )}
+      </Section>
+
+      <button onClick={salvar} disabled={saving}
+        className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40">
+        {saving ? "Salvando..." : "Salvar configuração"}
+      </button>
+
+      <p className="pb-8 text-center text-[10px] text-[color:var(--fg-muted)]">
+        Trading alavancado envolve risco de perda total. DRY RUN por padrão — configure com cautela antes de habilitar live.
+      </p>
+    </div>
+  );
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+      <div className="flex items-center gap-1.5">
+        <h2 className="caps text-[12px]">{title}</h2>
+        {hint && <span title={hint}><Info size={11} className="text-[color:var(--fg-muted)]" /></span>}
+      </div>
+      <div className="mt-3 space-y-2">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, children, disabled }: { label: string; children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 border-b border-[color:var(--hairline)] py-2 last:border-0 ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
+      <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function Segmented({ options, value, onChange }: { options: { key: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 rounded-[10px] border border-[color:var(--border)] p-1">
+      {options.map((o) => {
+        const sel = value === o.key;
+        return (
+          <button key={o.key} onClick={() => onChange(o.key)}
+            className={`rounded-[7px] py-2 caps text-[10px] transition ${sel ? "bg-[color:var(--accent-gold)] text-[color:var(--gold-ink)]" : "text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]"}`}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function Number({ value, onChange, step = 1, min = 0 }: { value: number; onChange: (v: number) => void; step?: number; min?: number }) {
+  return (
+    <input type="number" value={value} step={step} min={min}
+      onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+      className="mono w-32 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-1.5 text-right text-sm outline-none focus:border-[color:var(--accent-gold)]" />
+  );
+}
+
+function Stepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <div className="inline-flex items-center rounded-[10px] border border-[color:var(--border)]">
+      <button onClick={() => onChange(Math.max(min, value - 1))} className="px-3 py-1.5 text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">−</button>
+      <span className="mono w-12 text-center text-sm">{value}x</span>
+      <button onClick={() => onChange(Math.min(max, value + 1))} className="px-3 py-1.5 text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">+</button>
+    </div>
+  );
+}
+
+function PillSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button onClick={() => onChange(!value)}
+      className={`relative h-6 w-11 rounded-full transition ${value ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--surface-muted)]"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--background)] transition-all ${value ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+function SlIndicator({ tone, slUsd, orc }: { tone: "safe" | "warn" | "danger" | "empty"; slUsd: number | null; orc: number }) {
+  const color = tone === "safe" ? "var(--profit)" : tone === "warn" ? "var(--accent-gold)" : tone === "danger" ? "var(--loss)" : "var(--fg-muted)";
+  const ratio = slUsd && orc > 0 ? (slUsd / orc).toFixed(2) : "—";
+  const label = tone === "safe" ? "seguro" : tone === "warn" ? "amplo" : tone === "danger" ? "excessivo" : "definir";
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
+      <span className="caps text-[10px]" style={{ color }}>{label}</span>
+      <span className="mono text-[10px] text-[color:var(--fg-muted)]">{ratio}× grade</span>
+    </div>
+  );
+}
