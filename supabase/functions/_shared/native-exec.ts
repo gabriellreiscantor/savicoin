@@ -348,3 +348,166 @@ export async function nativeReconcile(
   }
 }
 
+
+// ============================================================================
+// V4 · A1 — Fecha símbolo no modo native: cancela limits e Market reduce-only
+// nos DOIS positionIdx (hedge) ou no 0 (one-way). PnL vem do curRealisedPnl da Bybit.
+// Retorna PnL total realizado neste fechamento.
+// ============================================================================
+export async function nativeCloseSymbol(
+  sb: SB,
+  portfolio: any,
+  moeda: any,
+  creds: BybitCreds,
+): Promise<number> {
+  const symbol: string = moeda.symbol;
+  let realized = 0;
+  try {
+    // 1) Cancela todas as ordens pendentes (limits pré-postadas).
+    await cancelAll(creds, symbol);
+    // 2) Fecha cada lado com posição > 0.
+    const idxs: (0 | 1 | 2)[] = portfolio.hedge_mode ? [1, 2] : [0];
+    for (const idx of idxs) {
+      const pos = await getPositionByIdx(creds, symbol, idx);
+      const size = parseFloat(pos?.size ?? "0");
+      if (size <= 0) continue;
+      const posSide = String(pos?.side ?? "");
+      const closeSide = posSide === "Buy" ? "Sell" : "Buy";
+      const linkId = `sav-${moeda.id}-close-${idx}-${Date.now()}`;
+      const res = await placeOrder(creds, {
+        symbol, side: closeSide as "Buy" | "Sell", orderType: "Market",
+        qty: size.toString(), positionIdx: idx,
+        reduceOnly: true, timeInForce: "IOC", orderLinkId: linkId,
+      });
+      if (!bybitOk(res)) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[NATIVE ${symbol}] close reduce-only falhou (idx ${idx}): ${res?.retMsg}`,
+        });
+      } else {
+        const pnl = parseFloat(pos?.curRealisedPnl ?? "0");
+        realized += pnl;
+      }
+    }
+  } catch (err) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `[NATIVE ${symbol}] nativeCloseSymbol falhou: ${String(err).slice(0, 200)}`,
+    });
+  }
+  return realized;
+}
+
+// ============================================================================
+// V4 · A3 — Adoção de órfãs. Se existe posição na Bybit mas ciclo_ativo=false
+// (crash entre placeOrder e update), reconstrói o estado local e reancora TP/SL.
+// Chamado NO INÍCIO do processamento de cada moeda em modo native, antes de
+// decidir abrir base nova. Nunca abre ordem — só adota o que já existe.
+// ============================================================================
+export async function nativeAdoptOrphan(
+  sb: SB,
+  portfolio: any,
+  moeda: any,
+  cfg: any,
+  est: any,
+  creds: BybitCreds,
+): Promise<boolean> {
+  if (moeda.ciclo_ativo) return false;
+  const symbol: string = moeda.symbol;
+  try {
+    const idxs: (0 | 1 | 2)[] = portfolio.hedge_mode ? [1, 2] : [0];
+    for (const idx of idxs) {
+      const pos = await getPositionByIdx(creds, symbol, idx);
+      const size = parseFloat(pos?.size ?? "0");
+      if (size <= 0) continue;
+      const avgPrice = parseFloat(pos?.avgPrice ?? "0");
+      const posSide = String(pos?.side ?? "");
+      const lado: "long" | "short" = posSide === "Sell" ? "short" : "long";
+      const isShort = lado === "short";
+
+      // Reancora TP/SL na Bybit (podem ter ficado sem trading-stop).
+      const tpPct = Number(est?.tp_pct ?? 1.3) / 100;
+      const tpPrice = isShort ? avgPrice * (1 - tpPct) : avgPrice * (1 + tpPct);
+      const slPctPort = Number(portfolio.stop_loss_pct ?? 0) / 100;
+      const slPrice = slPctPort > 0
+        ? (isShort ? avgPrice * (1 + slPctPort) : avgPrice * (1 - slPctPort))
+        : undefined;
+      await setTradingStop(creds, {
+        symbol, positionIdx: idx,
+        takeProfit: tpPrice.toPrecision(6),
+        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
+      });
+
+      await sb.from("moedas_estado").update({
+        ciclo_ativo: true, lado, preco_medio: avgPrice, qtd_total: size,
+        so_usadas: 0, grade: null, last_tick_at: new Date().toISOString(),
+      }).eq("id", moeda.id);
+
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA (${lado}, size ${size}, avg ${avgPrice}). TP/SL reancorados.`,
+      });
+      return true;
+    }
+  } catch (err) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `[NATIVE ${symbol}] adopt falhou: ${String(err).slice(0, 200)}`,
+    });
+  }
+  return false;
+}
+
+// ============================================================================
+// V4 · A2 — Equity Guard native. Lê wallet-balance (cache 60s por portfólio),
+// se equity <= cut_loss → fecha TODAS as moedas do portfólio, kill_switch=true.
+// ============================================================================
+const equityCache = new Map<string, { equity: number; ts: number }>();
+
+export async function nativeEquityGuard(
+  sb: SB,
+  portfolio: any,
+  moedas: any[],
+  creds: BybitCreds,
+): Promise<boolean> {
+  const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
+  if (!cut || cut <= 0) return false;
+  try {
+    let eq: number | null = null;
+    const cached = equityCache.get(portfolio.id);
+    if (cached && Date.now() - cached.ts < 60_000) {
+      eq = cached.equity;
+    } else {
+      eq = await walletBalance(creds);
+      if (eq != null) equityCache.set(portfolio.id, { equity: eq, ts: Date.now() });
+    }
+    if (eq == null || eq > cut) return false;
+
+    // DISPAROU. Fecha tudo e trava o portfólio.
+    let total = 0;
+    for (const m of moedas) {
+      total += await nativeCloseSymbol(sb, portfolio, m, creds);
+    }
+    await sb.from("portfolios").update({
+      kill_switch: true,
+      lucro_acumulado: Number(portfolio.lucro_acumulado) + total,
+    }).eq("id", portfolio.id);
+    await sb.from("moedas_estado").update({
+      ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+      so_usadas: 0, grade: null,
+    }).eq("portfolio_id", portfolio.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `[EQUITY GUARD] equity ${eq.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${moedas.length} moedas, pnl ${total.toFixed(2)}), kill_switch ATIVADO.`,
+    });
+    equityCache.delete(portfolio.id);
+    return true;
+  } catch (err) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `[EQUITY GUARD] falha ao checar: ${String(err).slice(0, 200)}`,
+    });
+    return false;
+  }
+}
