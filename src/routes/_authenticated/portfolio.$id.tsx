@@ -128,9 +128,9 @@ function PortfolioPage() {
         {/* Equity range */}
         <div className="mt-5">
           <div className="flex justify-between caps text-[10px] text-[color:var(--fg-secondary)]">
-            <span>cut loss</span>
+            <span className="flex items-center">cut loss <InfoTip slug="equity-guard" /></span>
             <span>equity ${equityNow.toFixed(0)}</span>
-            <span>meta lucro</span>
+            <span className="flex items-center">meta lucro <InfoTip slug="profit-guard" /></span>
           </div>
           <div className="relative mt-1.5 h-[6px] rounded-full bg-[color:var(--surface-muted)]">
             <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
