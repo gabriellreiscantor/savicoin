@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
+import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { ChevronRight, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -13,86 +14,189 @@ type Portfolio = {
   id: string; nome: string; modo: string; capital_usd: number;
   dry_run: boolean; ativo: boolean; parado: boolean; pausado_ate: string | null;
   lucro_acumulado: number; perda_dia: number;
+  equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
 };
+
+type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string };
 
 function DashboardPage() {
   const [items, setItems] = useState<Portfolio[]>([]);
+  const [ordens, setOrdens] = useState<Ordem[]>([]);
+  const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
+  async function loadAll() {
+    const [{ data: pd }, { data: od }, { data: ed }] = await Promise.all([
+      supabase.from("portfolios").select("*").order("created_at", { ascending: false }),
+      supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
+      supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
+    ]);
+    setItems((pd ?? []) as Portfolio[]);
+    setOrdens((od ?? []) as Ordem[]);
+    const lastO = od?.[0]?.created_at;
+    const lastE = ed?.[0]?.created_at;
+    const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
+    setLastTickAt(cands.length ? Math.max(...cands) : null);
+    setLoading(false);
+  }
+
   useEffect(() => {
-    let alive = true;
-    async function load() {
-      const { data } = await supabase.from("portfolios").select("*").order("created_at", { ascending: false });
-      if (alive) { setItems((data ?? []) as Portfolio[]); setLoading(false); }
-    }
-    load();
-    const ch = supabase.channel("dash-portfolios")
-      .on("postgres_changes", { event: "*", schema: "public", table: "portfolios" }, load)
+    loadAll();
+    const t = setInterval(loadAll, 20000);
+    const ch = supabase.channel("dash-all")
+      .on("postgres_changes", { event: "*", schema: "public", table: "portfolios" }, loadAll)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ordens_log" }, loadAll)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "eventos_log" }, loadAll)
       .subscribe();
-    return () => { alive = false; supabase.removeChannel(ch); };
+    return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
 
+  const equityTotal = useMemo(() => items.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [items]);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const dayPnl = useMemo(() =>
+    ordens.filter((o) => o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
+      .reduce((a, o) => a + Number(o.pnl_usd), 0),
+    [ordens, todayIso]);
+
+  const sparkPoints = useMemo(() => {
+    const rev = [...ordens].filter((o) => o.pnl_usd != null).reverse();
+    let acc = 0;
+    const pts = rev.map((o) => { acc += Number(o.pnl_usd); return acc; });
+    return pts.slice(-30);
+  }, [ordens]);
+
   return (
-    <div className="space-y-4">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-xl font-bold">Portfólios</h1>
-          <p className="text-xs text-muted-foreground">Motor roda a cada 1 minuto.</p>
+    <div className="space-y-5">
+      {/* HERO */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <div className="caps text-[10px] text-[color:var(--fg-secondary)]">equity acumulado</div>
+            <div className="mt-1 flex items-baseline gap-3">
+              <CountUpNumber
+                value={equityTotal}
+                format={(v) => formatUsd(v)}
+                className={`font-mono text-[40px] font-medium leading-none ${pnlColor(equityTotal)}`}
+              />
+            </div>
+            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnl)}`}>
+              <span>{dayPnl >= 0 ? "▲" : "▼"}</span>
+              <span>{formatUsd(dayPnl)}</span>
+              <span className="text-[color:var(--fg-muted)]">hoje</span>
+            </div>
+          </div>
+          <div className="hidden sm:block">
+            {sparkPoints.length >= 2 && (
+              <Sparkline data={sparkPoints} width={160} height={44} />
+            )}
+          </div>
         </div>
+        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4">
+          <EnginePulse lastTickAt={lastTickAt} />
+        </div>
+      </section>
+
+      <div className="flex items-end justify-between">
+        <h2 className="caps text-[12px]">portfólios</h2>
+        <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
+          <Plus size={13} /> novo
+        </Link>
       </div>
 
-      {loading && <div className="text-sm text-muted-foreground">Carregando...</div>}
+      {loading && (
+        <div className="grid gap-3">
+          {[1,2].map((i) => <div key={i} className="h-28 rounded-[14px] shimmer" />)}
+        </div>
+      )}
 
       {!loading && items.length === 0 && (
-        <div className="rounded-xl border border-dashed border-border bg-card/50 p-8 text-center">
-          <p className="text-sm text-muted-foreground">Nenhum portfólio ainda.</p>
-          <Link to="/new" className="mt-4 inline-flex items-center gap-1 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">
+        <div className="rounded-[14px] border border-dashed border-[color:var(--border)] bg-[color:var(--card)]/50 p-10 text-center">
+          <p className="text-sm text-[color:var(--fg-secondary)]">Nenhum portfólio ainda.</p>
+          <Link to="/new" className="mt-4 inline-flex items-center gap-1 rounded-[10px] bg-[color:var(--accent-gold)] px-4 py-2 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)]">
             <Plus size={16} /> Criar portfólio
           </Link>
         </div>
       )}
 
       <div className="grid gap-3">
-        {items.map((p) => {
-          const modo = MODOS_META.find((m) => m.key === p.modo);
-          const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
-          const statusColor = status === "RUNNING" ? "bg-primary/15 text-primary" : status === "STOPPED" ? "bg-[color:var(--loss)]/15 text-[color:var(--loss)]" : "bg-[color:var(--warn)]/15 text-[color:var(--warn)]";
-          return (
-            <Link
-              key={p.id}
-              to="/portfolio/$id"
-              params={{ id: p.id }}
-              className="rounded-xl border border-border bg-card p-4 hover:border-primary/40 transition"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate font-semibold">{p.nome}</h3>
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${p.dry_run ? "bg-[color:var(--warn)]/20 text-[color:var(--warn)]" : "bg-[color:var(--loss)]/20 text-[color:var(--loss)]"}`}>
-                      {p.dry_run ? "DRY RUN" : "LIVE"}
-                    </span>
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${statusColor}`}>{status}</span>
-                  </div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span className={modo?.color}>{modo?.label ?? p.modo}</span>
-                    <span>Capital ${Number(p.capital_usd).toLocaleString("en-US")}</span>
-                    {Number(p.perda_dia) > 0 && (
-                      <span className="text-[color:var(--loss)]">Perda dia -${Number(p.perda_dia).toFixed(2)}</span>
-                    )}
-                  </div>
-                </div>
-                <ChevronRight className="mt-1 text-muted-foreground" size={18} />
-              </div>
-              <div className="mt-3">
-                <div className={`tabular font-mono text-2xl font-bold ${pnlColor(p.lucro_acumulado)}`}>
-                  {formatUsd(p.lucro_acumulado)}
-                </div>
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Lucro acumulado</div>
-              </div>
-            </Link>
-          );
-        })}
+        {items.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
       </div>
+    </div>
+  );
+}
+
+function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
+  const cascade = useCascade(index);
+  const modo = MODOS_META.find((m) => m.key === p.modo);
+  const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
+
+  const capital = Number(p.capital_usd);
+  const equityNow = capital + Number(p.lucro_acumulado);
+  const cut = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
+  const meta = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
+  const pos = Math.max(0, Math.min(1, (equityNow - cut) / Math.max(1, meta - cut)));
+
+  return (
+    <Link
+      to="/portfolio/$id" params={{ id: p.id }}
+      style={cascade.style}
+      className={`${cascade.className} block rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5 transition hover:border-[color:var(--border-strong)]`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="caps text-[13px] truncate">{p.nome}</h3>
+            <StatusBadge status={status} dry={p.dry_run} />
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--fg-secondary)]">
+            <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label ?? p.modo}</span>
+            <span className="mono">capital ${capital.toLocaleString("en-US")}</span>
+            {Number(p.perda_dia) > 0 && (
+              <span className="mono text-[color:var(--loss)]">−${Number(p.perda_dia).toFixed(2)} hoje</span>
+            )}
+          </div>
+        </div>
+        <ChevronRight className="mt-1 shrink-0 text-[color:var(--fg-muted)]" size={16} />
+      </div>
+
+      <div className="mt-4 flex items-end justify-between gap-4">
+        <div>
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado</div>
+          <div className={`mono mt-0.5 text-2xl font-medium ${pnlColor(p.lucro_acumulado)}`}>
+            {formatUsd(p.lucro_acumulado)}
+          </div>
+        </div>
+      </div>
+
+      {/* Equity range bar */}
+      <div className="mt-4">
+        <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
+          <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
+          <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
+          <div className="absolute -top-1 h-3 w-0.5 bg-[color:var(--foreground)]" style={{ left: `${pos * 100}%` }} />
+        </div>
+        <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[color:var(--fg-muted)]">
+          <span>cut ${cut.toFixed(0)}</span>
+          <span>meta ${meta.toFixed(0)}</span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
+function StatusBadge({ status, dry }: { status: string; dry: boolean }) {
+  const map: Record<string, string> = {
+    RUNNING: "border-[color:var(--profit)]/40 text-[color:var(--profit)]",
+    STOPPED: "border-[color:var(--loss)]/40 text-[color:var(--loss)]",
+    PAUSED:  "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]",
+    OFF:     "border-[color:var(--border)] text-[color:var(--fg-secondary)]",
+  };
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${map[status]}`}>{status.toLowerCase()}</span>
+      <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+        {dry ? "dry run" : "live"}
+      </span>
     </div>
   );
 }

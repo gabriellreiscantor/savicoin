@@ -3,11 +3,9 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
+import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { toast } from "sonner";
-import {
-  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
-} from "recharts";
-import { ChevronLeft, Play, XSquare, History, AlertTriangle } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -25,13 +23,12 @@ function PortfolioPage() {
   const [moedas, setMoedas] = useState<Moeda[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [prices, setPrices] = useState<Record<string, number>>({});
-  const [confirmClose, setConfirmClose] = useState<0 | 1 | 2>(0);
 
   async function load() {
     const [{ data: pd }, { data: md }, { data: od }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("id", id).maybeSingle(),
       supabase.from("moedas_estado").select("*").eq("portfolio_id", id).order("symbol"),
-      supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(50),
+      supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(60),
     ]);
     setP(pd); setMoedas(md ?? []); setOrdens((od ?? []) as any);
   }
@@ -47,7 +44,6 @@ function PortfolioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  // live prices for open cycles
   useEffect(() => {
     const symbols = moedas.filter((m) => m.ciclo_ativo).map((m) => m.symbol);
     if (symbols.length === 0) return;
@@ -68,26 +64,27 @@ function PortfolioPage() {
     return () => clearInterval(t);
   }, [moedas]);
 
-  const chartData = useMemo(() => {
-    const rev = [...ordens].reverse();
+  const sparkPoints = useMemo(() => {
+    const rev = [...ordens].filter((o) => o.pnl_usd != null).reverse();
     let acc = 0;
-    return rev.map((o) => {
-      acc += Number(o.pnl_usd ?? 0);
-      return { t: new Date(o.created_at).toLocaleTimeString(), lucro: Number(acc.toFixed(2)) };
-    });
+    const pts = rev.map((o) => { acc += Number(o.pnl_usd); return acc; });
+    return pts.slice(-40);
   }, [ordens]);
 
-  if (!p) return <div className="text-sm text-muted-foreground">Carregando...</div>;
+  if (!p) return <div className="grid gap-3"><div className="h-40 rounded-[14px] shimmer" /></div>;
 
   const modo = MODOS_META.find((m) => m.key === p.modo);
   const pausadoAte = p.pausado_ate && new Date(p.pausado_ate) > new Date() ? new Date(p.pausado_ate) : null;
 
+  const capital = Number(p.capital_usd);
+  const equityNow = capital + Number(p.lucro_acumulado);
+  const cut = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
+  const meta = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
+  const pos = Math.max(0, Math.min(1, (equityNow - cut) / Math.max(1, meta - cut)));
+
   async function doCloseAll() {
-    try {
-      await callEdge("close-all", { portfolio_id: id });
-      toast.success("Posições fechadas. Portfólio parado.");
-      setConfirmClose(0);
-    } catch (e: any) { toast.error(e.message); }
+    try { await callEdge("close-all", { portfolio_id: id }); toast.success("Todas as posições fechadas · portfólio parado"); }
+    catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
@@ -95,104 +92,105 @@ function PortfolioPage() {
   }
 
   return (
-    <div className="space-y-4">
-      <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft size={16} /> Dashboard
+    <div className="space-y-5">
+      <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
+        <ChevronLeft size={14} /> dashboard
       </button>
 
-      <div className="rounded-xl border border-border bg-card p-5">
+      {/* Header card */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold">{p.nome}</h1>
-            <div className="mt-1 flex flex-wrap gap-1 text-xs">
-              <span className={`rounded px-1.5 py-0.5 font-bold ${p.dry_run ? "bg-[color:var(--warn)]/20 text-[color:var(--warn)]" : "bg-[color:var(--loss)]/20 text-[color:var(--loss)]"}`}>{p.dry_run ? "DRY RUN" : "LIVE"}</span>
-              <span className={`rounded px-1.5 py-0.5 ${modo?.color} bg-muted`}>{modo?.label}</span>
-              <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">Capital ${Number(p.capital_usd).toLocaleString("en-US")}</span>
+            <h1 className="caps text-[14px]">{p.nome}</h1>
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${p.dry_run ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+                {p.dry_run ? "dry run" : "live"}
+              </span>
+              <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
+              <span className="mono text-[11px] text-[color:var(--fg-secondary)]">capital ${capital.toLocaleString("en-US")}</span>
+              {p.hedge_mode && <span className="caps rounded-sm border border-[color:var(--info)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--info)]">hedge</span>}
             </div>
           </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="Lucro acumulado" value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
-          <Stat label="Perda do dia" value={"-$" + Number(p.perda_dia).toFixed(2)} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-muted-foreground"} />
+          <Stat label="lucro acumulado" value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="perda do dia" value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
+        </div>
+
+        {/* Equity range */}
+        <div className="mt-5">
+          <div className="flex justify-between caps text-[10px] text-[color:var(--fg-secondary)]">
+            <span>cut loss</span>
+            <span>equity ${equityNow.toFixed(0)}</span>
+            <span>meta lucro</span>
+          </div>
+          <div className="relative mt-1.5 h-[6px] rounded-full bg-[color:var(--surface-muted)]">
+            <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
+            <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
+            <div className="absolute -top-1 h-3 w-0.5 bg-[color:var(--foreground)]" style={{ left: `${pos * 100}%` }} />
+          </div>
+          <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[color:var(--fg-muted)]">
+            <span>${cut.toFixed(0)}</span>
+            <span>${meta.toFixed(0)}</span>
+          </div>
         </div>
 
         {pausadoAte && (
-          <div className="mt-3 flex items-center gap-2 rounded-md border border-[color:var(--warn)]/40 bg-[color:var(--warn)]/10 p-2 text-xs text-[color:var(--warn)]">
-            <AlertTriangle size={14} /> Pausado até {pausadoAte.toLocaleString()}
+          <div className="mt-4 flex items-center gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)]">
+            <AlertTriangle size={13} /> pausado até {pausadoAte.toLocaleString()}
           </div>
         )}
 
         <div className="mt-4 flex gap-2">
           {p.parado ? (
-            <button onClick={doRetomar} className="flex flex-1 items-center justify-center gap-1 rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground">
+            <button onClick={doRetomar} className="flex flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
               <Play size={14} /> Retomar
             </button>
           ) : (
-            <button onClick={() => setConfirmClose(1)} className="flex flex-1 items-center justify-center gap-1 rounded-md bg-[color:var(--loss)] py-2.5 text-sm font-bold text-white">
-              <XSquare size={14} /> CLOSE ALL & STOP
-            </button>
+            <HoldToFire onFire={doCloseAll} />
           )}
-          <Link to="/history/$id" params={{ id }} className="flex items-center justify-center rounded-md border border-border bg-card px-4 text-sm text-muted-foreground hover:text-foreground">
-            <History size={16} />
+          <Link to="/history/$id" params={{ id }} className="flex items-center justify-center rounded-[10px] border border-[color:var(--border)] px-4 text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
+            <History size={15} />
           </Link>
         </div>
-      </div>
+      </section>
 
-      {chartData.length > 1 && (
-        <div className="rounded-xl border border-border bg-card p-4">
-          <div className="mb-2 text-xs uppercase tracking-wider text-muted-foreground">Lucro acumulado</div>
-          <div style={{ width: "100%", height: 180 }}>
-            <ResponsiveContainer>
-              <LineChart data={chartData}>
-                <CartesianGrid stroke="#30363d" strokeDasharray="3 3" />
-                <XAxis dataKey="t" stroke="#8b949e" fontSize={10} hide />
-                <YAxis stroke="#8b949e" fontSize={10} />
-                <Tooltip contentStyle={{ background: "#161b22", border: "1px solid #30363d", fontSize: 12 }} />
-                <Line type="monotone" dataKey="lucro" stroke="#3fb950" strokeWidth={2} dot={false} />
-              </LineChart>
-            </ResponsiveContainer>
+      {sparkPoints.length >= 2 && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado · série</div>
+          <div className="mt-3">
+            <Sparkline data={sparkPoints} width={640} height={80} />
           </div>
-        </div>
+        </section>
       )}
 
-      <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-muted-foreground">Moedas ({moedas.length})</h2>
-        {moedas.map((m) => (
-          <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} />
-        ))}
-      </div>
-
-      {confirmClose > 0 && (
-        <div className="fixed inset-0 z-30 flex items-center justify-center bg-black/70 p-4" onClick={() => setConfirmClose(0)}>
-          <div className="w-full max-w-sm rounded-xl border border-[color:var(--loss)] bg-card p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-lg font-bold text-[color:var(--loss)]">Fechar tudo e parar</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Isso fecha todas as posições abertas deste portfólio e marca <span className="font-semibold text-foreground">parado</span>. Nenhum ciclo novo abrirá até você retomar.
-            </p>
-            {confirmClose === 1 ? (
-              <button onClick={() => setConfirmClose(2)} className="mt-4 w-full rounded-md bg-[color:var(--loss)] py-2 text-sm font-bold text-white">Confirmar (1/2)</button>
-            ) : (
-              <button onClick={doCloseAll} className="mt-4 w-full rounded-md bg-[color:var(--loss)] py-2 text-sm font-bold text-white">CONFIRMAR AGORA (2/2)</button>
-            )}
-            <button onClick={() => setConfirmClose(0)} className="mt-2 w-full py-1 text-xs text-muted-foreground">Cancelar</button>
-          </div>
+      <section>
+        <div className="mb-2 flex items-baseline justify-between">
+          <h2 className="caps text-[12px]">moedas</h2>
+          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{moedas.length}</span>
         </div>
-      )}
+        <div className="grid gap-2">
+          {moedas.map((m, i) => (
+            <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
   return (
-    <div className="rounded-lg border border-border bg-background/50 p-3">
-      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className={`mt-1 tabular font-mono text-lg font-bold ${tone}`}>{value}</div>
+    <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)]">{label}</div>
+      <div className={`mono mt-1 text-lg font-medium ${tone}`}>{value}</div>
     </div>
   );
 }
 
-function MoedaCard({ m, portfolioId, livePrice }: { m: any; portfolioId: string; livePrice?: number }) {
+function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: string; livePrice?: number; index: number }) {
+  const cascade = useCascade(index);
   const [busy, setBusy] = useState(false);
   async function toggle(field: "toggle_first_order" | "toggle_next_order", value: boolean) {
     setBusy(true);
@@ -201,7 +199,7 @@ function MoedaCard({ m, portfolioId, livePrice }: { m: any; portfolioId: string;
     finally { setBusy(false); }
   }
   async function closeCoin() {
-    if (!confirm(`Fechar posição de ${m.symbol} e parar first_order?`)) return;
+    if (!confirm(`Fechar ${m.symbol}?`)) return;
     setBusy(true);
     try { await callEdge("close-coin", { portfolio_id: portfolioId, symbol: m.symbol }); toast.success("Fechada"); }
     catch (e: any) { toast.error(e.message); }
@@ -228,49 +226,69 @@ function MoedaCard({ m, portfolioId, livePrice }: { m: any; portfolioId: string;
   const maxSo = Array.isArray(m.grade) ? m.grade.length : 6;
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div>
+    <div style={cascade.style}
+      className={`${cascade.className} rounded-[12px] border border-[color:var(--border)] bg-[color:var(--card)] p-4 transition hover:border-[color:var(--border-strong)]`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-mono font-semibold">{m.symbol}</span>
-            {m.pausada && <span className="rounded bg-[color:var(--warn)]/20 px-1.5 py-0.5 text-[10px] font-bold text-[color:var(--warn)]">PAUSED</span>}
-            {m.ciclo_ativo && <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${m.lado === "short" ? "bg-[color:var(--loss)]/20 text-[color:var(--loss)]" : "bg-primary/20 text-primary"}`}>{m.lado?.toUpperCase()}</span>}
+            <span className="mono text-sm">{m.symbol}</span>
+            {m.lado_hint && m.lado_hint !== "auto" && (
+              <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)]">{m.lado_hint}</span>
+            )}
+            {m.pausada && <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">paused</span>}
+            {m.ciclo_ativo && (
+              <span className={`caps rounded-sm border px-1.5 py-0.5 text-[9px] ${m.lado === "short" ? "border-[color:var(--info)]/40 text-[color:var(--info)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"}`}>
+                {m.lado}
+              </span>
+            )}
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground tabular font-mono">
-            {m.ciclo_ativo && <>
-              <span>Avg {Number(m.preco_medio).toFixed(4)}</span>
-              <span>Px {price?.toFixed(4) ?? "—"}</span>
-              <span>SO {m.so_usadas}/{maxSo}</span>
-            </>}
-            <span>TP {m.ciclos}</span>
-            <span>SL {m.stops}</span>
+          <div className="mono mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-[color:var(--fg-secondary)]">
+            {m.ciclo_ativo ? (
+              <>
+                <span>avg {Number(m.preco_medio).toFixed(4)}</span>
+                <span>px {price?.toFixed(4) ?? "—"}</span>
+              </>
+            ) : (
+              <span className="text-[color:var(--fg-muted)]">aguardando entrada</span>
+            )}
+            <span>tp {m.ciclos}</span>
+            <span>sl {m.stops}</span>
           </div>
         </div>
-        {pnlUsd != null && (
-          <div className={`text-right tabular font-mono ${pnlColor(pnlUsd)}`}>
-            <div className="text-sm font-bold">{formatUsd(pnlUsd)}</div>
-            <div className="text-[10px]">{pnlPct!.toFixed(2)}%</div>
-          </div>
-        )}
+        <div className="text-right">
+          {pnlUsd != null && (
+            <div className={`mono text-sm font-medium ${pnlColor(pnlUsd)}`}>{formatUsd(pnlUsd)}</div>
+          )}
+          {pnlPct != null && (
+            <div className={`mono text-[10px] ${pnlColor(pnlUsd)}`}>{pnlPct.toFixed(2)}%</div>
+          )}
+        </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-between text-[11px]">
-        <span className="text-muted-foreground">Lucro moeda</span>
-        <span className={`tabular font-mono ${pnlColor(m.lucro_moeda)}`}>{formatUsd(m.lucro_moeda)}</span>
+      <div className="mt-3 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <LayerBars used={m.so_usadas ?? 0} total={maxSo} />
+          <span className="mono text-[10px] text-[color:var(--fg-muted)]">{m.so_usadas ?? 0}/{maxSo} so</span>
+        </div>
+        <div className="flex items-center gap-1.5 text-[10px]">
+          <span className="caps text-[9px] text-[color:var(--fg-muted)]">lucro moeda</span>
+          <span className={`mono ${pnlColor(m.lucro_moeda)}`}>{formatUsd(m.lucro_moeda)}</span>
+        </div>
       </div>
 
       {m.pausada ? (
         <div className="mt-3 space-y-2">
-          <div className="rounded-md bg-[color:var(--warn)]/10 p-2 text-[11px] text-[color:var(--warn)]">{m.erro || "Pausada"}</div>
-          <button onClick={restart} disabled={busy} className="w-full rounded-md bg-primary py-1.5 text-xs font-semibold text-primary-foreground disabled:opacity-50">Restart</button>
+          <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">{m.erro || "Pausada"}</div>
+          <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">restart</button>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Toggle label="First" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy} />
-          <Toggle label="Next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy} />
+          <Toggle label="first" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy} />
+          <Toggle label="next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy} />
           {m.ciclo_ativo && (
-            <button onClick={closeCoin} disabled={busy} className="ml-auto rounded-md border border-[color:var(--loss)]/40 px-2.5 py-1 text-[11px] font-semibold text-[color:var(--loss)] hover:bg-[color:var(--loss)]/10">
-              Close & Stop
+            <button onClick={closeCoin} disabled={busy}
+              className="ml-auto rounded-[6px] border border-[color:var(--loss)]/40 px-2.5 py-1 caps text-[9px] text-[color:var(--loss)] transition hover:bg-[color:var(--loss)]/10">
+              close
             </button>
           )}
         </div>
@@ -282,8 +300,10 @@ function MoedaCard({ m, portfolioId, livePrice }: { m: any; portfolioId: string;
 function Toggle({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
   return (
     <button onClick={() => onChange(!value)} disabled={disabled}
-      className={`flex items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] font-medium transition ${value ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"} disabled:opacity-50`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-primary" : "bg-muted-foreground"}`} />
+      className={`flex items-center gap-1.5 rounded-[6px] border px-2 py-1 caps text-[9px] transition ${
+        value ? "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+      } disabled:opacity-50`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />
       {label}
     </button>
   );
