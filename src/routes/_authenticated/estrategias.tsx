@@ -464,7 +464,6 @@ function OptimizerCard(props: {
             <input
               type="number" min={0}
               value={capital === 0 ? "" : capital}
-              onFocus={(e) => e.target.select()}
               onChange={(e) => setCapital(Number(e.target.value) || 0)}
               className="mono w-full bg-transparent px-2 py-2.5 text-sm outline-none"
             />
