@@ -18,6 +18,29 @@ type Preset = {
   capital_usd: number; modo: string; coin_set_key: string;
   base_pct_override: number | null; max_so_override: number | null; tp_pct_override: number | null;
   stop_loss_pct: number; equity_guard_pct: number; profit_guard_pct: number; perda_maxima_dia_pct: number;
+};
+
+type CoinSetMeta = { desc: string; perfil: string; minCapital: number };
+const COIN_SET_META: Record<string, CoinSetMeta> = {
+  majors:          { desc: "BTC e ETH — as duas maiores do mercado. Menos oscilação, ciclos mais lentos e seguros.", perfil: "conservador", minCapital: 400 },
+  top5:            { desc: "As 5 maiores por valor de mercado (BTC, ETH, SOL, BNB, XRP). Equilíbrio entre estabilidade e frequência de ciclos.", perfil: "moderado", minCapital: 500 },
+  cointech_core:   { desc: "As 5 moedas mais usadas pela comunidade CoinTech2u (DOGE, XRP, ADA, LINK, AVAX). Baratas e líquidas — grades cabem em capital menor.", perfil: "moderado", minCapital: 500 },
+  cointech_l1:     { desc: "Blockchains Layer 1 da lista CoinTech2u (SOL, DOT, ATOM, NEAR, AVAX). Mais voláteis — mais ciclos e mais risco.", perfil: "moderado-agressivo", minCapital: 800 },
+  cointech_defi:   { desc: "Tokens DeFi da lista CoinTech2u (LINK, UNI, AAVE, CRV). Volatilidade alta, boas para hedge mode.", perfil: "agressivo", minCapital: 800 },
+  cointech_full10: { desc: "As 10 principais da tabela CoinTech2u rodando juntas. Máxima diversificação, exige mais capital.", perfil: "moderado", minCapital: 1500 },
+};
+const CUSTOM_META: CoinSetMeta = {
+  desc: "Monte sua própria lista. Para capital até $300, sugerimos DOGE + XRP: ordens mínimas baratas que deixam a grade caber no orçamento.",
+  perfil: "você define",
+  minCapital: 0,
+};
+
+// Ordem mínima aproximada em USDT (Bybit linear perp, notional ~ min qty × preço de referência).
+const MIN_ORDER_USDT: Record<string, number> = {
+  BTCUSDT: 110, ETHUSDT: 40, SOLUSDT: 5, BNBUSDT: 12, XRPUSDT: 5,
+  DOGEUSDT: 5, ADAUSDT: 5, LINKUSDT: 5, AVAXUSDT: 5, DOTUSDT: 5,
+  ATOMUSDT: 5, NEARUSDT: 5, UNIUSDT: 5, AAVEUSDT: 5, CRVUSDT: 5,
+  LTCUSDT: 5, MATICUSDT: 5, ARBUSDT: 5, OPUSDT: 5, TRXUSDT: 5,
   hedge_mode: boolean; ordem_ui: number;
 };
 
