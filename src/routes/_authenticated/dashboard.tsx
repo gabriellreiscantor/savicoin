@@ -25,6 +25,7 @@ type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created
 function DashboardPage() {
   const [items, setItems] = useState<Portfolio[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
+  const [cfgs, setCfgs] = useState<Record<string, { first_order_long_usd?: number; first_order_short_usd?: number }[]>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
