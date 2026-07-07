@@ -78,6 +78,12 @@ function CoinConfigPage() {
   const slT = slTone(cfg?.sl_usd, orc);
   const liqPct = cfg ? liquidacaoPct(cfg.alavancagem) : 0;
 
+  // V4 · item 9 — validações bloqueantes
+  const tpAbaixoPiso = est ? tpBelowFloor(Number(est.tp_pct)) : false;
+  const firstLongAbaixo = !!(cfg && minOrderUsd != null && cfg.posicao !== "short" && cfg.first_order_long_usd > 0 && cfg.first_order_long_usd < minOrderUsd);
+  const firstShortAbaixo = !!(cfg && minOrderUsd != null && cfg.posicao !== "long" && cfg.first_order_short_usd > 0 && cfg.first_order_short_usd < minOrderUsd);
+  const bloqueadoSalvar = tpAbaixoPiso || firstLongAbaixo || firstShortAbaixo;
+
   function upd<K extends keyof MoedaConfig>(k: K, v: MoedaConfig[K]) {
     setCfg((c) => c ? { ...c, [k]: v } : c);
   }
