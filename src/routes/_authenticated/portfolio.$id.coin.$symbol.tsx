@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ChevronLeft, Check, AlertTriangle, Info } from "lucide-react";
 import { gradeTotalUsd, orcamentoMoeda, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { InfoTip, Helper } from "@/lib/glossary";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id/coin/$symbol")({
   ssr: false,
@@ -87,8 +88,10 @@ function CoinConfigPage() {
           <h1 className="mono text-lg">{symbol}</h1>
           <span className="caps text-[10px] text-[color:var(--fg-secondary)]">configuração da moeda</span>
         </div>
-        <div className="mt-2 text-[11px] text-[color:var(--fg-secondary)]">
-          tamanho mínimo da ordem: <span className="mono text-[color:var(--foreground)]">{minOrderUsd != null ? `~$${minOrderUsd.toFixed(2)}` : "—"}</span>
+        <div className="mt-2 text-[11px] text-[color:var(--fg-secondary)] flex items-center flex-wrap gap-1">
+          <span>tamanho mínimo da ordem:</span>
+          <span className="mono text-[color:var(--foreground)]">{minOrderUsd != null ? `~$${minOrderUsd.toFixed(2)}` : "—"}</span>
+          <InfoTip text="Menor ordem que a Bybit aceita nesta moeda. Sua 1ª ordem precisa ser maior que isso." />
         </div>
       </header>
 
@@ -126,61 +129,66 @@ function CoinConfigPage() {
         </div>
       </Section>
 
-      <Section title="tamanho da 1ª ordem">
+      <Section title="tamanho da 1ª ordem" hint="Tamanho da entrada inicial de cada ciclo, em dólares. Precisa ser maior que o mínimo da Bybit.">
         <Row label="LONG (USDT)" disabled={cfg.posicao === "short"}>
           <NumberInput value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
         </Row>
         <Row label="SHORT (USDT)" disabled={cfg.posicao === "long"}>
           <NumberInput value={cfg.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
         </Row>
+        <Helper>Cada camada seguinte cresce conforme o multiplicador da estratégia.</Helper>
       </Section>
 
-      <Section title="alavancagem">
-        <div className="flex items-center gap-3">
+      <Section title="alavancagem" hint="Multiplica a exposição em relação à margem. Aumenta lucro por ciclo e o risco de liquidação.">
+        <div className="flex items-center gap-3 flex-wrap">
           <Stepper value={cfg.alavancagem} min={1} max={10} onChange={(v) => upd("alavancagem", v)} />
           <div className="mono text-[11px] text-[color:var(--fg-secondary)]">
             liquidação estimada ≈ {liqPct.toFixed(1)}% do preço médio
           </div>
         </div>
+        <Helper>
+          Em {cfg.alavancagem}x, uma queda de ~{liqPct.toFixed(1)}% do preço médio liquida a posição na camada máxima.
+        </Helper>
         {cfg.alavancagem >= 5 && (
           <div className="mt-3 flex items-start gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)]">
             <AlertTriangle size={13} className="mt-0.5 shrink-0" />
-            <span>Acima de 5x, uma queda de ~{liqPct.toFixed(1)}% do preço médio liquida a posição na camada máxima.</span>
+            <span>Acima de 5x, o robô fica próximo da liquidação em movimentos comuns de mercado.</span>
           </div>
         )}
       </Section>
 
-      <Section title="stop loss (por moeda)" hint="Valor absoluto em USDT. Prevalece sobre o SL % do portfólio.">
-        <div className="flex items-center gap-3">
+      <Section title="stop loss (por moeda)" hint="Compare com o orçamento da grade. Stop muito acima disso só age depois do estrago — proteção de fachada.">
+        <div className="flex items-center gap-3 flex-wrap">
           <NumberInput value={cfg.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
           <SlIndicator tone={slT} slUsd={cfg.sl_usd} orc={orc} />
         </div>
+        <Helper>
+          Orçamento da grade neste lado: <span className="mono">${orc.toFixed(2)}</span>. SL menor que a grade limita a perda por ciclo.
+        </Helper>
         {suggestedSl != null && (
           <button className="mt-2 text-[11px] text-[color:var(--accent-gold)] underline underline-offset-2"
             onClick={() => upd("sl_usd", suggestedSl)}>
             usar sugerido: ${suggestedSl}
           </button>
         )}
-        <p className="mt-2 text-[11px] text-[color:var(--fg-muted)]">
-          No CoinTech2u o padrão (1ª ordem 4, SL 100) só corta depois de 25× a ordem inicial — stops altos demais não protegem nada.
-        </p>
       </Section>
 
-      <Section title="dobrar 1ª ordem (recuperação)" hint="Martingale entre ciclos. Após um SL naquele lado, o próximo ciclo abre com 1ª ordem em dobro. Volta ao normal após um TP.">
+      <Section title="dobrar 1ª ordem (recuperação)" hint="Após um SL naquele lado, o próximo ciclo abre com 1ª ordem em dobro. Volta ao normal após um TP.">
         <Row label="LONG" disabled={cfg.posicao === "short"}>
           <PillSwitch value={cfg.dobrar_long} onChange={(v) => upd("dobrar_long", v)} />
         </Row>
         <Row label="SHORT" disabled={cfg.posicao === "long"}>
           <PillSwitch value={cfg.dobrar_short} onChange={(v) => upd("dobrar_short", v)} />
         </Row>
+        <Helper>Recupera mais rápido E afunda mais rápido. Dobra o orçamento de pior caso daquele lado.</Helper>
         {(cfg.dobrar_long || cfg.dobrar_short) && (
           <div className="mt-3 rounded-[8px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-2.5 text-[11px] text-[color:var(--loss)]">
-            Recupera mais rápido e afunda mais rápido. O orçamento de pior caso <b>dobra</b> nesse lado com isto ativo.
+            Com recuperação ativa, um único stop faz o próximo ciclo abrir com o dobro de risco.
           </div>
         )}
       </Section>
 
-      <Section title="orçamento de pior caso">
+      <Section title="orçamento de pior caso" hint="Soma de todas as camadas se o preço andar todo contra o ciclo. Precisa caber no capital do portfólio.">
         <div className="flex items-baseline justify-between">
           <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{cfg.posicao}</span>
           <span className="mono text-2xl">${orc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>

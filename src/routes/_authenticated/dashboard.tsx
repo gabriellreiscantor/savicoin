@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
+import { InfoTip } from "@/lib/glossary";
 import { ChevronRight, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -71,7 +72,10 @@ function DashboardPage() {
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="caps text-[10px] text-[color:var(--fg-secondary)]">equity acumulado</div>
+            <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+              equity acumulado
+              <InfoTip slug="equity" text="Valor total do portfólio agora: saldo + posições abertas." />
+            </div>
             <div className="mt-1 flex items-baseline gap-3">
               <CountUpNumber
                 value={equityTotal}
@@ -82,7 +86,10 @@ function DashboardPage() {
             <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnl)}`}>
               <span>{dayPnl >= 0 ? "▲" : "▼"}</span>
               <span>{formatUsd(dayPnl)}</span>
-              <span className="text-[color:var(--fg-muted)]">hoje</span>
+              <span className="text-[color:var(--fg-muted)] flex items-center">
+                hoje
+                <InfoTip slug="pnl" text="Lucro/prejuízo das posições ABERTAS + ciclos fechados hoje. Só o realizado é dinheiro travado." />
+              </span>
             </div>
           </div>
           <div className="hidden sm:block">
@@ -91,8 +98,9 @@ function DashboardPage() {
             )}
           </div>
         </div>
-        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4">
+        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4 flex items-center justify-between">
           <EnginePulse lastTickAt={lastTickAt} />
+          <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
       </section>
 
@@ -111,7 +119,10 @@ function DashboardPage() {
 
       {!loading && items.length === 0 && (
         <div className="rounded-[14px] border border-dashed border-[color:var(--border)] bg-[color:var(--card)]/50 p-10 text-center">
-          <p className="text-sm text-[color:var(--fg-secondary)]">Nenhum portfólio ainda.</p>
+          <p className="text-sm text-[color:var(--foreground)]">Nenhum portfólio ainda.</p>
+          <p className="mt-1.5 text-[12px]" style={{ color: "#8A8F9E" }}>
+            Crie o primeiro em modo simulado — leva 2 minutos e não usa dinheiro real.
+          </p>
           <Link to="/new" className="mt-4 inline-flex items-center gap-1 rounded-[10px] bg-[color:var(--accent-gold)] px-4 py-2 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)]">
             <Plus size={16} /> Criar portfólio
           </Link>
@@ -170,6 +181,10 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
 
       {/* Equity range bar */}
       <div className="mt-4">
+        <div className="flex items-center gap-1 mb-1">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
+          <InfoTip text="Onde seu equity está entre a perda máxima (esquerda) e a meta de saque (direita)." />
+        </div>
         <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
           <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
           <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
@@ -194,8 +209,9 @@ function StatusBadge({ status, dry }: { status: string; dry: boolean }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${map[status]}`}>{status.toLowerCase()}</span>
-      <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+      <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
         {dry ? "dry run" : "live"}
+        <InfoTip slug={dry ? "dry-run" : undefined} text={dry ? "Modo simulado: preços reais, decisões reais, ZERO dinheiro real. Nada é enviado à exchange." : "Modo ao vivo: ordens reais enviadas à Bybit com seu capital."} />
       </span>
     </div>
   );

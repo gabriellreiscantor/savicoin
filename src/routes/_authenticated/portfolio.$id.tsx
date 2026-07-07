@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
+import { InfoTip } from "@/lib/glossary";
 import { toast } from "sonner";
 import { ChevronLeft, Play, History, AlertTriangle } from "lucide-react";
 
@@ -103,27 +104,33 @@ function PortfolioPage() {
           <div className="min-w-0">
             <h1 className="caps text-[14px]">{p.nome}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${p.dry_run ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+              <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${p.dry_run ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
                 {p.dry_run ? "dry run" : "live"}
+                <InfoTip slug={p.dry_run ? "dry-run" : undefined} text={p.dry_run ? "Modo simulado: preços reais, decisões reais, ZERO dinheiro real." : "Modo ao vivo: ordens reais enviadas à Bybit."} />
               </span>
               <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
               <span className="mono text-[11px] text-[color:var(--fg-secondary)]">capital ${capital.toLocaleString("en-US")}</span>
-              {p.hedge_mode && <span className="caps rounded-sm border border-[color:var(--info)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--info)]">hedge</span>}
+              {p.hedge_mode && (
+                <span className="caps rounded-sm border border-[color:var(--info)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--info)] inline-flex items-center">
+                  hedge
+                  <InfoTip slug="hedge" />
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
-          <Stat label="perda do dia" value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio. Já é dinheiro travado." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
 
         {/* Equity range */}
         <div className="mt-5">
           <div className="flex justify-between caps text-[10px] text-[color:var(--fg-secondary)]">
-            <span>cut loss</span>
+            <span className="flex items-center">cut loss <InfoTip slug="equity-guard" /></span>
             <span>equity ${equityNow.toFixed(0)}</span>
-            <span>meta lucro</span>
+            <span className="flex items-center">meta lucro <InfoTip slug="profit-guard" /></span>
           </div>
           <div className="relative mt-1.5 h-[6px] rounded-full bg-[color:var(--surface-muted)]">
             <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
@@ -154,6 +161,11 @@ function PortfolioPage() {
             <History size={15} />
           </Link>
         </div>
+        {!p.parado && (
+          <p className="mt-2 text-[11px] leading-snug" style={{ color: "#8A8F9E" }}>
+            Segurar fecha TODAS as posições a mercado e para o robô. Lucros e perdas flutuantes viram definitivos.
+          </p>
+        )}
       </section>
 
       {sparkPoints.length >= 2 && (
@@ -180,10 +192,13 @@ function PortfolioPage() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
   return (
     <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
-      <div className="caps text-[9px] text-[color:var(--fg-secondary)]">{label}</div>
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center">
+        {label}
+        {tip && <InfoTip text={tip} />}
+      </div>
       <div className={`mono mt-1 text-lg font-medium ${tone}`}>{value}</div>
     </div>
   );
@@ -239,9 +254,17 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
               <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)]">{m.lado_hint}</span>
             )}
             {m.recuperacao_ativa && (
-              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">recuperação 2×</span>
+              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)] inline-flex items-center">
+                recuperação 2×
+                <InfoTip text="Dobrar 1ª ordem em efeito após um stop. Normaliza no próximo TP." />
+              </span>
             )}
-            {m.pausada && <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">paused</span>}
+            {m.pausada && (
+              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)] inline-flex items-center">
+                paused
+                <InfoTip text="Moeda pausada por erro. Veja a mensagem abaixo e toque em Restart depois de resolver." />
+              </span>
+            )}
             {m.ciclo_ativo && (
               <span className={`caps rounded-sm border px-1.5 py-0.5 text-[9px] ${m.lado === "short" ? "border-[color:var(--info)]/40 text-[color:var(--info)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"}`}>
                 {m.lado}
@@ -256,7 +279,7 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
                 <span>px {price?.toFixed(4) ?? "—"}</span>
               </>
             ) : (
-              <span className="text-[color:var(--fg-muted)]">aguardando entrada</span>
+              <span className="text-[color:var(--fg-muted)]">Aguardando ponto de entrada (RSI alto demais para comprar agora).</span>
             )}
             <span>tp {m.ciclos}</span>
             <span>sl {m.stops}</span>
@@ -275,7 +298,10 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <LayerBars used={m.so_usadas ?? 0} total={maxSo} />
-          <span className="mono text-[10px] text-[color:var(--fg-muted)]">{m.so_usadas ?? 0}/{maxSo} so</span>
+          <span className="mono text-[10px] text-[color:var(--fg-muted)] inline-flex items-center">
+            {m.so_usadas ?? 0}/{maxSo} so
+            <InfoTip text={`Camadas usadas neste ciclo. ${m.so_usadas ?? 0}/${maxSo} = o preço andou contra e o robô reforçou ${m.so_usadas ?? 0} vez${(m.so_usadas ?? 0) === 1 ? "" : "es"} para melhorar o preço médio.`} />
+          </span>
         </div>
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="caps text-[9px] text-[color:var(--fg-muted)]">lucro moeda</span>
@@ -285,13 +311,18 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
 
       {m.pausada ? (
         <div className="mt-3 space-y-2">
-          <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">{m.erro || "Pausada"}</div>
-          <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">restart</button>
+          <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">
+            <div>{humanizeErro(m.erro)}</div>
+            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro}</div>}
+          </div>
+          <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">reiniciar</button>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Toggle label="first" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy} />
-          <Toggle label="next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy} />
+          <Toggle label="first" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy}
+            tip="Se OFF, o robô não abre novos ciclos nesta moeda. Ciclo em andamento continua." />
+          <Toggle label="next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy}
+            tip="Se OFF, o robô não abre novas camadas no ciclo atual, mas mantém TP e SL." />
           {m.ciclo_ativo && (
             <button onClick={closeCoin} disabled={busy}
               className="ml-auto rounded-[6px] border border-[color:var(--loss)]/40 px-2.5 py-1 caps text-[9px] text-[color:var(--loss)] transition hover:bg-[color:var(--loss)]/10">
@@ -304,14 +335,28 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
   );
 }
 
-function Toggle({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function humanizeErro(err?: string | null): string {
+  if (!err) return "Moeda pausada.";
+  const s = err.toLowerCase();
+  if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
+  if (s.includes("min") && s.includes("order")) return "Ordem abaixo do mínimo da Bybit para esta moeda. Aumente a 1ª ordem em USDT.";
+  if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";
+  if (s.includes("timeout") || s.includes("network")) return "A exchange demorou para responder. Tente Reiniciar em alguns segundos.";
+  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bybit e atualize aqui.";
+  return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
+}
+
+function Toggle({ label, value, onChange, disabled, tip }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; tip?: string }) {
   return (
-    <button onClick={() => onChange(!value)} disabled={disabled}
-      className={`flex items-center gap-1.5 rounded-[6px] border px-2 py-1 caps text-[9px] transition ${
-        value ? "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
-      } disabled:opacity-50`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />
-      {label}
-    </button>
+    <span className="inline-flex items-center">
+      <button onClick={() => onChange(!value)} disabled={disabled}
+        className={`flex items-center gap-1.5 rounded-[6px] border px-2 py-1 caps text-[9px] transition ${
+          value ? "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+        } disabled:opacity-50`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />
+        {label}
+      </button>
+      {tip && <InfoTip text={tip} />}
+    </span>
   );
 }

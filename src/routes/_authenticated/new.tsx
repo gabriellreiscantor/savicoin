@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
+import { InfoTip, Helper } from "@/lib/glossary";
 import { ChevronLeft, Check } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
@@ -52,6 +53,17 @@ const CUSTOM_SUGGESTIONS = [
 ];
 
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
+
+const MODO_TIP: Record<string, string> = {
+  conservador: "Progressão suave, poucas camadas grandes. Ciclos raros, risco menor.",
+  moderado: "Progressão padrão: camadas crescem ~1.5x. A mais equilibrada.",
+  agressivo: "Camadas dobram (2x). Recupera rápido, consome orçamento rápido.",
+  turbo: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
+  ai: "Progressão padrão: camadas crescem 1.5x. A mais equilibrada.",
+  bull_ai: "Só compra (long). Para mercado em alta. TP maior por ciclo.",
+  millionaire: "Camadas dobram de tamanho (2x). Recupera rápido, consome orçamento rápido.",
+  multiplication: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
+};
 
 function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
   let sum = capital * (base_pct / 100);
@@ -273,9 +285,13 @@ function NewPortfolioWizard() {
                 className="mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
             </div>
             <div>
-              <label className="caps text-[10px] text-[color:var(--fg-secondary)]">capital (usd)</label>
+              <label className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+                capital (usd)
+                <InfoTip text="Quanto do seu saldo na exchange este portfólio pode usar. O robô nunca opera acima disso." />
+              </label>
               <input type="number" min={10} value={capital} onChange={(e) => setCapital(Number(e.target.value))}
                 className="mono mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
+              <Helper>É o teto do portfólio — nenhuma soma de camadas pode ultrapassar isso.</Helper>
             </div>
           </div>
 
@@ -298,8 +314,11 @@ function NewPortfolioWizard() {
                   }`}
                   style={modo === m.key ? { background: "rgba(227,179,76,0.06)" } : undefined}
                 >
-                  <div>
-                    <div className={`caps text-[12px] ${m.color}`}>{m.label}</div>
+                  <div className="flex-1">
+                    <div className={`caps text-[12px] ${m.color} flex items-center`}>
+                      {m.label}
+                      <InfoTip text={MODO_TIP[m.key] ?? m.desc} />
+                    </div>
                     <div className="mt-0.5 text-[11px] text-[color:var(--fg-secondary)]">{m.desc}</div>
                   </div>
                   <RiskDots risk={m.risk} />
@@ -441,7 +460,10 @@ function NewPortfolioWizard() {
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="caps text-[12px]">hedge mode</h2>
+                <h2 className="caps text-[12px] flex items-center">
+                  hedge mode
+                  <InfoTip slug="hedge" text="Liga um grid comprado E um vendido ao mesmo tempo em cada moeda. Lucra dos dois lados na lateralização, mas dobra o orçamento necessário." />
+                </h2>
                 <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
               </div>
               <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
@@ -456,7 +478,10 @@ function NewPortfolioWizard() {
           {/* Budget bar */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <div className="flex items-center justify-between">
-              <div className="caps text-[10px] text-[color:var(--fg-secondary)]">orçamento pior caso</div>
+              <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+                orçamento pior caso
+                <InfoTip text="Soma de todas as camadas de todas as moedas se tudo disparar junto (crash). Precisa caber no capital, senão as últimas camadas falham por falta de saldo." />
+              </div>
               <div className={`mono text-2xl font-medium ${excede ? "text-[color:var(--loss)]" : "text-[color:var(--foreground)]"}`}>
                 ${piorCaso.toLocaleString("en-US", { maximumFractionDigits: 0 })}
               </div>
@@ -484,11 +509,19 @@ function NewPortfolioWizard() {
           {/* Risk sliders */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">risco e guards</h2>
-            <div className="mt-3 space-y-3 text-sm">
-              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%" />
-              <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%" />
-              <Slider label="profit transfer (equity ≥)" value={profitPct} onChange={setProfitPct} min={105} max={200} suffix="%" />
-              <Slider label="perda máxima do dia" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} suffix="% do capital" />
+            <div className="mt-3 space-y-4 text-sm">
+              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
+                slug="sl"
+                helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%"
+                slug="equity-guard"
+                helper={`Se o portfólio cair até $${((capital * cutLossPct) / 100).toFixed(0)}, o robô fecha tudo e para sozinho. Sua perda máxima absoluta.`} />
+              <Slider label="profit transfer (equity ≥)" value={profitPct} onChange={setProfitPct} min={105} max={200} suffix="%"
+                slug="profit-guard"
+                helper={`Ao atingir $${((capital * profitPct) / 100).toFixed(0)}, o lucro é transferido para sua Funding wallet — fora do alcance do robô.`} />
+              <Slider label="perda máxima do dia" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} suffix="% do capital"
+                slug="circuit-breaker"
+                helper={`Se os stops do dia somarem $${((capital * perdaDiaPct) / 100).toFixed(0)}, o robô pausa por 24h. Evita dia de fúria do mercado.`} />
             </div>
           </div>
 
@@ -518,15 +551,20 @@ function SpecRow({ label, value, mono }: { label: string; value: string; mono?: 
   );
 }
 
-function Slider({ label, value, onChange, min, max, suffix }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix: string }) {
+function Slider({ label, value, onChange, min, max, suffix, slug, helper }:
+  { label: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix: string; slug?: string; helper?: string }) {
   return (
     <div>
       <div className="flex justify-between text-[11px]">
-        <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</span>
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+          {label}
+          {slug && <InfoTip slug={slug} />}
+        </span>
         <span className="mono text-[color:var(--foreground)]">{value}{suffix}</span>
       </div>
       <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))}
         className="mt-1.5 w-full accent-[color:var(--accent-gold)]" />
+      {helper && <Helper>{helper}</Helper>}
     </div>
   );
 }
