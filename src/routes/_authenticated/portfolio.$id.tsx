@@ -255,7 +255,8 @@ function PortfolioPage() {
         </div>
         <div className="grid gap-2">
           {moedas.map((m, i) => (
-            <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i} />
+            <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
+              portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
           ))}
         </div>
       </section>
