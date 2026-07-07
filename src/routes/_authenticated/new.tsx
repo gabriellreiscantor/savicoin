@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
 import { InfoTip, Helper } from "@/lib/glossary";
-import { ChevronLeft, Check } from "lucide-react";
+import { ChevronLeft, Check, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
@@ -133,8 +133,9 @@ function NewPortfolioWizard() {
   }
 
   const modoObj = modos.find((m) => m.modo === modo);
+  const customCoinList = customCoins.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
   const symbols = useCustom
-    ? customCoins.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean)
+    ? customCoinList
     : (coinSets.find((c) => c.key === coinSetKey)?.symbols ?? []);
   const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
@@ -186,6 +187,17 @@ function NewPortfolioWizard() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function setCustomCoinList(list: string[]) {
+    const normalized = Array.from(new Set(list.map((s) => s.trim().toUpperCase()).filter(Boolean)));
+    setCustomCoins(normalized.join(","));
+  }
+
+  function toggleCustomCoin(symbol: string) {
+    setCustomCoinList(customCoinList.includes(symbol)
+      ? customCoinList.filter((s) => s !== symbol)
+      : [...customCoinList, symbol]);
   }
 
   return (
@@ -382,24 +394,38 @@ function NewPortfolioWizard() {
 
             {useCustom ? (
               <>
-                <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
-                  rows={3}
-                  className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
-                  placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
+                <div className="mt-3 min-h-[44px] rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-2.5 py-2">
+                  {customCoinList.length > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {customCoinList.map((coin) => (
+                        <button
+                          key={coin}
+                          type="button"
+                          onClick={() => setCustomCoinList(customCoinList.filter((s) => s !== coin))}
+                          className="mono inline-flex items-center gap-1 rounded-sm border border-[color:var(--accent-gold)] px-2 py-1 text-[10px] text-[color:var(--accent-gold)] transition hover:border-[color:var(--loss)] hover:text-[color:var(--loss)]"
+                          style={{ background: "rgba(227,179,76,0.06)" }}
+                          aria-label={`Remover ${coin}`}
+                        >
+                          {coin.replace("USDT", "")}
+                          <X size={11} strokeWidth={2.5} />
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="py-1.5 text-[11px] text-[color:var(--fg-muted)]">Clique nas moedas abaixo para adicionar.</div>
+                  )}
+                </div>
                 <div className="mt-3">
                   <div className="caps text-[10px] text-[color:var(--fg-muted)] mb-1.5">disponíveis · ordem mínima aprox.</div>
                   <div className="flex flex-wrap gap-1">
                     {CUSTOM_SUGGESTIONS.map((s) => {
-                      const already = customCoins.toUpperCase().split(",").map((x) => x.trim()).includes(s);
+                      const already = customCoinList.includes(s);
                       const min = MIN_ORDER_USDT[s];
                       const cabe = capital >= (min ?? 0) * 3;
                       return (
                         <button key={s}
-                          onClick={() => {
-                            const list = customCoins.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
-                            const next = already ? list.filter((x) => x !== s) : [...list, s];
-                            setCustomCoins(next.join(","));
-                          }}
+                          type="button"
+                          onClick={() => toggleCustomCoin(s)}
                           className={`rounded-sm border px-2 py-0.5 text-[10px] transition ${
                             already
                               ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
