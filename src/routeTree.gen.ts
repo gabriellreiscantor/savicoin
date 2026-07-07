@@ -14,8 +14,8 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/new'
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
-import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
+import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
 import { Route as AuthenticatedHistoryIdRouteImport } from './routes/_authenticated/history.$id'
@@ -46,17 +46,17 @@ const AuthenticatedEstrategiasRoute =
     path: '/estrategias',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedCredenciaisRoute =
   AuthenticatedCredenciaisRouteImport.update({
     id: '/credenciais',
     path: '/credenciais',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
-  id: '/dashboard',
-  path: '/dashboard',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedAjudaRoute = AuthenticatedAjudaRouteImport.update({
   id: '/ajuda',
   path: '/ajuda',
@@ -84,8 +84,8 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -96,8 +96,8 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
-  '/dashboard': typeof AuthenticatedDashboardRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -110,8 +110,8 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
-  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
   '/_authenticated/new': typeof AuthenticatedNewRoute
   '/_authenticated/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -124,8 +124,8 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
-    | '/dashboard'
     | '/credenciais'
+    | '/dashboard'
     | '/estrategias'
     | '/new'
     | '/history/$id'
@@ -136,8 +136,8 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
-    | '/dashboard'
     | '/credenciais'
+    | '/dashboard'
     | '/estrategias'
     | '/new'
     | '/history/$id'
@@ -149,8 +149,8 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/ajuda'
-    | '/_authenticated/dashboard'
     | '/_authenticated/credenciais'
+    | '/_authenticated/dashboard'
     | '/_authenticated/estrategias'
     | '/_authenticated/new'
     | '/_authenticated/history/$id'
@@ -201,18 +201,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedEstrategiasRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/credenciais': {
-      id: '/_authenticated/credenciais'
-      path: '/credenciais'
-      fullPath: '/credenciais'
-      preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/credenciais': {
+      id: '/_authenticated/credenciais'
+      path: '/credenciais'
+      fullPath: '/credenciais'
+      preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/ajuda': {
@@ -263,8 +263,8 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
-  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
   AuthenticatedNewRoute: typeof AuthenticatedNewRoute
   AuthenticatedHistoryIdRoute: typeof AuthenticatedHistoryIdRoute
@@ -273,8 +273,8 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
-  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,
   AuthenticatedNewRoute: AuthenticatedNewRoute,
   AuthenticatedHistoryIdRoute: AuthenticatedHistoryIdRoute,
