@@ -97,6 +97,51 @@ function EstrategiasPage() {
     }
   }
 
+  async function aplicarOtimizado() {
+    setApplying("__otim__");
+    try {
+      const { data: userRes } = await supabase.auth.getUser();
+      if (!userRes.user) throw new Error("Sem sessão");
+      const p = PERFIS[perfil];
+      const modo_base = perfil === "conservador" ? "safe" : "moderado";
+      const { data: port, error } = await supabase.from("portfolios").insert({
+        user_id: userRes.user.id,
+        nome: `Otimizado · $${capital.toLocaleString("en-US")}`,
+        capital_usd: capital,
+        modo: modo_base,
+        preset_key: null,
+        hedge_mode: hedge,
+        stop_loss_pct: p.sl_pct,
+        equity_guard_cut_loss_usd: capital * 0.7,
+        profit_guard_transfer_at_usd: capital * 1.3,
+        perda_maxima_dia_usd: capital * 0.06,
+      }).select().single();
+      if (error) throw error;
+      const estados = otim.moedas.flatMap((sym) => ([
+        { portfolio_id: port.id, symbol: sym, lado_hint: "long" as const },
+        { portfolio_id: port.id, symbol: sym, lado_hint: "short" as const },
+      ]));
+      const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
+      if (e2) throw e2;
+      const cfgs = otim.moedas.map((sym) => ({
+        portfolio_id: port.id, symbol: sym,
+        posicao: hedge ? "long+short" : "long",
+        estrategia: modo_base,
+        first_order_long_usd: otim.first_order,
+        first_order_short_usd: hedge ? otim.first_order : 0,
+        alavancagem: 2, sl_usd: otim.first_order * 2,
+        dobrar_long: false, dobrar_short: false,
+      }));
+      const { error: e3 } = await supabase.from("moedas_config").insert(cfgs);
+      if (e3) throw e3;
+      toast.success(`Portfólio otimizado criado com ${otim.n_moedas} moeda(s) · DRY RUN`);
+      navigate({ to: "/portfolio/$id", params: { id: port.id } });
+    } catch (err: any) {
+      toast.error(err.message ?? "Falha ao aplicar otimizado");
+    } finally { setApplying(null); }
+  }
+
+
   return (
     <div className="space-y-5 pb-8">
       {/* Header */}
