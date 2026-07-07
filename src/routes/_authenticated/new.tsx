@@ -148,7 +148,8 @@ function NewPortfolioWizard() {
     : (coinSets.find((c) => c.key === coinSetKey)?.symbols ?? []);
   const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
-  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, hedgeMode) : 0;
+  const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
+  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, posicaoEfetiva) : 0;
   const excede = piorCaso > capital;
 
   async function salvar() {
