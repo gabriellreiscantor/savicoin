@@ -6,6 +6,7 @@ import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
+import { orcamentoMoeda } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
 
@@ -128,6 +129,14 @@ function PortfolioPage() {
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
+  // V4 · item 10 — orçamento de pior caso derivado das configs ATUAIS (respeita edições por moeda).
+  const orcamentoAtual = Object.values(configs).reduce((acc: number, cfg: any) => {
+    const est = estrategias[cfg.estrategia];
+    return est ? acc + orcamentoMoeda(cfg, est) : acc;
+  }, 0);
+  const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
+  const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
+
   return (
     <div className="space-y-5">
       <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
@@ -166,6 +175,42 @@ function PortfolioPage() {
           </span>
           <span className="mono text-[color:var(--fg-secondary)]">−${Number(p.taxas_acumuladas_usd ?? 0).toFixed(2)}</span>
         </div>
+
+        {/* V4 · item 10 — orçamento de pior caso derivado das configs atuais das moedas */}
+        {orcamentoAtual > 0 && (
+          <div className="mt-3">
+            <div className="flex items-baseline justify-between text-[11px]">
+              <span className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center">
+                orçamento de pior caso
+                <InfoTip text="Soma da grade completa (1ª ordem + todas as camadas) de todas as moedas, respeitando dobrar 1ª ordem e lado (long/short/hedge). Se >85% do capital, o mercado forte contra pode não ter margem; >100% liquida com grade cheia." />
+              </span>
+              <span className={`mono ${orcTone === "loss" ? "text-[color:var(--loss)]" : orcTone === "warn" ? "text-[color:var(--accent-gold)]" : "text-[color:var(--fg-secondary)]"}`}>
+                ${orcamentoAtual.toFixed(0)} · {orcPctCapital.toFixed(0)}% do capital
+              </span>
+            </div>
+            <div className="mt-1 h-[4px] rounded-full bg-[color:var(--surface-muted)] overflow-hidden">
+              <div
+                className={`h-full transition-all ${orcTone === "loss" ? "bg-[color:var(--loss)]" : orcTone === "warn" ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--profit)]"}`}
+                style={{ width: `${Math.min(100, orcPctCapital)}%` }}
+              />
+            </div>
+            {orcTone !== "ok" && (
+              <div className={`mt-2 rounded-[8px] border p-2 text-[11px] flex items-start gap-2 ${
+                orcTone === "loss"
+                  ? "border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 text-[color:var(--loss)]"
+                  : "border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]"
+              }`}>
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                <span>
+                  {orcTone === "loss"
+                    ? `Grade cheia excede o capital em ${(orcPctCapital - 100).toFixed(0)}%. Reduza a 1ª ordem, camadas ou desligue "dobrar 1ª" em alguma moeda.`
+                    : `Grade cheia consome ${orcPctCapital.toFixed(0)}% do capital. Sem folga para variação do preço médio — considere reduzir 1ª ordem ou camadas.`}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
 
 
         {/* Equity range */}
