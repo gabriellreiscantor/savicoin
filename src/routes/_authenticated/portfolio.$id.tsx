@@ -260,6 +260,120 @@ function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolea
   );
 }
 
+type Cred = { id: string; label: string; env: string; api_key_masked: string };
+
+function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unknown>, optimistic?: Record<string, unknown>) => Promise<void> }) {
+  const [creds, setCreds] = useState<Cred[]>([]);
+  useEffect(() => {
+    (async () => {
+      const { data } = await (supabase as any).rpc("list_my_credentials");
+      setCreds((data as Cred[]) ?? []);
+    })();
+  }, []);
+
+  const modo = p.execucao_modo ?? "dry_run";
+  const linked = creds.find((c) => c.id === p.credential_id);
+
+  async function setCred(id: string) {
+    const cred = creds.find((c) => c.id === id);
+    // Anexar credencial → auto-vira testnet (nunca mainnet direto).
+    const nextModo = cred ? "testnet" : "dry_run";
+    await patch(
+      { credential_id: id || null, execucao_modo: nextModo },
+      { credential_id: id || null, execucao_modo: nextModo },
+    );
+  }
+
+  async function promoverMainnet() {
+    if (!linked) return;
+    const ok = confirm(
+      `PROMOVER PARA MAINNET?\n\nA credencial "${linked.label}" passará a operar com dinheiro REAL.\nRecomendado só após rodar dias em testnet sem erros.\n\nConfirmar?`,
+    );
+    if (!ok) return;
+    await patch({ execucao_modo: "mainnet" });
+  }
+
+  const badgeClass =
+    modo === "mainnet" ? "border-[color:var(--loss)]/50 text-[color:var(--loss)]"
+      : modo === "testnet" ? "border-emerald-400/40 text-emerald-400"
+        : "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]";
+  const modoLabel = modo === "mainnet" ? "mainnet · ao vivo" : modo === "testnet" ? "testnet · fake" : "simulação local";
+
+  return (
+    <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+      <div className="flex items-center justify-between">
+        <div className="caps text-[12px]">execução <InfoTip text="Onde o motor manda as ordens. Simulação = nada sai daqui. Testnet = Bybit fake, dinheiro fake. Mainnet = dinheiro real." /></div>
+        <span className={`rounded-sm border px-2 py-0.5 caps text-[10px] ${badgeClass}`}>{modoLabel}</span>
+      </div>
+
+      <div className="mt-3 grid gap-1">
+        <label className="text-[11px] text-[color:var(--fg-secondary)]">Credencial vinculada</label>
+        <select
+          value={p.credential_id ?? ""}
+          onChange={(e) => setCred(e.target.value)}
+          className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]"
+        >
+          <option value="">— nenhuma (simulação) —</option>
+          {creds.map((c) => (
+            <option key={c.id} value={c.id}>{c.label} · {c.env} · {c.api_key_masked}</option>
+          ))}
+        </select>
+        <p className="text-[11px]" style={{ color: "#8A8F9E" }}>
+          Sem credencial → dry-run local. Ao anexar, cai automático em testnet.{" "}
+          <Link to="/credenciais" className="text-[color:var(--accent-gold)] underline">Gerenciar chaves</Link>.
+        </p>
+      </div>
+
+      <div className="mt-4 flex items-center justify-between gap-3 border-t border-[color:var(--hairline)] pt-3">
+        <div className="min-w-0">
+          <div className="text-[12px] text-[color:var(--foreground)] flex items-center">
+            funding aware
+            <InfoTip text="Adia abrir novo ciclo quando o funding rate está desfavorável e o próximo pagamento cai em menos de 30min. Em perpetuals, funding pode custar mais que o TP planejado." />
+          </div>
+          <p className="mt-0.5 text-[11px]" style={{ color: "#8A8F9E" }}>Ligado: pula abertura se |funding| &gt; 0,05% e faltar &lt;30min.</p>
+        </div>
+        <TrendSwitch value={p.funding_aware !== false} onChange={(v) => patch({ funding_aware: v })} />
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3 border-t border-[color:var(--hairline)] pt-3">
+        <div className="min-w-0">
+          <div className="text-[12px] text-[color:var(--foreground)] flex items-center">
+            kill switch
+            <InfoTip text="Freio de emergência. Ligado, o motor não abre nenhum ciclo novo neste portfólio. Ciclos abertos seguem seu curso (TP/SL). Desligue quando quiser voltar." />
+          </div>
+          <p className="mt-0.5 text-[11px]" style={{ color: "#8A8F9E" }}>Não fecha posições — só congela novas aberturas.</p>
+        </div>
+        <TrendSwitch value={!!p.kill_switch} onChange={(v) => patch({ kill_switch: v })} />
+      </div>
+
+      {modo === "testnet" && linked && (
+        <div className="mt-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--background)] p-3">
+          <div className="text-[11px] leading-relaxed" style={{ color: "#8A8F9E" }}>
+            Ao rodar dias em testnet sem erros, você pode promover para mainnet. Vai operar com dinheiro real e ordens reais na Bybit.
+          </div>
+          <button
+            onClick={promoverMainnet}
+            className="mt-2 w-full rounded-[8px] border border-[color:var(--loss)]/40 py-2 text-[12px] text-[color:var(--loss)] hover:bg-[color:var(--loss)]/10"
+          >
+            Promover para mainnet (dinheiro real)
+          </button>
+        </div>
+      )}
+      {modo === "mainnet" && (
+        <div className="mt-4 rounded-[10px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-3 text-[11px] text-[color:var(--loss)] flex items-start gap-2">
+          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+          <div>
+            Modo mainnet ativo. O motor está autorizado a enviar ordens reais quando a próxima sub-fase de execução nativa for ativada. Enquanto isso, ordens seguem em dry-run local.
+            <button onClick={() => patch({ execucao_modo: "testnet" })} className="ml-2 underline">voltar para testnet</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+
+
 
 function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
   return (
