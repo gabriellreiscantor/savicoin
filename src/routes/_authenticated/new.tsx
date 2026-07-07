@@ -5,7 +5,8 @@ import { toast } from "sonner";
 import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
 import { InfoTip, Helper } from "@/lib/glossary";
-import { ChevronLeft, Check, X } from "lucide-react";
+import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
+import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
