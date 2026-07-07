@@ -121,7 +121,7 @@ export async function nativeOpenCycle(
 ): Promise<boolean> {
   const symbol: string = moeda.symbol;
   const isShort = side === "short";
-  const positionIdx: 1 | 2 = isShort ? 2 : 1;
+  const positionIdx = pIdxFor(portfolio, side);
   const orderSide = isShort ? "Sell" : "Buy";
   const qtyBase = (first_usd / price).toFixed(3);
 
