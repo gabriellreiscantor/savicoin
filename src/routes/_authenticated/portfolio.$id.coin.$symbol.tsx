@@ -149,6 +149,61 @@ function CoinConfigPage() {
         </div>
       </Section>
 
+      {/* V3 · items 3 + 7 — piso de TP + espaçamento adaptativo por volatilidade */}
+      <Section title="dinâmica do ciclo" hint="Como as taxas e a volatilidade da moeda impactam esta estratégia agora.">
+        {(() => {
+          const tpPct = Number(est.tp_pct);
+          // Piso taker (mercado): 4 × (0.055 ida + 0.055 volta) = 0.44%. Maker: 0.16%.
+          const pisoTaker = 0.44;
+          const pisoMaker = 0.16;
+          const abaixoTaker = tpPct < pisoTaker;
+          // Lucro líquido estimado por ciclo (taker, sem funding): TP - 2× 0.055%.
+          const liqPctTaker = tpPct - 0.11;
+          const desvioBase = Number(est.desvio_pct);
+          const desvioEfetivo = atrPct1h != null ? Math.max(desvioBase, 0.8 * atrPct1h) : desvioBase;
+          const adaptado = atrPct1h != null && desvioEfetivo > desvioBase + 0.01;
+          return (
+            <>
+              <Row label="tp da estratégia">
+                <span className="mono text-sm">{tpPct.toFixed(2)}%</span>
+              </Row>
+              <Row label="piso maker / taker">
+                <span className="mono text-sm text-[color:var(--fg-secondary)]">
+                  {pisoMaker.toFixed(2)}% / {pisoTaker.toFixed(2)}%
+                </span>
+              </Row>
+              <Row label="lucro líq. estimado / ciclo (taker)">
+                <span className={`mono text-sm ${liqPctTaker <= 0 ? "text-[color:var(--loss)]" : ""}`}>
+                  {liqPctTaker >= 0 ? "≈ " : ""}{liqPctTaker.toFixed(2)}%
+                </span>
+              </Row>
+              <Row label="espaçamento configurado">
+                <span className="mono text-sm">{desvioBase.toFixed(2)}%</span>
+              </Row>
+              <Row label="espaçamento efetivo (atr 1h)">
+                <span className={`mono text-sm ${adaptado ? "text-[color:var(--accent-gold)]" : "text-[color:var(--fg-secondary)]"}`}>
+                  {atrPct1h != null ? `${desvioEfetivo.toFixed(2)}%` : "—"}
+                </span>
+              </Row>
+              <Helper>
+                O engine usa <span className="mono">max(config, 0.8 × ATR% 1h)</span>. Moeda calma
+                mantém a grade configurada; moeda nervosa abre a grade automaticamente.
+              </Helper>
+              {abaixoTaker && (
+                <div className="mt-3 flex items-start gap-2 rounded-[8px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-2.5 text-[11px] text-[color:var(--loss)]">
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                  <span>
+                    Com execução taker (a mercado), este TP fica abaixo do piso de {pisoTaker.toFixed(2)}%.
+                    As taxas consomem a maior parte do lucro por ciclo. Só compensa com execução maker (limit).
+                  </span>
+                </div>
+              )}
+            </>
+          );
+        })()}
+      </Section>
+
+
       <Section title="tamanho da 1ª ordem" hint="Tamanho da entrada inicial de cada ciclo, em dólares. Precisa ser maior que o mínimo da Bybit.">
         <Row label="LONG (USDT)" disabled={cfg.posicao === "short"}>
           <NumberInput value={cfg.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
