@@ -148,9 +148,16 @@ function PortfolioPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio. Já é dinheiro travado." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
           <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
+        <div className="mt-2 flex items-baseline justify-between text-[11px]">
+          <span className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center">
+            taxas pagas <InfoTip text="Soma das taxas de todos os ciclos (maker + taker) desde a criação do portfólio. Reduz o lucro bruto." />
+          </span>
+          <span className="mono text-[color:var(--fg-secondary)]">−${Number(p.taxas_acumuladas_usd ?? 0).toFixed(2)}</span>
+        </div>
+
 
         {/* Equity range */}
         <div className="mt-5">
