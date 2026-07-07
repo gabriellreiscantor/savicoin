@@ -14,7 +14,257 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      config_modos: {
+        Row: {
+          apenas_short: boolean
+          base_pct: number
+          desvio_pct: number
+          max_so: number
+          modo: string
+          mult_desvio: number
+          mult_volume: number
+          permitir_short: boolean
+          tp_pct: number
+        }
+        Insert: {
+          apenas_short?: boolean
+          base_pct: number
+          desvio_pct: number
+          max_so: number
+          modo: string
+          mult_desvio: number
+          mult_volume: number
+          permitir_short?: boolean
+          tp_pct: number
+        }
+        Update: {
+          apenas_short?: boolean
+          base_pct?: number
+          desvio_pct?: number
+          max_so?: number
+          modo?: string
+          mult_desvio?: number
+          mult_volume?: number
+          permitir_short?: boolean
+          tp_pct?: number
+        }
+        Relationships: []
+      }
+      eventos_log: {
+        Row: {
+          created_at: string
+          id: string
+          mensagem: string
+          nivel: string
+          portfolio_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          mensagem: string
+          nivel: string
+          portfolio_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          mensagem?: string
+          nivel?: string
+          portfolio_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "eventos_log_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      moedas_estado: {
+        Row: {
+          ciclo_ativo: boolean
+          ciclos: number
+          erro: string | null
+          first_order: boolean
+          grade: Json | null
+          id: string
+          lado: string | null
+          lucro_moeda: number
+          next_order: boolean
+          pausada: boolean
+          portfolio_id: string
+          preco_medio: number | null
+          qtd_total: number | null
+          so_usadas: number
+          stops: number
+          symbol: string
+        }
+        Insert: {
+          ciclo_ativo?: boolean
+          ciclos?: number
+          erro?: string | null
+          first_order?: boolean
+          grade?: Json | null
+          id?: string
+          lado?: string | null
+          lucro_moeda?: number
+          next_order?: boolean
+          pausada?: boolean
+          portfolio_id: string
+          preco_medio?: number | null
+          qtd_total?: number | null
+          so_usadas?: number
+          stops?: number
+          symbol: string
+        }
+        Update: {
+          ciclo_ativo?: boolean
+          ciclos?: number
+          erro?: string | null
+          first_order?: boolean
+          grade?: Json | null
+          id?: string
+          lado?: string | null
+          lucro_moeda?: number
+          next_order?: boolean
+          pausada?: boolean
+          portfolio_id?: string
+          preco_medio?: number | null
+          qtd_total?: number | null
+          so_usadas?: number
+          stops?: number
+          symbol?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "moedas_estado_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ordens_log: {
+        Row: {
+          created_at: string
+          dry_run: boolean
+          id: string
+          lado: string | null
+          pnl_usd: number | null
+          portfolio_id: string
+          preco: number | null
+          qtd: number | null
+          symbol: string
+          tipo: string
+        }
+        Insert: {
+          created_at?: string
+          dry_run?: boolean
+          id?: string
+          lado?: string | null
+          pnl_usd?: number | null
+          portfolio_id: string
+          preco?: number | null
+          qtd?: number | null
+          symbol: string
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          dry_run?: boolean
+          id?: string
+          lado?: string | null
+          pnl_usd?: number | null
+          portfolio_id?: string
+          preco?: number | null
+          qtd?: number | null
+          symbol?: string
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordens_log_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      portfolios: {
+        Row: {
+          ativo: boolean
+          capital_usd: number
+          created_at: string
+          dia_atual: string
+          dry_run: boolean
+          equity_guard_cut_loss_usd: number | null
+          exchange: string
+          id: string
+          lucro_acumulado: number
+          modo: string
+          nome: string
+          parado: boolean
+          pausado_ate: string | null
+          perda_dia: number
+          perda_maxima_dia_usd: number | null
+          profit_guard_transfer_at_usd: number | null
+          stop_loss_pct: number
+          user_id: string
+        }
+        Insert: {
+          ativo?: boolean
+          capital_usd: number
+          created_at?: string
+          dia_atual?: string
+          dry_run?: boolean
+          equity_guard_cut_loss_usd?: number | null
+          exchange?: string
+          id?: string
+          lucro_acumulado?: number
+          modo: string
+          nome: string
+          parado?: boolean
+          pausado_ate?: string | null
+          perda_dia?: number
+          perda_maxima_dia_usd?: number | null
+          profit_guard_transfer_at_usd?: number | null
+          stop_loss_pct?: number
+          user_id: string
+        }
+        Update: {
+          ativo?: boolean
+          capital_usd?: number
+          created_at?: string
+          dia_atual?: string
+          dry_run?: boolean
+          equity_guard_cut_loss_usd?: number | null
+          exchange?: string
+          id?: string
+          lucro_acumulado?: number
+          modo?: string
+          nome?: string
+          parado?: boolean
+          pausado_ate?: string | null
+          perda_dia?: number
+          perda_maxima_dia_usd?: number | null
+          profit_guard_transfer_at_usd?: number | null
+          stop_loss_pct?: number
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "portfolios_modo_fkey"
+            columns: ["modo"]
+            isOneToOne: false
+            referencedRelation: "config_modos"
+            referencedColumns: ["modo"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
