@@ -249,9 +249,17 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
               <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)]">{m.lado_hint}</span>
             )}
             {m.recuperacao_ativa && (
-              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">recuperação 2×</span>
+              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)] inline-flex items-center">
+                recuperação 2×
+                <InfoTip text="Dobrar 1ª ordem em efeito após um stop. Normaliza no próximo TP." />
+              </span>
             )}
-            {m.pausada && <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)]">paused</span>}
+            {m.pausada && (
+              <span className="caps rounded-sm border border-[color:var(--accent-gold)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)] inline-flex items-center">
+                paused
+                <InfoTip text="Moeda pausada por erro. Veja a mensagem abaixo e toque em Restart depois de resolver." />
+              </span>
+            )}
             {m.ciclo_ativo && (
               <span className={`caps rounded-sm border px-1.5 py-0.5 text-[9px] ${m.lado === "short" ? "border-[color:var(--info)]/40 text-[color:var(--info)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"}`}>
                 {m.lado}
@@ -266,7 +274,7 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
                 <span>px {price?.toFixed(4) ?? "—"}</span>
               </>
             ) : (
-              <span className="text-[color:var(--fg-muted)]">aguardando entrada</span>
+              <span className="text-[color:var(--fg-muted)]">Aguardando ponto de entrada (RSI alto demais para comprar agora).</span>
             )}
             <span>tp {m.ciclos}</span>
             <span>sl {m.stops}</span>
@@ -285,7 +293,10 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
       <div className="mt-3 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <LayerBars used={m.so_usadas ?? 0} total={maxSo} />
-          <span className="mono text-[10px] text-[color:var(--fg-muted)]">{m.so_usadas ?? 0}/{maxSo} so</span>
+          <span className="mono text-[10px] text-[color:var(--fg-muted)] inline-flex items-center">
+            {m.so_usadas ?? 0}/{maxSo} so
+            <InfoTip text={`Camadas usadas neste ciclo. ${m.so_usadas ?? 0}/${maxSo} = o preço andou contra e o robô reforçou ${m.so_usadas ?? 0} vez${(m.so_usadas ?? 0) === 1 ? "" : "es"} para melhorar o preço médio.`} />
+          </span>
         </div>
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="caps text-[9px] text-[color:var(--fg-muted)]">lucro moeda</span>
@@ -295,13 +306,18 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
 
       {m.pausada ? (
         <div className="mt-3 space-y-2">
-          <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">{m.erro || "Pausada"}</div>
-          <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">restart</button>
+          <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">
+            <div>{humanizeErro(m.erro)}</div>
+            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro}</div>}
+          </div>
+          <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">reiniciar</button>
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Toggle label="first" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy} />
-          <Toggle label="next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy} />
+          <Toggle label="first" value={m.first_order} onChange={(v) => toggle("toggle_first_order", v)} disabled={busy}
+            tip="Se OFF, o robô não abre novos ciclos nesta moeda. Ciclo em andamento continua." />
+          <Toggle label="next" value={m.next_order} onChange={(v) => toggle("toggle_next_order", v)} disabled={busy}
+            tip="Se OFF, o robô não abre novas camadas no ciclo atual, mas mantém TP e SL." />
           {m.ciclo_ativo && (
             <button onClick={closeCoin} disabled={busy}
               className="ml-auto rounded-[6px] border border-[color:var(--loss)]/40 px-2.5 py-1 caps text-[9px] text-[color:var(--loss)] transition hover:bg-[color:var(--loss)]/10">
@@ -312,6 +328,17 @@ function MoedaCard({ m, portfolioId, livePrice, index }: { m: any; portfolioId: 
       )}
     </div>
   );
+}
+
+function humanizeErro(err?: string | null): string {
+  if (!err) return "Moeda pausada.";
+  const s = err.toLowerCase();
+  if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
+  if (s.includes("min") && s.includes("order")) return "Ordem abaixo do mínimo da Bybit para esta moeda. Aumente a 1ª ordem em USDT.";
+  if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";
+  if (s.includes("timeout") || s.includes("network")) return "A exchange demorou para responder. Tente Reiniciar em alguns segundos.";
+  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bybit e atualize aqui.";
+  return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
 }
 
 function Toggle({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
