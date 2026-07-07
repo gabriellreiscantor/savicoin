@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect, Link, useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Plus, LogOut } from "lucide-react";
+import { LayoutDashboard, Plus, LogOut, HelpCircle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
