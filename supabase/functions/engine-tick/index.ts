@@ -116,7 +116,7 @@ async function processLado(
   if (moeda.ciclo_ativo && moeda.preco_medio) {
     // MODO NATIVO: a Bybit gerencia TP/SL/safety. Só reconciliamos.
     if (native) {
-      await nativeReconcile(sb, portfolio, moeda, creds!);
+      await nativeReconcile(sb, portfolio, moeda, est, creds!);
       return;
     }
     const pnlPct = isShort
