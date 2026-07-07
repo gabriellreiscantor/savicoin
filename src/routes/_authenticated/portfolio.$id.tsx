@@ -113,9 +113,18 @@ function PortfolioPage() {
     else setP({ ...p, ...(optimistic ?? patch) });
   }
 
+  // V4 · Faixa 1 (hedge OFF) esconde o lado SHORT: engine-tick já bloqueia (cfg.posicao === "long" && isShort → return).
+  // Só contam/renderizam as linhas de moedas_estado que o motor efetivamente vai operar segundo cfg.posicao.
+  const visibleMoedas = moedas.filter((m: any) => {
+    const c = configs[m.symbol];
+    if (!c) return true;
+    if (c.posicao === "long" && m.lado_hint === "short") return false;
+    if (c.posicao === "short" && m.lado_hint === "long") return false;
+    return true;
+  });
   // V3 · item 6 — freio de correlação (cálculo local a partir do estado carregado).
-  const totalCoins = moedas.length;
-  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+  const totalCoins = visibleMoedas.length;
+  const stressed = visibleMoedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
@@ -258,10 +267,10 @@ function PortfolioPage() {
       <section>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="caps text-[12px]">moedas</h2>
-          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{moedas.length}</span>
+          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
         </div>
         <div className="grid gap-2">
-          {moedas.map((m, i) => (
+          {visibleMoedas.map((m, i) => (
             <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
               portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
           ))}
@@ -534,7 +543,11 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
                 <span>px {price?.toFixed(4) ?? "—"}</span>
               </>
             ) : (
-              <span className="text-[color:var(--fg-muted)]">Aguardando ponto de entrada (RSI alto demais para comprar agora).</span>
+              <span className="text-[color:var(--fg-muted)]">
+                {m.lado_hint === "short"
+                  ? "Aguardando ponto de entrada (RSI ainda não subiu o bastante para vender)."
+                  : "Aguardando ponto de entrada (RSI alto demais para comprar agora)."}
+              </span>
             )}
             <span>tp {m.ciclos}</span>
             <span>sl {m.stops}</span>
@@ -591,7 +604,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
         const first = Math.max(Number(cfg.first_order_long_usd) || 0, Number(cfg.first_order_short_usd) || 0) || 1;
         const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
         const banca = Number(portfolio.capital_usd ?? 0) || first * 20;
-        const hedge = cfg.posicao === "long+short" && !!portfolio.hedge_mode;
+        const hedge = false; // Anatomia por CARD é de um único lado; passar hedge=true dobraria em cada card e o total apareceria 2×.
         const a = anatomiaLucro(first, perfil, 1, banca, hedge);
         const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
         return (
