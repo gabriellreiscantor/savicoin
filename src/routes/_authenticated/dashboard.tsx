@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
-import { ChevronRight, Plus } from "lucide-react";
+import { utilPortfolio } from "@/lib/optimizer";
+import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
@@ -16,6 +17,7 @@ type Portfolio = {
   dry_run: boolean; ativo: boolean; parado: boolean; pausado_ate: string | null;
   lucro_acumulado: number; perda_dia: number;
   equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
+  hedge_mode?: boolean;
 };
 
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string };
@@ -23,17 +25,24 @@ type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created
 function DashboardPage() {
   const [items, setItems] = useState<Portfolio[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
+  const [cfgs, setCfgs] = useState<Record<string, { first_order_long_usd?: number; first_order_short_usd?: number }[]>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }] = await Promise.all([
+    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }] = await Promise.all([
       supabase.from("portfolios").select("*").order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
+      supabase.from("moedas_config").select("portfolio_id, first_order_long_usd, first_order_short_usd"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
+    const grouped: Record<string, any[]> = {};
+    for (const c of (cd ?? []) as any[]) {
+      (grouped[c.portfolio_id] ||= []).push(c);
+    }
+    setCfgs(grouped);
     const lastO = od?.[0]?.created_at;
     const lastE = ed?.[0]?.created_at;
     const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
@@ -65,6 +74,19 @@ function DashboardPage() {
     const pts = rev.map((o) => { acc += Number(o.pnl_usd); return acc; });
     return pts.slice(-30);
   }, [ordens]);
+
+  const utilBanners = useMemo(() => {
+    const sub: { p: Portfolio; pct: number }[] = [];
+    const sobre: { p: Portfolio; pct: number }[] = [];
+    for (const p of items) {
+      const list = cfgs[p.id];
+      if (!list || list.length === 0) continue;
+      const u = utilPortfolio(Number(p.capital_usd), !!p.hedge_mode, list);
+      if (u.status === "sub") sub.push({ p, pct: u.pct });
+      else if (u.status === "sobre") sobre.push({ p, pct: u.pct });
+    }
+    return { sub, sobre };
+  }, [items, cfgs]);
 
   return (
     <div className="space-y-5">
@@ -103,6 +125,35 @@ function DashboardPage() {
           <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
       </section>
+
+      {(utilBanners.sub.length > 0 || utilBanners.sobre.length > 0) && (
+        <div className="space-y-2">
+          {utilBanners.sub.length > 0 && (
+            <div className="rounded-[10px] border border-[color:var(--info)]/40 bg-[color:var(--info)]/5 p-3 text-[11px] text-[color:var(--info)] flex items-start gap-2">
+              <TrendingUp size={13} className="mt-0.5 shrink-0" />
+              <div>
+                {utilBanners.sub.length === 1
+                  ? <>Portfólio <b>{utilBanners.sub[0].p.nome}</b> está sub-utilizado ({utilBanners.sub[0].pct.toFixed(0)}% do orçamento em pior caso).</>
+                  : <>{utilBanners.sub.length} portfólios sub-utilizados: {utilBanners.sub.map((s) => s.p.nome).join(", ")}.</>
+                } Sua banca comporta mais moedas — mais ciclos/mês com o mesmo risco relativo.
+                <Link to="/estrategias" className="underline ml-1">Abrir otimizador</Link>.
+              </div>
+            </div>
+          )}
+          {utilBanners.sobre.length > 0 && (
+            <div className="rounded-[10px] border border-[color:var(--accent-gold)]/50 bg-[color:var(--accent-gold-soft)] p-3 text-[11px] text-[color:var(--accent-gold)] flex items-start gap-2">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              <div>
+                {utilBanners.sobre.length === 1
+                  ? <>Portfólio <b>{utilBanners.sobre[0].p.nome}</b> acima do recomendado ({utilBanners.sobre[0].pct.toFixed(0)}% no pior caso).</>
+                  : <>{utilBanners.sobre.length} portfólios acima do recomendado: {utilBanners.sobre.map((s) => s.p.nome).join(", ")}.</>
+                } Num crash, as últimas camadas podem falhar por falta de saldo. Reduza moedas ou camadas.
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
 
       <div className="flex items-end justify-between">
         <h2 className="caps text-[12px]">portfólios</h2>
