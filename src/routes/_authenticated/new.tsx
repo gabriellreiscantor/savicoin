@@ -181,7 +181,7 @@ function NewPortfolioWizard() {
       // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
       const cfgs = symbols.map((symbol) => ({
         portfolio_id: p.id, symbol,
-        posicao: hedgeMode ? "long+short" : "long",
+        posicao: posicaoEfetiva,
         estrategia: "ai",
         first_order_long_usd: 4, first_order_short_usd: 4,
         alavancagem: 2, sl_usd: null,
