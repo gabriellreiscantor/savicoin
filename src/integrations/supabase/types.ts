@@ -14,6 +14,27 @@ export type Database = {
   }
   public: {
     Tables: {
+      coin_sets: {
+        Row: {
+          descricao: string | null
+          key: string
+          label: string
+          symbols: string[]
+        }
+        Insert: {
+          descricao?: string | null
+          key: string
+          label: string
+          symbols: string[]
+        }
+        Update: {
+          descricao?: string | null
+          key?: string
+          label?: string
+          symbols?: string[]
+        }
+        Relationships: []
+      }
       config_modos: {
         Row: {
           apenas_short: boolean
@@ -91,6 +112,7 @@ export type Database = {
           grade: Json | null
           id: string
           lado: string | null
+          lado_hint: string
           lucro_moeda: number
           next_order: boolean
           pausada: boolean
@@ -109,6 +131,7 @@ export type Database = {
           grade?: Json | null
           id?: string
           lado?: string | null
+          lado_hint?: string
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
@@ -127,6 +150,7 @@ export type Database = {
           grade?: Json | null
           id?: string
           lado?: string | null
+          lado_hint?: string
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
@@ -197,67 +221,158 @@ export type Database = {
       portfolios: {
         Row: {
           ativo: boolean
+          base_pct_override: number | null
           capital_usd: number
           created_at: string
           dia_atual: string
           dry_run: boolean
           equity_guard_cut_loss_usd: number | null
           exchange: string
+          hedge_mode: boolean
           id: string
           lucro_acumulado: number
+          max_so_override: number | null
           modo: string
           nome: string
           parado: boolean
           pausado_ate: string | null
           perda_dia: number
           perda_maxima_dia_usd: number | null
+          preset_key: string | null
           profit_guard_transfer_at_usd: number | null
           stop_loss_pct: number
+          tp_pct_override: number | null
           user_id: string
         }
         Insert: {
           ativo?: boolean
+          base_pct_override?: number | null
           capital_usd: number
           created_at?: string
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          hedge_mode?: boolean
           id?: string
           lucro_acumulado?: number
+          max_so_override?: number | null
           modo: string
           nome: string
           parado?: boolean
           pausado_ate?: string | null
           perda_dia?: number
           perda_maxima_dia_usd?: number | null
+          preset_key?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
+          tp_pct_override?: number | null
           user_id: string
         }
         Update: {
           ativo?: boolean
+          base_pct_override?: number | null
           capital_usd?: number
           created_at?: string
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          hedge_mode?: boolean
           id?: string
           lucro_acumulado?: number
+          max_so_override?: number | null
           modo?: string
           nome?: string
           parado?: boolean
           pausado_ate?: string | null
           perda_dia?: number
           perda_maxima_dia_usd?: number | null
+          preset_key?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
+          tp_pct_override?: number | null
           user_id?: string
         }
         Relationships: [
           {
             foreignKeyName: "portfolios_modo_fkey"
+            columns: ["modo"]
+            isOneToOne: false
+            referencedRelation: "config_modos"
+            referencedColumns: ["modo"]
+          },
+          {
+            foreignKeyName: "portfolios_preset_key_fkey"
+            columns: ["preset_key"]
+            isOneToOne: false
+            referencedRelation: "presets"
+            referencedColumns: ["key"]
+          },
+        ]
+      }
+      presets: {
+        Row: {
+          base_pct_override: number | null
+          capital_usd: number
+          coin_set_key: string
+          descricao: string | null
+          equity_guard_pct: number
+          hedge_mode: boolean
+          key: string
+          label: string
+          max_so_override: number | null
+          modo: string
+          ordem_ui: number
+          perda_maxima_dia_pct: number
+          profit_guard_pct: number
+          stop_loss_pct: number
+          tp_pct_override: number | null
+        }
+        Insert: {
+          base_pct_override?: number | null
+          capital_usd: number
+          coin_set_key: string
+          descricao?: string | null
+          equity_guard_pct: number
+          hedge_mode?: boolean
+          key: string
+          label: string
+          max_so_override?: number | null
+          modo: string
+          ordem_ui?: number
+          perda_maxima_dia_pct: number
+          profit_guard_pct: number
+          stop_loss_pct: number
+          tp_pct_override?: number | null
+        }
+        Update: {
+          base_pct_override?: number | null
+          capital_usd?: number
+          coin_set_key?: string
+          descricao?: string | null
+          equity_guard_pct?: number
+          hedge_mode?: boolean
+          key?: string
+          label?: string
+          max_so_override?: number | null
+          modo?: string
+          ordem_ui?: number
+          perda_maxima_dia_pct?: number
+          profit_guard_pct?: number
+          stop_loss_pct?: number
+          tp_pct_override?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "presets_coin_set_key_fkey"
+            columns: ["coin_set_key"]
+            isOneToOne: false
+            referencedRelation: "coin_sets"
+            referencedColumns: ["key"]
+          },
+          {
+            foreignKeyName: "presets_modo_fkey"
             columns: ["modo"]
             isOneToOne: false
             referencedRelation: "config_modos"
