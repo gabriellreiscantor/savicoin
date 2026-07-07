@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/new'
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
+import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
@@ -43,6 +44,12 @@ const AuthenticatedEstrategiasRoute =
   AuthenticatedEstrategiasRouteImport.update({
     id: '/estrategias',
     path: '/estrategias',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCredenciaisRoute =
+  AuthenticatedCredenciaisRouteImport.update({
+    id: '/credenciais',
+    path: '/credenciais',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
@@ -78,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -89,6 +97,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/new': typeof AuthenticatedNewRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -102,6 +111,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
   '/_authenticated/new': typeof AuthenticatedNewRoute
   '/_authenticated/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/dashboard'
+    | '/credenciais'
     | '/estrategias'
     | '/new'
     | '/history/$id'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/dashboard'
+    | '/credenciais'
     | '/estrategias'
     | '/new'
     | '/history/$id'
@@ -138,6 +150,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/ajuda'
     | '/_authenticated/dashboard'
+    | '/_authenticated/credenciais'
     | '/_authenticated/estrategias'
     | '/_authenticated/new'
     | '/_authenticated/history/$id'
@@ -186,6 +199,13 @@ declare module '@tanstack/react-router' {
       path: '/estrategias'
       fullPath: '/estrategias'
       preLoaderRoute: typeof AuthenticatedEstrategiasRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/credenciais': {
+      id: '/_authenticated/credenciais'
+      path: '/credenciais'
+      fullPath: '/credenciais'
+      preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/dashboard': {
@@ -244,6 +264,7 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
   AuthenticatedNewRoute: typeof AuthenticatedNewRoute
   AuthenticatedHistoryIdRoute: typeof AuthenticatedHistoryIdRoute
@@ -253,6 +274,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,
   AuthenticatedNewRoute: AuthenticatedNewRoute,
   AuthenticatedHistoryIdRoute: AuthenticatedHistoryIdRoute,
