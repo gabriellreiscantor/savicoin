@@ -296,6 +296,18 @@ function EstrategiasPage() {
                           <Guard label="perda / dia" value={`$${scaled.perda_dia_usd.toLocaleString("en-US")}`} />
                         </div>
 
+                        {/* Anatomia do lucro */}
+                        <AnatomiaCard
+                          open={openAnat === applyKey}
+                          onToggle={() => setOpenAnat(openAnat === applyKey ? null : applyKey)}
+                          first={(scaled.coins[0]?.first_order_long_usd || 5)}
+                          n_moedas={scaled.coins.length}
+                          banca={scaled.capital_usd}
+                          hedge={scaled.hedge_mode}
+                          perfil={perfil}
+                        />
+
+
                         {/* Apply button */}
                         <button
                           disabled={applying === applyKey}
