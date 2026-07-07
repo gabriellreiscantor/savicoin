@@ -54,6 +54,17 @@ const CUSTOM_SUGGESTIONS = [
 
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
 
+const MODO_TIP: Record<string, string> = {
+  conservador: "Progressão suave, poucas camadas grandes. Ciclos raros, risco menor.",
+  moderado: "Progressão padrão: camadas crescem ~1.5x. A mais equilibrada.",
+  agressivo: "Camadas dobram (2x). Recupera rápido, consome orçamento rápido.",
+  turbo: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
+  ai: "Progressão padrão: camadas crescem 1.5x. A mais equilibrada.",
+  bull_ai: "Só compra (long). Para mercado em alta. TP maior por ciclo.",
+  millionaire: "Camadas dobram de tamanho (2x). Recupera rápido, consome orçamento rápido.",
+  multiplication: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
+};
+
 function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
   let sum = capital * (base_pct / 100);
   for (let i = 1; i <= max_so; i++) sum += capital * (base_pct / 100) * Math.pow(mult_volume, i);
