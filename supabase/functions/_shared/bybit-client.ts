@@ -1,6 +1,6 @@
-// Bybit v5 signed client (HMAC-SHA256). Uso a partir das edge functions.
+// Bybit v5 signed client (HMAC-SHA256).
 // Ainda NÃO acionado pelo engine em produção — os modos de execução default são dry_run.
-// Sub-fase futura (TP/SL nativos e maker limit) vai ligar chamadas aqui.
+// Sub-fases futuras (TP/SL nativos reduce-only, camadas maker limit) vão ligar chamadas aqui.
 
 export type BybitEnv = "testnet" | "mainnet";
 
@@ -52,8 +52,7 @@ async function signedRequest(
 
 // --- Endpoints usados nas sub-fases futuras ---
 
-// Coloca TP/SL nativos reduce-only na posição atual (hedge-mode aware).
-// positionIdx: 1 = long, 2 = short (hedge mode).
+// positionIdx: 1 = long (hedge), 2 = short (hedge). Reduce-only implícito para trading-stop.
 export function setTradingStop(
   creds: BybitCreds,
   args: {
@@ -77,7 +76,7 @@ export function setTradingStop(
   });
 }
 
-// Envia ordem (market ou limit postOnly para camadas maker).
+// Ordem market ou limit postOnly (para camadas maker).
 export function placeOrder(
   creds: BybitCreds,
   args: {
@@ -107,10 +106,21 @@ export function placeOrder(
   return signedRequest(creds, "POST", "/v5/order/create", payload);
 }
 
-// Cancela todas as ordens ativas do símbolo (usado em kill switch).
+// Cancela todas as ordens do símbolo (usado em kill switch).
 export function cancelAll(creds: BybitCreds, symbol: string) {
   return signedRequest(creds, "POST", "/v5/order/cancel-all", {
     category: "linear",
     symbol,
   });
+}
+
+// Consulta funding rate atual + próximo pagamento (público, sem assinatura).
+export async function getFundingInfo(env: BybitEnv, symbol: string) {
+  const r = await fetch(`${HOSTS[env]}/v5/market/tickers?category=linear&symbol=${symbol}`);
+  const j = await r.json();
+  const row = j?.result?.list?.[0];
+  return {
+    fundingRate: parseFloat(row?.fundingRate ?? "0"),
+    nextFundingTime: parseInt(row?.nextFundingTime ?? "0"),
+  };
 }
