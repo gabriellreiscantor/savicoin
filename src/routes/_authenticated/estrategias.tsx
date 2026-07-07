@@ -110,42 +110,17 @@ function EstrategiasPage() {
         </p>
       </div>
 
-      {/* Capital input */}
-      <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-        <label className="caps text-[10px] text-[color:var(--fg-secondary)]">
-          quanto você tem para operar?
-        </label>
-        <div className="mt-2 flex items-center gap-3">
-          <div className="flex-1 flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 focus-within:border-[color:var(--accent-gold)]">
-            <span className="mono text-[13px] text-[color:var(--fg-muted)]">$</span>
-            <input
-              type="number"
-              min={0}
-              value={capital}
-              onChange={(e) => setCapital(Number(e.target.value) || 0)}
-              className="mono w-full bg-transparent px-2 py-2.5 text-sm outline-none"
-            />
-          </div>
-          <div className="mono text-[13px] text-[color:var(--fg-secondary)] whitespace-nowrap">
-            ≈ R${(capital * usdBrl).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}
-          </div>
-        </div>
-        <div className="mt-2 flex items-center justify-between text-[10px] text-[color:var(--fg-muted)]">
-          <span className="caps">cotação usd/brl (editável)</span>
-          <input
-            type="number"
-            step="0.01"
-            value={usdBrl}
-            onChange={(e) => setUsdBrl(Number(e.target.value) || 0)}
-            className="mono w-16 rounded-sm border border-[color:var(--border)] bg-[color:var(--background)] px-1.5 py-0.5 text-right text-[11px] outline-none focus:border-[color:var(--accent-gold)]"
-          />
-        </div>
-        {matchKey && (
-          <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
-            faixa correspondente: playbook {matchKey}
-          </p>
-        )}
-      </div>
+      {/* Otimizador de banca */}
+      <OptimizerCard
+        capital={capital} setCapital={setCapital}
+        usdBrl={usdBrl} setUsdBrl={setUsdBrl}
+        hedge={hedge} setHedge={setHedge}
+        perfil={perfil} setPerfil={setPerfil}
+        otim={otim} ruler={ruler} matchKey={matchKey}
+        onAplicar={() => aplicarOtimizado()}
+        applying={applying === "__otim__"}
+      />
+
 
       {/* Playbooks */}
       <div className="space-y-3">
