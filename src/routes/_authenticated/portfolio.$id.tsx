@@ -104,19 +104,25 @@ function PortfolioPage() {
           <div className="min-w-0">
             <h1 className="caps text-[14px]">{p.nome}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${p.dry_run ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
+              <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${p.dry_run ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
                 {p.dry_run ? "dry run" : "live"}
+                <InfoTip slug={p.dry_run ? "dry-run" : undefined} text={p.dry_run ? "Modo simulado: preços reais, decisões reais, ZERO dinheiro real." : "Modo ao vivo: ordens reais enviadas à Bybit."} />
               </span>
               <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
               <span className="mono text-[11px] text-[color:var(--fg-secondary)]">capital ${capital.toLocaleString("en-US")}</span>
-              {p.hedge_mode && <span className="caps rounded-sm border border-[color:var(--info)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--info)]">hedge</span>}
+              {p.hedge_mode && (
+                <span className="caps rounded-sm border border-[color:var(--info)]/40 px-1.5 py-0.5 text-[9px] text-[color:var(--info)] inline-flex items-center">
+                  hedge
+                  <InfoTip slug="hedge" />
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
-          <Stat label="perda do dia" value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio. Já é dinheiro travado." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
 
         {/* Equity range */}
