@@ -96,6 +96,11 @@ function PortfolioPage() {
     if (error) toast.error(error.message);
     else setP({ ...p, filtro_tendencia_ativo: v });
   }
+  async function patchPortfolio(patch: Record<string, unknown>, optimistic?: Record<string, unknown>) {
+    const { error } = await (supabase as any).from("portfolios").update(patch).eq("id", id);
+    if (error) toast.error(error.message);
+    else setP({ ...p, ...(optimistic ?? patch) });
+  }
 
   // V3 · item 6 — freio de correlação (cálculo local a partir do estado carregado).
   const totalCoins = moedas.length;
