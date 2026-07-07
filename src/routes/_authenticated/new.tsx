@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
+import { InfoTip, Helper } from "@/lib/glossary";
 import { ChevronLeft, Check } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
