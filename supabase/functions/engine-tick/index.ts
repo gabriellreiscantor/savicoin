@@ -2,6 +2,8 @@
 // DRY-RUN por padrão. Cada moeda opera em hedge real: uma linha por lado (long/short)
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { loadCreds, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import type { BybitCreds } from "../_shared/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -86,10 +88,12 @@ async function processLado(
   cfg: any,
   est: Estrategia,
   blockNewCycles: boolean,
+  creds: BybitCreds | null,
 ) {
   const symbol: string = moeda.symbol;
   const lado: "long" | "short" = moeda.lado_hint === "short" ? "short" : "long";
   const isShort = lado === "short";
+  const native = !!creds; // se creds carregou, portfolio.execucao_modo != dry_run
 
   // Permissão pela posição configurada
   if (cfg.posicao === "long" && isShort) return;
@@ -110,6 +114,11 @@ async function processLado(
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
+    // MODO NATIVO: a Bybit gerencia TP/SL/safety. Só reconciliamos.
+    if (native) {
+      await nativeReconcile(sb, portfolio, moeda, creds!);
+      return;
+    }
     const pnlPct = isShort
       ? ((Number(moeda.preco_medio) - price) / Number(moeda.preco_medio)) * 100
       : ((price - Number(moeda.preco_medio)) / Number(moeda.preco_medio)) * 100;
@@ -287,6 +296,12 @@ async function processLado(
   const qty = first / price;
   const grade = buildGrade(first, est, vol.desvio_efetivo);
 
+  // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
+  if (native) {
+    await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!);
+    return;
+  }
+
   await sb.from("ordens_log").insert({
     portfolio_id: portfolio.id, symbol, tipo: "base",
     lado, qtd: qty, preco: price, dry_run: true,
@@ -323,13 +338,16 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
     });
   }
 
+  // Credenciais nativas (Fase 2C) — carregadas 1x por tick, compartilhadas entre moedas.
+  const creds = await loadCreds(sb, portfolio);
+
   for (const m of moedas) {
     try {
       const cfg = cfgBySym.get(m.symbol);
       if (!cfg) continue; // requer config
       const est = estMap.get(cfg.estrategia);
       if (!est) continue;
-      await processLado(sb, portfolio, m, cfg, est, blockNewCycles);
+      await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
     } catch (err) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "error",
