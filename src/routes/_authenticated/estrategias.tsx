@@ -441,3 +441,226 @@ function Guard({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+
+// ================= Otimizador de banca =================
+function OptimizerCard(props: {
+  capital: number; setCapital: (n: number) => void;
+  usdBrl: number; setUsdBrl: (n: number) => void;
+  hedge: boolean; setHedge: (b: boolean) => void;
+  perfil: Perfil; setPerfil: (p: Perfil) => void;
+  otim: Otimizado;
+  ruler: ReturnType<typeof rulerScale>;
+  matchKey: string | null;
+  onAplicar: () => void;
+  applying: boolean;
+}) {
+  const { capital, setCapital, usdBrl, setUsdBrl, hedge, setHedge, perfil, setPerfil, otim, ruler, matchKey, onAplicar, applying } = props;
+  const badge =
+    otim.status === "sub" ? { label: "sub-utilizado", color: "var(--info)" }
+    : otim.status === "sobre" ? { label: "sobrecarregado", color: "var(--loss)" }
+    : { label: "no ponto", color: "var(--accent-gold)" };
+
+  return (
+    <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5 space-y-4">
+      <div className="flex items-center gap-2">
+        <Sparkles size={14} className="text-[color:var(--accent-gold)]" />
+        <span className="caps text-[11px]">otimizador de banca</span>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="grid gap-1">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">sua banca (USD)</span>
+          <div className="flex items-center rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 focus-within:border-[color:var(--accent-gold)]">
+            <span className="mono text-[13px] text-[color:var(--fg-muted)]">$</span>
+            <input
+              type="number" min={0}
+              value={capital === 0 ? "" : capital}
+              onFocus={(e) => e.target.select()}
+              onChange={(e) => setCapital(Number(e.target.value) || 0)}
+              className="mono w-full bg-transparent px-2 py-2.5 text-sm outline-none"
+            />
+          </div>
+          <span className="text-[10px] text-[color:var(--fg-muted)]">
+            ≈ R${(capital * usdBrl).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}
+            <span className="ml-2">
+              cotação
+              <input type="number" step="0.01" value={usdBrl}
+                onChange={(e) => setUsdBrl(Number(e.target.value) || 0)}
+                className="mono ml-1 w-14 rounded-sm border border-[color:var(--border)] bg-[color:var(--background)] px-1 py-0.5 text-right text-[10px] outline-none focus:border-[color:var(--accent-gold)]" />
+            </span>
+          </span>
+        </label>
+
+        <label className="grid gap-1">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">perfil</span>
+          <select value={perfil} onChange={(e) => setPerfil(e.target.value as Perfil)}
+            className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none">
+            <option value="conservador">conservador (6 camadas · TP 1,5%)</option>
+            <option value="moderado">moderado (7 camadas · TP 1,3%)</option>
+          </select>
+        </label>
+
+        <label className="grid gap-1">
+          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">hedge mode</span>
+          <button onClick={() => setHedge(!hedge)}
+            className={`flex items-center justify-between rounded-[8px] border px-3 py-2.5 text-sm ${hedge ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
+            <span>{hedge ? "long + short" : "só long"}</span>
+            <span className={`relative h-4 w-8 rounded-full ${hedge ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--surface-muted)]"}`}>
+              <span className={`absolute top-0.5 h-3 w-3 rounded-full bg-[color:var(--background)] transition-all ${hedge ? "left-[18px]" : "left-0.5"}`} />
+            </span>
+          </button>
+          <span className="text-[10px] text-[color:var(--fg-muted)]">Hedge dobra o orçamento de pior caso.</span>
+        </label>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3 border-t border-[color:var(--hairline)] pt-4">
+        <BigStat
+          label={<>moedas recomendadas <InfoTip text="Mais moedas = mais ciclos e mais lucro em mercado normal — não mais proteção. Criptos caem juntas em crash: a diversificação aqui multiplica a frequência, não divide o risco. Quem divide o risco são os guards e o freio de correlação." /></>}
+          value={otim.n_moedas.toString()}
+          hint={otim.moedas.map((s) => s.replace("USDT", "")).join(" · ")}
+        />
+        <BigStat
+          label={<>comprometimento no pior caso</>}
+          value={`$${otim.pior_caso_usd.toLocaleString("en-US", { maximumFractionDigits: 0 })}`}
+          hint={`de $${capital.toLocaleString("en-US")} · ${otim.comprometimento_pct.toFixed(0)}%`}
+        >
+          <div className="mt-2 h-1.5 rounded-full bg-[color:var(--surface-muted)] overflow-hidden">
+            <div className="h-full rounded-full" style={{
+              width: `${Math.min(100, otim.comprometimento_pct)}%`,
+              background: otim.status === "sobre" ? "var(--loss)" : "var(--accent-gold)",
+            }} />
+          </div>
+        </BigStat>
+        <BigStat
+          label={<>ciclos estimados/mês <InfoTip text="Cada moeda gira ~2 ciclos/dia em volatilidade normal (60/mês). Meses de tendência forte ou crash fogem dessa conta." /></>}
+          value={`~${otim.ciclos_mes_est.toLocaleString("en-US")}`}
+          hint={`${otim.n_moedas} moedas × ~60 ciclos`}
+        />
+      </div>
+
+      <div className="flex items-start gap-2 text-[11px]">
+        <span className="rounded-sm border px-2 py-0.5 caps text-[10px]" style={{ borderColor: badge.color, color: badge.color }}>{badge.label}</span>
+        <span className="text-[color:var(--fg-secondary)]">
+          {otim.status === "sub" && `Sua banca comporta mais moedas — mais ciclos com o mesmo risco relativo.`}
+          {otim.status === "sobre" && `Configuração acima do recomendado: num crash, camadas finais podem falhar por falta de saldo.`}
+          {otim.status === "ok" && `Orçamento fecha com folga. 30% da banca fica livre como margem de manobra.`}
+        </span>
+      </div>
+
+      <div className="border-t border-[color:var(--hairline)] pt-4">
+        <div className="caps text-[10px] text-[color:var(--fg-secondary)] mb-2">régua de escala · mesma configuração em bancas diferentes</div>
+        <div className="overflow-x-auto rounded-[8px] border border-[color:var(--hairline)]">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="border-b border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40">
+                <Th>banca</Th><Th right>moedas</Th><Th right>1ª ordem</Th><Th right>lucro/mês est.</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {ruler.map((r) => (
+                <tr key={r.banca} className="border-b border-[color:var(--hairline)] last:border-0">
+                  <Td><span className="mono">${r.banca.toLocaleString("en-US")}</span></Td>
+                  <Td right><span className="mono">{r.n_moedas}</span></Td>
+                  <Td right><span className="mono">${r.first_order.toFixed(0)}</span></Td>
+                  <Td right>
+                    <span className="mono">${r.lucro_min.toFixed(0)}–${r.lucro_max.toFixed(0)}</span>
+                    <span className="mono text-[color:var(--fg-muted)]"> ({r.lucro_min_pct}–{r.lucro_max_pct}%)</span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] text-[color:var(--fg-secondary)]">
+          O motor rende em porcentagem. Os dólares escalam com a banca — não com pressa.
+        </p>
+      </div>
+
+      <button
+        disabled={applying || capital <= 0}
+        onClick={onAplicar}
+        className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-50 disabled:hover:translate-y-0"
+      >
+        {applying ? "aplicando..." : "aplicar configuração otimizada"}
+      </button>
+      {matchKey && (
+        <p className="text-[10px] text-[color:var(--fg-muted)] text-center">
+          Também há um playbook curado para essa faixa: <span className="text-[color:var(--accent-gold)]">playbook {matchKey}</span>, abaixo.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function BigStat({ label, value, hint, children }: { label: React.ReactNode; value: string; hint?: string; children?: React.ReactNode }) {
+  return (
+    <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center">{label}</div>
+      <div className="mono mt-1 text-[22px] font-medium leading-none text-[color:var(--foreground)]">{value}</div>
+      {hint && <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">{hint}</div>}
+      {children}
+    </div>
+  );
+}
+
+// ================= Anatomia do lucro =================
+function AnatomiaCard(props: { open: boolean; onToggle: () => void; first: number; n_moedas: number; banca: number; hedge: boolean; perfil: Perfil }) {
+  const a = useMemo(
+    () => anatomiaLucro(props.first, props.perfil, props.n_moedas, props.banca, props.hedge),
+    [props.first, props.perfil, props.n_moedas, props.banca, props.hedge],
+  );
+  return (
+    <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)]">
+      <button onClick={props.onToggle} className="flex w-full items-center justify-between px-3 py-2 text-left">
+        <div className="flex items-center gap-2 text-[11px]">
+          <Info size={12} className="text-[color:var(--fg-muted)]" />
+          <span className="caps text-[10px]">anatomia do lucro</span>
+          <span className="text-[color:var(--fg-muted)]">de onde sai cada dólar</span>
+        </div>
+        {props.open ? <ChevronUp size={14} className="text-[color:var(--fg-muted)]" /> : <ChevronDown size={14} className="text-[color:var(--fg-muted)]" />}
+      </button>
+      {props.open && (
+        <div className="border-t border-[color:var(--hairline)] px-3 py-3 space-y-3">
+          <table className="w-full text-[11px]">
+            <thead>
+              <tr className="text-[color:var(--fg-muted)]">
+                <Th>final</Th><Th right>freq. típica</Th><Th right>com sua config</Th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-t border-[color:var(--hairline)]">
+                <Td>TP direto</Td>
+                <Td right><span className="mono text-[color:var(--fg-muted)]">~70%</span></Td>
+                <Td right><span className="mono text-emerald-400">+${a.tp_direto_usd.toFixed(2)}</span></Td>
+              </tr>
+              <tr className="border-t border-[color:var(--hairline)]">
+                <Td>TP após camadas</Td>
+                <Td right><span className="mono text-[color:var(--fg-muted)]">~28%</span></Td>
+                <Td right><span className="mono text-emerald-400">+${a.tp_camadas_min.toFixed(2)}…${a.tp_camadas_max.toFixed(2)}</span></Td>
+              </tr>
+              <tr className="border-t border-[color:var(--hairline)]">
+                <Td>Stop</Td>
+                <Td right><span className="mono text-[color:var(--fg-muted)]">~2%</span></Td>
+                <Td right><span className="mono text-[color:var(--loss)]">−${a.stop_usd.toFixed(2)}</span></Td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="rounded-[8px] border border-[color:var(--hairline)] bg-[color:var(--card)] p-3 text-[11px] leading-relaxed">
+            <span className="mono">~{a.ciclos_mes.toFixed(0)}</span> ciclos/mês →
+            <span className="mono text-emerald-400"> {a.n_win.toFixed(0)} </span>
+            no lucro (<span className="mono">+${a.lucro_bruto.toFixed(0)}</span>) −
+            <span className="mono text-[color:var(--loss)]"> {a.n_stop.toFixed(0)} </span>
+            stops (<span className="mono">−${a.perda_bruta.toFixed(0)}</span>) −
+            taxas (<span className="mono">−${a.taxas.toFixed(0)}</span>) =
+            <span className="mono text-[color:var(--accent-gold)]"> ~+${a.resultado.toFixed(0)}/mês</span>
+            <span className="text-[color:var(--fg-muted)]"> ({a.resultado_pct_banca.toFixed(1)}% da banca)</span>
+          </div>
+          <p className="text-[10px] text-[color:var(--fg-muted)]">
+            Estimativa para mercado de oscilação normal. Meses de tendência forte ou crash fogem dessa conta — os guards existem para esses.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
