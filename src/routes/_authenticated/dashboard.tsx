@@ -72,7 +72,10 @@ function DashboardPage() {
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="caps text-[10px] text-[color:var(--fg-secondary)]">equity acumulado</div>
+            <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+              equity acumulado
+              <InfoTip slug="equity" text="Valor total do portfólio agora: saldo + posições abertas." />
+            </div>
             <div className="mt-1 flex items-baseline gap-3">
               <CountUpNumber
                 value={equityTotal}
@@ -83,7 +86,10 @@ function DashboardPage() {
             <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnl)}`}>
               <span>{dayPnl >= 0 ? "▲" : "▼"}</span>
               <span>{formatUsd(dayPnl)}</span>
-              <span className="text-[color:var(--fg-muted)]">hoje</span>
+              <span className="text-[color:var(--fg-muted)] flex items-center">
+                hoje
+                <InfoTip slug="pnl" text="Lucro/prejuízo das posições ABERTAS + ciclos fechados hoje. Só o realizado é dinheiro travado." />
+              </span>
             </div>
           </div>
           <div className="hidden sm:block">
