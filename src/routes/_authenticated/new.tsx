@@ -21,6 +21,36 @@ type Preset = {
   hedge_mode: boolean; ordem_ui: number;
 };
 
+type CoinSetMeta = { desc: string; perfil: string; minCapital: number };
+const COIN_SET_META: Record<string, CoinSetMeta> = {
+  majors:          { desc: "BTC e ETH — as duas maiores do mercado. Menos oscilação, ciclos mais lentos e seguros.", perfil: "conservador", minCapital: 400 },
+  top5:            { desc: "As 5 maiores por valor de mercado (BTC, ETH, SOL, BNB, XRP). Equilíbrio entre estabilidade e frequência de ciclos.", perfil: "moderado", minCapital: 500 },
+  cointech_core:   { desc: "As 5 moedas mais usadas pela comunidade CoinTech2u (DOGE, XRP, ADA, LINK, AVAX). Baratas e líquidas — grades cabem em capital menor.", perfil: "moderado", minCapital: 500 },
+  cointech_l1:     { desc: "Blockchains Layer 1 da lista CoinTech2u (SOL, DOT, ATOM, NEAR, AVAX). Mais voláteis — mais ciclos e mais risco.", perfil: "moderado-agressivo", minCapital: 800 },
+  cointech_defi:   { desc: "Tokens DeFi da lista CoinTech2u (LINK, UNI, AAVE, CRV). Volatilidade alta, boas para hedge mode.", perfil: "agressivo", minCapital: 800 },
+  cointech_full10: { desc: "As 10 principais da tabela CoinTech2u rodando juntas. Máxima diversificação, exige mais capital.", perfil: "moderado", minCapital: 1500 },
+};
+const CUSTOM_META: CoinSetMeta = {
+  desc: "Monte sua própria lista. Para capital até $300, sugerimos DOGE + XRP: ordens mínimas baratas que deixam a grade caber no orçamento.",
+  perfil: "você define",
+  minCapital: 0,
+};
+
+// Ordem mínima aproximada em USDT (Bybit linear perp, notional ~ min qty × preço de referência).
+const MIN_ORDER_USDT: Record<string, number> = {
+  BTCUSDT: 110, ETHUSDT: 40, SOLUSDT: 5, BNBUSDT: 12, XRPUSDT: 5,
+  DOGEUSDT: 5, ADAUSDT: 5, LINKUSDT: 5, AVAXUSDT: 5, DOTUSDT: 5,
+  ATOMUSDT: 5, NEARUSDT: 5, UNIUSDT: 5, AAVEUSDT: 5, CRVUSDT: 5,
+  LTCUSDT: 5, MATICUSDT: 5, ARBUSDT: 5, OPUSDT: 5, TRXUSDT: 5,
+};
+
+// Sugestões de moedas para modo custom.
+const CUSTOM_SUGGESTIONS = [
+  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
+  "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "DOTUSDT",
+  "ATOMUSDT", "NEARUSDT", "UNIUSDT", "AAVEUSDT", "CRVUSDT",
+];
+
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
 
 function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
@@ -299,22 +329,84 @@ function NewPortfolioWizard() {
                 custom
               </button>
             </div>
+
+            {(() => {
+              const meta = useCustom ? CUSTOM_META : COIN_SET_META[coinSetKey];
+              const setLabel = useCustom ? "custom" : (coinSets.find((c) => c.key === coinSetKey)?.label ?? coinSetKey);
+              if (!meta) return null;
+              const abaixo = !useCustom && meta.minCapital > 0 && capital < meta.minCapital;
+              return (
+                <div className="mt-3 rounded-[10px] border p-[14px] space-y-1.5"
+                  style={{ background: "#0E1219", borderColor: "#1C2230" }}>
+                  <div className="text-[12px] text-[color:var(--foreground)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-secondary)] mr-1.5">{setLabel}</span>
+                    <span className="text-[color:var(--fg-secondary)]">{meta.desc}</span>
+                  </div>
+                  <div className="text-[11px] text-[color:var(--fg-secondary)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-muted)]">perfil:</span> {meta.perfil}
+                  </div>
+                  <div className="text-[11px] text-[color:var(--fg-secondary)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-muted)]">capital sugerido:</span>{" "}
+                    <span className="mono">{useCustom ? "conforme as moedas" : `$${meta.minCapital}+`}</span>
+                  </div>
+                  {abaixo && (
+                    <div className="mt-2 rounded-[6px] border px-2.5 py-2 text-[11px]"
+                      style={{ borderColor: "rgba(227,179,76,0.35)", background: "rgba(227,179,76,0.06)", color: "#E3B34C" }}>
+                      Seu capital de <span className="mono">${capital.toLocaleString("en-US")}</span> é inferior ao sugerido para este set — o orçamento de pior caso pode não caber. Considere um set menor ou o Custom.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {useCustom ? (
-              <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
-                rows={3}
-                className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
-                placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
-            ) : (
               <>
-                <p className="mt-3 text-[11px] text-[color:var(--fg-secondary)]">{coinSets.find((c) => c.key === coinSetKey)?.descricao}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {symbols.map((c) => (
-                    <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
-                  ))}
+                <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
+                  rows={3}
+                  className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
+                  placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
+                <div className="mt-3">
+                  <div className="caps text-[10px] text-[color:var(--fg-muted)] mb-1.5">disponíveis · ordem mínima aprox.</div>
+                  <div className="flex flex-wrap gap-1">
+                    {CUSTOM_SUGGESTIONS.map((s) => {
+                      const already = customCoins.toUpperCase().split(",").map((x) => x.trim()).includes(s);
+                      const min = MIN_ORDER_USDT[s];
+                      const cabe = capital >= (min ?? 0) * 3;
+                      return (
+                        <button key={s}
+                          onClick={() => {
+                            const list = customCoins.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+                            const next = already ? list.filter((x) => x !== s) : [...list, s];
+                            setCustomCoins(next.join(","));
+                          }}
+                          className={`rounded-sm border px-2 py-0.5 text-[10px] transition ${
+                            already
+                              ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
+                              : "border-[color:var(--border)] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]"
+                          }`}
+                          style={already ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                          title={min ? `min ~$${min}` : undefined}
+                        >
+                          <span className="mono">{s.replace("USDT", "")}</span>
+                          {min ? <span className={`mono ml-1 ${cabe ? "text-[color:var(--fg-muted)]" : "text-[color:var(--loss)]"}`}>~${min}</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                    Ordem mínima ≈ notional inicial exigido pela Bybit. Se o valor estiver em vermelho, o par não cabe confortavelmente no seu capital.
+                  </p>
                 </div>
               </>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-1">
+                {symbols.map((c) => (
+                  <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
+                ))}
+              </div>
             )}
           </div>
+
 
           <button onClick={() => setStep(3)}
             className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
