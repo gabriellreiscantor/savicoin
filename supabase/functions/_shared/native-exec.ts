@@ -12,6 +12,8 @@ import {
   type BybitCreds,
   type BybitEnv,
   cancelAll,
+  getOpenOrders,
+  getOrderHistory,
   placeOrder,
   setTradingStop,
 } from "./bybit-client.ts";
