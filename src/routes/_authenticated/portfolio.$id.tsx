@@ -692,6 +692,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
 function humanizeErro(err?: string | null): string {
   if (!err) return "Moeda pausada.";
   const s = err.toLowerCase();
+  if (s.includes("tp_below_floor")) return "TP abaixo do piso de custos (0.15% = 2× taker+maker ida/volta). Aumente o TP da estratégia e reinicie.";
   if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
   if (s.includes("min") && s.includes("order")) return "Ordem abaixo do mínimo da Bybit para esta moeda. Aumente a 1ª ordem em USDT.";
   if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";

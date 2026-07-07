@@ -260,6 +260,23 @@ async function processLado(
   const pausado = portfolio.pausado_ate && new Date(portfolio.pausado_ate) > new Date();
   if (portfolio.parado || pausado) return;
 
+  // V4 · Piso de TP (item 9a): base taker 0.055% + TP maker 0.02% = 0.075%; piso = 2× = 0.15%.
+  // Se a estratégia definir TP abaixo disso, pausa a moeda com erro específico — evita
+  // loop de logs e força o usuário a corrigir o TP antes que ordens custem mais que rendem.
+  const TP_FLOOR_PCT = 0.15;
+  if (Number(est.tp_pct) < TP_FLOOR_PCT) {
+    await sb.from("moedas_estado").update({
+      pausada: true,
+      erro: `TP_BELOW_FLOOR: tp ${est.tp_pct}% < piso ${TP_FLOOR_PCT}% (2× custos maker+taker)`,
+    }).eq("id", moeda.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `${symbol}[${lado}]: pausada · TP ${est.tp_pct}% abaixo do piso ${TP_FLOOR_PCT}% (custos ida+volta ~0.075%)`,
+    });
+    return;
+  }
+
+
   // V3 · Fase 2A — kill switch do portfólio (freio de emergência do usuário).
   if (portfolio.kill_switch) {
     await sb.from("eventos_log").insert({
