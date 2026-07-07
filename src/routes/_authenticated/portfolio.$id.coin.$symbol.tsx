@@ -48,6 +48,25 @@ function CoinConfigPage() {
         const px = parseFloat(tk?.result?.list?.[0]?.lastPrice);
         if (Number.isFinite(minQty) && Number.isFinite(px)) setMinOrderUsd(minQty * px);
       } catch { /* noop */ }
+
+      // V3 · item 7 — ATR% 1h para exibir espaçamento adaptativo.
+      try {
+        const kr = await fetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=60&limit=30`).then((r) => r.json());
+        const list: string[][] = kr?.result?.list ?? [];
+        const candles = list.map((c) => ({
+          high: parseFloat(c[2]), low: parseFloat(c[3]), close: parseFloat(c[4]),
+        })).reverse();
+        if (candles.length >= 15) {
+          const trs: number[] = [];
+          for (let i = 1; i < candles.length; i++) {
+            const c = candles[i], p = candles[i - 1];
+            trs.push(Math.max(c.high - c.low, Math.abs(c.high - p.close), Math.abs(c.low - p.close)));
+          }
+          const atr = trs.slice(-14).reduce((a, b) => a + b, 0) / 14;
+          const lastClose = candles[candles.length - 1].close;
+          if (atr > 0 && lastClose > 0) setAtrPct1h((atr / lastClose) * 100);
+        }
+      } catch { /* noop */ }
     })();
   }, [id, symbol]);
 
