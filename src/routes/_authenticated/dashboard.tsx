@@ -17,6 +17,7 @@ type Portfolio = {
   dry_run: boolean; ativo: boolean; parado: boolean; pausado_ate: string | null;
   lucro_acumulado: number; perda_dia: number;
   equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
+  hedge_mode?: boolean;
 };
 
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string };
