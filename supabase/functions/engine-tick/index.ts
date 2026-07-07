@@ -88,10 +88,12 @@ async function processLado(
   cfg: any,
   est: Estrategia,
   blockNewCycles: boolean,
+  creds: BybitCreds | null,
 ) {
   const symbol: string = moeda.symbol;
   const lado: "long" | "short" = moeda.lado_hint === "short" ? "short" : "long";
   const isShort = lado === "short";
+  const native = !!creds; // se creds carregou, portfolio.execucao_modo != dry_run
 
   // Permissão pela posição configurada
   if (cfg.posicao === "long" && isShort) return;
@@ -112,6 +114,11 @@ async function processLado(
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
+    // MODO NATIVO: a Bybit gerencia TP/SL/safety. Só reconciliamos.
+    if (native) {
+      await nativeReconcile(sb, portfolio, moeda, creds!);
+      return;
+    }
     const pnlPct = isShort
       ? ((Number(moeda.preco_medio) - price) / Number(moeda.preco_medio)) * 100
       : ((price - Number(moeda.preco_medio)) / Number(moeda.preco_medio)) * 100;
