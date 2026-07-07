@@ -244,6 +244,15 @@ function PortfolioPage() {
     </div>
   );
 }
+function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button onClick={() => onChange(!value)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--surface-muted)]"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--background)] transition-all ${value ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
 
 function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
   return (
