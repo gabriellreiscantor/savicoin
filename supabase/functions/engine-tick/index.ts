@@ -209,6 +209,15 @@ async function processLado(
   const pausado = portfolio.pausado_ate && new Date(portfolio.pausado_ate) > new Date();
   if (portfolio.parado || pausado) return;
 
+  // V3 · item 6 — freio de correlação global do portfólio.
+  if (blockNewCycles) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `${symbol}[${lado}]: abertura bloqueada · freio de correlação (mercado caindo em bloco)`,
+    });
+    return;
+  }
+
   // Guard de volatilidade (ATR)
   const k15 = await getKlines(symbol, "15", 30);
   if (k15.length < 20) return;
@@ -217,8 +226,32 @@ async function processLado(
   const atrPct = atr ? (atr / lastClose) * 100 : 0;
   if (atrPct > 1.5) return;
 
+  // V3 · item 4 — filtro de tendência (SMA 168h ≈ 7 dias).
+  if (portfolio.filtro_tendencia_ativo !== false) {
+    const k1h = await getKlines(symbol, "60", 200);
+    const sma168 = computeSMA(k1h, 168);
+    if (sma168 != null) {
+      if (!isShort && price <= sma168) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "info",
+          mensagem: `${symbol}[long]: abertura evitada · preço abaixo da SMA168 (tendência de baixa)`,
+        });
+        return;
+      }
+      if (isShort && price >= sma168) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "info",
+          mensagem: `${symbol}[short]: abertura evitada · preço acima da SMA168 (tendência de alta)`,
+        });
+        return;
+      }
+    }
+  }
+
+  // V3 · item 7 — espaçamento adaptativo por ATR 1h.
+  const vol = await volatilityAware(symbol, est.desvio_pct);
   const qty = first / price;
-  const grade = buildGrade(first, est);
+  const grade = buildGrade(first, est, vol.desvio_efetivo);
 
   await sb.from("ordens_log").insert({
     portfolio_id: portfolio.id, symbol, tipo: "base",
