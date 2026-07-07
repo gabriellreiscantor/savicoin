@@ -329,22 +329,84 @@ function NewPortfolioWizard() {
                 custom
               </button>
             </div>
+
+            {(() => {
+              const meta = useCustom ? CUSTOM_META : COIN_SET_META[coinSetKey];
+              const setLabel = useCustom ? "custom" : (coinSets.find((c) => c.key === coinSetKey)?.label ?? coinSetKey);
+              if (!meta) return null;
+              const abaixo = !useCustom && meta.minCapital > 0 && capital < meta.minCapital;
+              return (
+                <div className="mt-3 rounded-[10px] border p-[14px] space-y-1.5"
+                  style={{ background: "#0E1219", borderColor: "#1C2230" }}>
+                  <div className="text-[12px] text-[color:var(--foreground)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-secondary)] mr-1.5">{setLabel}</span>
+                    <span className="text-[color:var(--fg-secondary)]">{meta.desc}</span>
+                  </div>
+                  <div className="text-[11px] text-[color:var(--fg-secondary)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-muted)]">perfil:</span> {meta.perfil}
+                  </div>
+                  <div className="text-[11px] text-[color:var(--fg-secondary)]">
+                    <span className="caps text-[10px] text-[color:var(--fg-muted)]">capital sugerido:</span>{" "}
+                    <span className="mono">{useCustom ? "conforme as moedas" : `$${meta.minCapital}+`}</span>
+                  </div>
+                  {abaixo && (
+                    <div className="mt-2 rounded-[6px] border px-2.5 py-2 text-[11px]"
+                      style={{ borderColor: "rgba(227,179,76,0.35)", background: "rgba(227,179,76,0.06)", color: "#E3B34C" }}>
+                      Seu capital de <span className="mono">${capital.toLocaleString("en-US")}</span> é inferior ao sugerido para este set — o orçamento de pior caso pode não caber. Considere um set menor ou o Custom.
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {useCustom ? (
-              <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
-                rows={3}
-                className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
-                placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
-            ) : (
               <>
-                <p className="mt-3 text-[11px] text-[color:var(--fg-secondary)]">{coinSets.find((c) => c.key === coinSetKey)?.descricao}</p>
-                <div className="mt-2 flex flex-wrap gap-1">
-                  {symbols.map((c) => (
-                    <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
-                  ))}
+                <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
+                  rows={3}
+                  className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
+                  placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
+                <div className="mt-3">
+                  <div className="caps text-[10px] text-[color:var(--fg-muted)] mb-1.5">disponíveis · ordem mínima aprox.</div>
+                  <div className="flex flex-wrap gap-1">
+                    {CUSTOM_SUGGESTIONS.map((s) => {
+                      const already = customCoins.toUpperCase().split(",").map((x) => x.trim()).includes(s);
+                      const min = MIN_ORDER_USDT[s];
+                      const cabe = capital >= (min ?? 0) * 3;
+                      return (
+                        <button key={s}
+                          onClick={() => {
+                            const list = customCoins.split(",").map((x) => x.trim().toUpperCase()).filter(Boolean);
+                            const next = already ? list.filter((x) => x !== s) : [...list, s];
+                            setCustomCoins(next.join(","));
+                          }}
+                          className={`rounded-sm border px-2 py-0.5 text-[10px] transition ${
+                            already
+                              ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
+                              : "border-[color:var(--border)] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]"
+                          }`}
+                          style={already ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                          title={min ? `min ~$${min}` : undefined}
+                        >
+                          <span className="mono">{s.replace("USDT", "")}</span>
+                          {min ? <span className={`mono ml-1 ${cabe ? "text-[color:var(--fg-muted)]" : "text-[color:var(--loss)]"}`}>~${min}</span> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                    Ordem mínima ≈ notional inicial exigido pela Bybit. Se o valor estiver em vermelho, o par não cabe confortavelmente no seu capital.
+                  </p>
                 </div>
               </>
+            ) : (
+              <div className="mt-3 flex flex-wrap gap-1">
+                {symbols.map((c) => (
+                  <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
+                ))}
+              </div>
             )}
           </div>
+
 
           <button onClick={() => setStep(3)}
             className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
