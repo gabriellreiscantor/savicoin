@@ -281,6 +281,38 @@ function CoinConfigPage() {
         )}
       </Section>
 
+      <Section title="anatomia do lucro (desta moeda)" hint="Estimativa mensal desta moeda isolada, dado o tamanho da 1ª ordem, a estratégia escolhida e o capital do portfólio. Ordem de grandeza, não previsão.">
+        {(() => {
+          const first = Math.max(cfg.first_order_long_usd || 0, cfg.first_order_short_usd || 0) || 1;
+          const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
+          const banca = Number(portfolio?.capital_usd ?? 0) || first * 20;
+          const hedge = cfg.posicao === "long+short";
+          const a = anatomiaLucro(first, perfil, 1, banca, hedge);
+          const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+          return (
+            <>
+              <Row label="tp direto (1ª ordem)"><span className="mono text-sm">{fmt(a.tp_direto_usd)}</span></Row>
+              <Row label="tp após camadas"><span className="mono text-sm">{fmt(a.tp_camadas_min)} – {fmt(a.tp_camadas_max)}</span></Row>
+              <Row label="perda por stop"><span className="mono text-sm text-[color:var(--loss)]">−{fmt(a.stop_usd)}</span></Row>
+              <Row label="ciclos estimados / mês"><span className="mono text-sm">{Math.round(a.ciclos_mes)}</span></Row>
+              <Row label="lucro bruto / mês"><span className="mono text-sm">{fmt(a.lucro_bruto)}</span></Row>
+              <Row label="perdas / mês"><span className="mono text-sm text-[color:var(--loss)]">−{fmt(a.perda_bruta)}</span></Row>
+              <Row label="taxas / mês"><span className="mono text-sm text-[color:var(--fg-secondary)]">−{fmt(a.taxas)}</span></Row>
+              <Row label="resultado líq. / mês">
+                <span className={`mono text-base ${a.resultado >= 0 ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}>
+                  {a.resultado >= 0 ? "+" : ""}{fmt(a.resultado)} ({a.resultado_pct_banca >= 0 ? "+" : ""}{a.resultado_pct_banca.toFixed(2)}% da banca)
+                </span>
+              </Row>
+              <Helper>
+                Baseado em freq. típica (70% tp direto · 28% tp c/ camadas · 2% stop) e taxa maker 0.02% por lado.
+                Mercado em tendência forte muda a distribuição — veja o card "O que a simulação mostrou".
+              </Helper>
+            </>
+          );
+        })()}
+      </Section>
+
+
       <button onClick={salvar} disabled={saving}
         className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40">
         {saving ? "Salvando..." : "Salvar configuração"}
