@@ -129,6 +129,14 @@ function PortfolioPage() {
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
+  // V4 · item 10 — orçamento de pior caso derivado das configs ATUAIS (respeita edições por moeda).
+  const orcamentoAtual = Object.values(configs).reduce((acc: number, cfg: any) => {
+    const est = estrategias[cfg.estrategia];
+    return est ? acc + orcamentoMoeda(cfg, est) : acc;
+  }, 0);
+  const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
+  const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
+
   return (
     <div className="space-y-5">
       <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
