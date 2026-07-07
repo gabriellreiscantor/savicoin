@@ -187,10 +187,13 @@ function PortfolioPage() {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone: string }) {
+function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
   return (
     <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
-      <div className="caps text-[9px] text-[color:var(--fg-secondary)]">{label}</div>
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center">
+        {label}
+        {tip && <InfoTip text={tip} />}
+      </div>
       <div className={`mono mt-1 text-lg font-medium ${tone}`}>{value}</div>
     </div>
   );
