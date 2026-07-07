@@ -2,8 +2,9 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { MODOS_META } from "@/lib/modos";
-import { ChevronLeft } from "lucide-react";
+import { MODOS_META, riskColor } from "@/lib/modos";
+import { RiskDots } from "@/lib/ui";
+import { ChevronLeft, Check } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
@@ -19,6 +20,8 @@ type Preset = {
   stop_loss_pct: number; equity_guard_pct: number; profit_guard_pct: number; perda_maxima_dia_pct: number;
   hedge_mode: boolean; ordem_ui: number;
 };
+
+const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
 
 function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
   let sum = capital * (base_pct / 100);
@@ -122,7 +125,7 @@ function NewPortfolioWizard() {
         : symbols.map((symbol) => ({ portfolio_id: p.id, symbol, lado_hint: "auto" }));
       const { error: e2 } = await supabase.from("moedas_estado").insert(rows);
       if (e2) throw e2;
-      toast.success(`Portfólio criado em DRY RUN${hedgeMode ? " (hedge)" : ""}`);
+      toast.success(`Portfólio criado em DRY RUN${hedgeMode ? " · hedge" : ""}`);
       navigate({ to: "/portfolio/$id", params: { id: p.id } });
     } catch (err: any) {
       toast.error(err.message);
@@ -132,50 +135,86 @@ function NewPortfolioWizard() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <button onClick={() => step === 1 ? navigate({ to: "/dashboard" }) : setStep((step - 1) as any)}
-        className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft size={16} /> Voltar
+        className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
+        <ChevronLeft size={14} /> voltar
       </button>
 
-      <div className="flex gap-1">
-        {[1, 2, 3].map((n) => (
-          <div key={n} className={`h-1 flex-1 rounded ${n <= step ? "bg-primary" : "bg-border"}`} />
+      {/* Progress nodes */}
+      <div className="flex items-center gap-2">
+        {[1, 2, 3].map((n, i) => (
+          <div key={n} className="flex flex-1 items-center gap-2">
+            <div className={`flex h-6 w-6 items-center justify-center rounded-full border transition ${
+              n < step ? "border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)] text-[color:var(--gold-ink)]"
+              : n === step ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
+              : "border-[color:var(--border)] text-[color:var(--fg-muted)]"
+            }`}>
+              {n < step ? <Check size={12} strokeWidth={3} /> : <span className={`h-1.5 w-1.5 rounded-full ${n === step ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />}
+            </div>
+            {i < 2 && <div className={`h-px flex-1 ${n < step ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--border)]"}`} />}
+          </div>
         ))}
       </div>
 
       {step === 1 && (
-        <div className="space-y-4 rounded-xl border border-border bg-card p-5">
-          <h2 className="text-lg font-semibold">Preset</h2>
-          <p className="text-xs text-muted-foreground">Escolha uma faixa de capital baseada nas tabelas CoinTech2u adaptadas (alavancagem 2-3x, não 20x).</p>
-          <div className="grid gap-2">
-            {presets.map((p) => (
-              <button key={p.key} onClick={() => aplicarPreset(p.key)}
-                className={`rounded-lg border p-3 text-left transition ${presetKey === p.key ? "border-primary bg-primary/5" : "border-border hover:border-border/80"}`}>
-                <div className="font-semibold">{p.label}</div>
-                <div className="text-xs text-muted-foreground">{p.descricao}</div>
+        <div className="space-y-4">
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">preset</h2>
+            <p className="mt-1 text-xs text-[color:var(--fg-secondary)]">
+              Faixas de capital baseadas em tabelas CoinTech2u adaptadas · alavancagem 2–3x.
+            </p>
+            <div className="mt-4 space-y-2">
+              {presets.map((p) => {
+                const risk = PRESET_RISK[p.key] ?? 2;
+                const selected = presetKey === p.key;
+                const rc = riskColor(risk);
+                return (
+                  <button key={p.key} onClick={() => aplicarPreset(p.key)}
+                    className={`relative flex w-full items-start gap-3 rounded-[10px] border p-4 pl-5 text-left transition ${
+                      selected
+                        ? "border-[color:var(--accent-gold)]"
+                        : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]"
+                    }`}
+                    style={selected ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                  >
+                    <span className="absolute inset-y-3 left-0 w-[3px] rounded-full" style={{ background: rc }} />
+                    <div className="flex-1 min-w-0">
+                      <div className="caps text-[12px]">{p.label}</div>
+                      <div className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">{p.descricao}</div>
+                    </div>
+                    <RiskDots risk={risk} />
+                  </button>
+                );
+              })}
+              <button onClick={() => aplicarPreset("custom")}
+                className={`w-full rounded-[10px] border p-4 text-left transition ${
+                  presetKey === "custom" ? "border-[color:var(--accent-gold)]" : "border-[color:var(--border)] border-dashed hover:border-[color:var(--border-strong)]"
+                }`}
+                style={presetKey === "custom" ? { background: "rgba(227,179,76,0.06)" } : undefined}
+              >
+                <div className="caps text-[12px]">custom</div>
+                <div className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Configuração livre — escolha modo, moedas e guards manualmente.</div>
               </button>
-            ))}
-            <button onClick={() => aplicarPreset("custom")}
-              className={`rounded-lg border p-3 text-left transition ${presetKey === "custom" ? "border-primary bg-primary/5" : "border-border hover:border-border/80"}`}>
-              <div className="font-semibold">Custom</div>
-              <div className="text-xs text-muted-foreground">Configuração livre — escolha modo, moedas e guards manualmente.</div>
-            </button>
+            </div>
           </div>
 
-          <div>
-            <label className="text-xs text-muted-foreground">Nome</label>
-            <input value={nome} onChange={(e) => setNome(e.target.value)}
-              placeholder="Ex: Portfolio Principal"
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary" />
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5 space-y-3">
+            <div>
+              <label className="caps text-[10px] text-[color:var(--fg-secondary)]">nome</label>
+              <input value={nome} onChange={(e) => setNome(e.target.value)}
+                placeholder="ex: Portfolio Principal"
+                className="mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
+            </div>
+            <div>
+              <label className="caps text-[10px] text-[color:var(--fg-secondary)]">capital (usd)</label>
+              <input type="number" min={10} value={capital} onChange={(e) => setCapital(Number(e.target.value))}
+                className="mono mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
+            </div>
           </div>
-          <div>
-            <label className="text-xs text-muted-foreground">Capital (USD)</label>
-            <input type="number" min={10} value={capital} onChange={(e) => setCapital(Number(e.target.value))}
-              className="mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm tabular font-mono outline-none focus:border-primary" />
-          </div>
+
           <button disabled={!nome || capital < 10 || !presetKey} onClick={() => setStep(2)}
-            className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-40">
+            className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0">
             Continuar
           </button>
         </div>
@@ -183,44 +222,58 @@ function NewPortfolioWizard() {
 
       {step === 2 && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold">Modo</h2>
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">modo</h2>
             <div className="mt-3 grid gap-2">
               {MODOS_META.map((m) => (
                 <button key={m.key} onClick={() => setModo(m.key)}
-                  className={`rounded-lg border p-3 text-left transition ${modo === m.key ? "border-primary bg-primary/5" : "border-border hover:border-border/80"}`}>
-                  <div className={`font-semibold ${m.color}`}>{m.label}</div>
-                  <div className="text-xs text-muted-foreground">{m.desc}</div>
+                  className={`flex items-center justify-between rounded-[10px] border p-3 text-left transition ${
+                    modo === m.key ? "border-[color:var(--accent-gold)]" : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]"
+                  }`}
+                  style={modo === m.key ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                >
+                  <div>
+                    <div className={`caps text-[12px] ${m.color}`}>{m.label}</div>
+                    <div className="mt-0.5 text-[11px] text-[color:var(--fg-secondary)]">{m.desc}</div>
+                  </div>
+                  <RiskDots risk={m.risk} />
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold">Moedas</h2>
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">moedas</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {coinSets.map((c) => (
                 <button key={c.key} onClick={() => { setCoinSetKey(c.key); setUseCustom(false); }}
-                  className={`rounded-md border px-3 py-1.5 text-xs font-medium ${!useCustom && coinSetKey === c.key ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
+                  className={`rounded-[8px] border px-3 py-1.5 caps text-[10px] transition ${
+                    !useCustom && coinSetKey === c.key ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]"
+                  }`}
+                  style={!useCustom && coinSetKey === c.key ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                >
                   {c.label}
                 </button>
               ))}
               <button onClick={() => setUseCustom(true)}
-                className={`rounded-md border px-3 py-1.5 text-xs font-medium ${useCustom ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`}>
-                Custom
+                className={`rounded-[8px] border border-dashed px-3 py-1.5 caps text-[10px] transition ${
+                  useCustom ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+                }`}
+              >
+                custom
               </button>
             </div>
             {useCustom ? (
               <textarea value={customCoins} onChange={(e) => setCustomCoins(e.target.value)}
                 rows={3}
-                className="mt-3 w-full rounded-md border border-border bg-background px-3 py-2 text-sm tabular font-mono outline-none focus:border-primary"
+                className="mono mt-3 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--accent-gold)]"
                 placeholder="BTCUSDT,ETHUSDT,SOLUSDT" />
             ) : (
               <>
-                <p className="mt-2 text-xs text-muted-foreground">{coinSets.find((c) => c.key === coinSetKey)?.descricao}</p>
-                <div className="mt-3 flex flex-wrap gap-1 text-xs">
+                <p className="mt-3 text-[11px] text-[color:var(--fg-secondary)]">{coinSets.find((c) => c.key === coinSetKey)?.descricao}</p>
+                <div className="mt-2 flex flex-wrap gap-1">
                   {symbols.map((c) => (
-                    <span key={c} className="rounded bg-muted px-2 py-0.5 font-mono">{c}</span>
+                    <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
                   ))}
                 </div>
               </>
@@ -228,7 +281,7 @@ function NewPortfolioWizard() {
           </div>
 
           <button onClick={() => setStep(3)}
-            className="w-full rounded-md bg-primary py-2.5 text-sm font-semibold text-primary-foreground">
+            className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
             Continuar
           </button>
         </div>
@@ -236,78 +289,125 @@ function NewPortfolioWizard() {
 
       {step === 3 && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold">Revisão</h2>
-            <dl className="mt-3 space-y-2 text-sm">
-              <div className="flex justify-between"><dt className="text-muted-foreground">Nome</dt><dd className="font-medium">{nome}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">Capital</dt><dd className="tabular font-mono">${capital.toLocaleString("en-US")}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">Modo</dt><dd>{MODOS_META.find((m) => m.key === modo)?.label}</dd></div>
-              <div className="flex justify-between"><dt className="text-muted-foreground">Moedas</dt><dd className="tabular font-mono">{symbols.length}{hedgeMode ? " × 2 (hedge)" : ""}</dd></div>
+          {/* Spec sheet */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">resumo</h2>
+            <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-sm">
+              <SpecRow label="nome" value={nome} />
+              <SpecRow label="capital" value={`$${capital.toLocaleString("en-US")}`} mono />
+              <SpecRow label="modo" value={MODOS_META.find((m) => m.key === modo)?.label ?? modo} />
+              <SpecRow label="moedas" value={`${symbols.length}${hedgeMode ? " × 2 (hedge)" : ""}`} mono />
               {(basePctOv != null || maxSoOv != null || tpPctOv != null) && (
-                <div className="flex justify-between"><dt className="text-muted-foreground">Overrides</dt><dd className="tabular font-mono text-xs">
-                  {basePctOv != null && `base ${basePctOv}% `}
-                  {maxSoOv != null && `SO ${maxSoOv} `}
-                  {tpPctOv != null && `TP ${tpPctOv}%`}
-                </dd></div>
+                <SpecRow label="overrides"
+                  mono
+                  value={[
+                    basePctOv != null ? `base ${basePctOv}%` : null,
+                    maxSoOv != null ? `so ${maxSoOv}` : null,
+                    tpPctOv != null ? `tp ${tpPctOv}%` : null,
+                  ].filter(Boolean).join(" · ")} />
               )}
             </dl>
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-5">
+          {/* Hedge toggle */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-lg font-semibold">Hedge mode</h2>
-                <p className="text-xs text-muted-foreground">Roda long + short simultâneos por moeda. Dobra os ciclos e o orçamento.</p>
+                <h2 className="caps text-[12px]">hedge mode</h2>
+                <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
               </div>
-              <button onClick={() => setHedgeMode(!hedgeMode)}
-                className={`h-6 w-11 rounded-full transition ${hedgeMode ? "bg-primary" : "bg-muted"}`}>
-                <div className={`h-5 w-5 rounded-full bg-background transition ${hedgeMode ? "translate-x-5" : "translate-x-0.5"}`} />
-              </button>
+              <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
             </div>
             {hedgeMode && (
-              <p className="mt-2 text-xs text-amber-300">
-                ⚠️ Experimental (v2.1). Valide one-way por 2–4 semanas antes de ativar em capital significativo.
+              <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
+                Experimental · valide one-way por 2–4 semanas antes de usar em capital sério.
               </p>
             )}
           </div>
 
-          <div className={`rounded-xl border p-5 ${excede ? "border-[color:var(--loss)] bg-[color:var(--loss)]/5" : "border-border bg-card"}`}>
-            <div className="text-xs uppercase tracking-wider text-muted-foreground">Orçamento de pior caso</div>
-            <div className={`mt-1 tabular font-mono text-2xl font-bold ${excede ? "text-[color:var(--loss)]" : "text-foreground"}`}>
-              ${piorCaso.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+          {/* Budget bar */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <div className="flex items-center justify-between">
+              <div className="caps text-[10px] text-[color:var(--fg-secondary)]">orçamento pior caso</div>
+              <div className={`mono text-2xl font-medium ${excede ? "text-[color:var(--loss)]" : "text-[color:var(--foreground)]"}`}>
+                ${piorCaso.toLocaleString("en-US", { maximumFractionDigits: 0 })}
+              </div>
+            </div>
+            <div className="relative mt-3 h-2 overflow-hidden rounded-full bg-[color:var(--surface-muted)]">
+              <div className="absolute inset-y-0 left-0 rounded-full transition-all"
+                style={{
+                  width: `${Math.min(100, (piorCaso / capital) * 100)}%`,
+                  background: excede ? "var(--loss)" : "var(--accent-gold)",
+                }}
+              />
+              <div className="absolute inset-y-0 w-px bg-[color:var(--foreground)]/60" style={{ left: "100%" }} />
+            </div>
+            <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[color:var(--fg-muted)]">
+              <span>0</span>
+              <span>capital ${capital.toLocaleString("en-US")}</span>
             </div>
             {excede && (
-              <p className="mt-2 text-xs text-[color:var(--loss)]">
-                ⚠️ Excede o capital de ${capital.toLocaleString("en-US")}. Reduza moedas, desative hedge, ou escolha modo mais conservador.
+              <p className="mt-3 text-[11px] text-[color:var(--loss)]">
+                No pior cenário, as últimas camadas não teriam saldo. Reduza moedas, desative hedge ou escolha modo mais conservador.
               </p>
             )}
           </div>
 
-          <div className="rounded-xl border border-border bg-card p-5">
-            <h2 className="text-lg font-semibold">Risco & Guards</h2>
+          {/* Risk sliders */}
+          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+            <h2 className="caps text-[12px]">risco e guards</h2>
             <div className="mt-3 space-y-3 text-sm">
-              <Slider label="Stop loss por moeda (%)" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} />
-              <Slider label="Cut loss (equity ≤ %)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} />
-              <Slider label="Profit transfer (equity ≥ %)" value={profitPct} onChange={setProfitPct} min={105} max={200} />
-              <Slider label="Perda máxima do dia (% capital)" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} />
+              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%" />
+              <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%" />
+              <Slider label="profit transfer (equity ≥)" value={profitPct} onChange={setProfitPct} min={105} max={200} suffix="%" />
+              <Slider label="perda máxima do dia" value={perdaDiaPct} onChange={setPerdaDiaPct} min={2} max={30} suffix="% do capital" />
             </div>
           </div>
 
-          <button onClick={salvar} disabled={saving || symbols.length === 0}
-            className="w-full rounded-md bg-primary py-3 text-sm font-bold text-primary-foreground disabled:opacity-50">
-            {saving ? "Criando..." : "Criar em DRY RUN"}
-          </button>
+          {excede ? (
+            <button disabled
+              className="w-full rounded-[10px] border border-[color:var(--loss)]/40 py-3 font-display text-sm text-[color:var(--loss)]/80">
+              Ajustar configuração
+            </button>
+          ) : (
+            <button onClick={salvar} disabled={saving || symbols.length === 0}
+              className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-50 disabled:hover:translate-y-0">
+              {saving ? "criando..." : "criar em dry run"}
+            </button>
+          )}
         </div>
       )}
     </div>
   );
 }
 
-function Slider({ label, value, onChange, min, max }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number }) {
+function SpecRow({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div className="flex items-center justify-between py-2.5">
+      <dt className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</dt>
+      <dd className={`text-sm ${mono ? "mono" : ""}`}>{value}</dd>
+    </div>
+  );
+}
+
+function Slider({ label, value, onChange, min, max, suffix }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix: string }) {
   return (
     <div>
-      <div className="flex justify-between text-xs"><span className="text-muted-foreground">{label}</span><span className="tabular font-mono">{value}%</span></div>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))} className="mt-1 w-full accent-[color:var(--profit)]" />
+      <div className="flex justify-between text-[11px]">
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</span>
+        <span className="mono text-[color:var(--foreground)]">{value}{suffix}</span>
+      </div>
+      <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))}
+        className="mt-1.5 w-full accent-[color:var(--accent-gold)]" />
     </div>
+  );
+}
+
+function PillSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button onClick={() => onChange(!value)}
+      className={`relative h-6 w-11 rounded-full transition ${value ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--border)]"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--background)] transition-transform ${value ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+    </button>
   );
 }

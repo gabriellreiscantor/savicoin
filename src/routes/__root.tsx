@@ -10,6 +10,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
+import "../lib/fonts";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { supabase } from "@/integrations/supabase/client";
 import { Toaster } from "sonner";
@@ -54,7 +55,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1" },
       { title: "Savini DCA Cloud" },
       { name: "description", content: "Painel de controle e motor de trading DCA automatizado para futuros de cripto." },
-      { name: "theme-color", content: "#0d1117" },
+      { name: "theme-color", content: "#07090F" },
       { property: "og:title", content: "Savini DCA Cloud" },
       { property: "og:description", content: "Motor DCA para futuros de cripto com painel em tempo real." },
       { property: "og:type", content: "website" },

@@ -20,39 +20,41 @@ function AuthedLayout() {
   }
   return (
     <div className="min-h-screen pb-20">
-      <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3">
-          <Link to="/dashboard" className="flex items-center gap-2">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/15 text-primary font-bold">S</span>
-            <span className="text-sm font-semibold">Savini DCA</span>
+      <header className="sticky top-0 z-20 border-b border-[color:var(--border)] bg-[color:var(--background)]/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+          <Link to="/dashboard" className="flex items-center gap-2.5">
+            <span className="flex h-7 w-7 rotate-45 items-center justify-center border border-[color:var(--accent-gold)]">
+              <span className="-rotate-45 font-display text-[13px] font-semibold text-[color:var(--accent-gold)]">S</span>
+            </span>
+            <span className="caps text-[11px]">savini dca</span>
           </Link>
-          <button onClick={signOut} className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1">
-            <LogOut size={14} /> Sair
+          <button onClick={signOut} className="flex items-center gap-1.5 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
+            <LogOut size={13} /> Sair
           </button>
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-4">
+      <main className="mx-auto max-w-4xl px-4 pt-5">
         <Outlet />
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-border bg-card">
-        <div className="mx-auto flex max-w-3xl">
+      <nav className="fixed bottom-0 left-0 right-0 z-20 border-t border-[color:var(--border)] bg-[color:var(--card)]/95 backdrop-blur">
+        <div className="mx-auto flex max-w-4xl">
           <Link
             to="/dashboard"
-            className="flex flex-1 flex-col items-center gap-1 py-3 text-xs text-muted-foreground [&.active]:text-primary"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
             activeProps={{ className: "active" }}
           >
-            <LayoutDashboard size={20} />
-            Dashboard
+            <LayoutDashboard size={19} />
+            <span className="caps text-[10px]">dashboard</span>
           </Link>
           <Link
             to="/new"
-            className="flex flex-1 flex-col items-center gap-1 py-3 text-xs text-muted-foreground [&.active]:text-primary"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
             activeProps={{ className: "active" }}
           >
-            <Plus size={20} />
-            Novo
+            <Plus size={19} />
+            <span className="caps text-[10px]">novo</span>
           </Link>
         </div>
       </nav>
