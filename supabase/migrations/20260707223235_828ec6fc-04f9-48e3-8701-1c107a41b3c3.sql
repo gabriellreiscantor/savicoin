@@ -1,0 +1,2 @@
+ALTER TABLE public.portfolios ADD COLUMN IF NOT EXISTS filtro_tendencia_ativo boolean NOT NULL DEFAULT true;
+COMMENT ON COLUMN public.portfolios.filtro_tendencia_ativo IS 'Se true, engine só abre grid LONG quando preço > SMA168(1h) e SHORT quando preço < SMA168(1h).';

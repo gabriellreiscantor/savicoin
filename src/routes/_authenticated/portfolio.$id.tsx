@@ -91,6 +91,17 @@ function PortfolioPage() {
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
     catch (e: any) { toast.error(e.message); }
   }
+  async function toggleTrendFilter(v: boolean) {
+    const { error } = await supabase.from("portfolios").update({ filtro_tendencia_ativo: v }).eq("id", id);
+    if (error) toast.error(error.message);
+    else setP({ ...p, filtro_tendencia_ativo: v });
+  }
+
+  // V3 · item 6 — freio de correlação (cálculo local a partir do estado carregado).
+  const totalCoins = moedas.length;
+  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+  const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
+  const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
   return (
     <div className="space-y-5">
@@ -177,6 +188,48 @@ function PortfolioPage() {
         </section>
       )}
 
+      {/* V3 · guards inteligentes (filtro de tendência + freio de correlação) */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="caps text-[12px]">guards inteligentes</div>
+        <div className="mt-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-[12px] text-[color:var(--foreground)] flex items-center">
+              filtro de tendência
+              <InfoTip text="Se ligado, o engine só abre grid LONG quando o preço estiver acima da média de 7 dias (SMA168 · 1h), e SHORT quando abaixo. Evita comprar em bear prolongado — na simulação, reduziu ruína em bear de 15% para 0%." />
+            </div>
+            <p className="mt-0.5 text-[11px]" style={{ color: "#8A8F9E" }}>
+              Bloqueia abrir novo ciclo contra a tendência de 7 dias. Ciclos abertos seguem normalmente.
+            </p>
+          </div>
+          <TrendSwitch value={p.filtro_tendencia_ativo !== false} onChange={toggleTrendFilter} />
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-3 border-t border-[color:var(--hairline)] pt-3">
+          <div className="min-w-0">
+            <div className="text-[12px] text-[color:var(--foreground)] flex items-center">
+              freio de correlação
+              <InfoTip text="Se ≥ 60% das moedas do portfólio estiverem simultaneamente com 3+ camadas usadas, o engine suspende abertura de ciclos novos em todas até normalizar. Cripto tende a cair em bloco — evita empilhar novas entradas dentro de um crash." />
+            </div>
+            <p className="mt-0.5 text-[11px]" style={{ color: "#8A8F9E" }}>
+              Mercado caindo em bloco → não abre mais grids novos até acalmar.
+            </p>
+          </div>
+          <div
+            className="rounded-sm border px-2 py-1 caps text-[10px] mono"
+            style={correlacaoAtiva
+              ? { borderColor: "var(--accent-gold)", color: "var(--accent-gold)", background: "var(--accent-gold-soft)" }
+              : { borderColor: "var(--hairline)", color: "var(--fg-muted)" }}
+          >
+            {correlacaoAtiva ? `ativo · ${stressed}/${totalCoins}` : `ok · ${stressed}/${totalCoins}`}
+          </div>
+        </div>
+        {correlacaoAtiva && (
+          <div className="mt-3 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)] flex items-start gap-2">
+            <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+            <span>Freio de correlação ativo: {stressed} de {totalCoins} moedas em stress (≥3 camadas). O engine não abrirá ciclos novos até essa proporção cair abaixo de 60%.</span>
+          </div>
+        )}
+      </section>
+
       <section>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="caps text-[12px]">moedas</h2>
@@ -191,6 +244,15 @@ function PortfolioPage() {
     </div>
   );
 }
+function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button onClick={() => onChange(!value)}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition ${value ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--surface-muted)]"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--background)] transition-all ${value ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
 
 function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
   return (

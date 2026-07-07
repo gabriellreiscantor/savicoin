@@ -327,6 +327,7 @@ export type Database = {
           dry_run: boolean
           equity_guard_cut_loss_usd: number | null
           exchange: string
+          filtro_tendencia_ativo: boolean
           hedge_mode: boolean
           id: string
           lucro_acumulado: number
@@ -352,6 +353,7 @@ export type Database = {
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          filtro_tendencia_ativo?: boolean
           hedge_mode?: boolean
           id?: string
           lucro_acumulado?: number
@@ -377,6 +379,7 @@ export type Database = {
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
           exchange?: string
+          filtro_tendencia_ativo?: boolean
           hedge_mode?: boolean
           id?: string
           lucro_acumulado?: number
