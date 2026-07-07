@@ -296,13 +296,20 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
     );
   }
 
+  const [showMainnet, setShowMainnet] = useState(false);
+  const [mainnetTyped, setMainnetTyped] = useState("");
+  const [check1, setCheck1] = useState(false);
+  const [check2, setCheck2] = useState(false);
+  const [check3, setCheck3] = useState(false);
   async function promoverMainnet() {
-    if (!linked) return;
-    const ok = confirm(
-      `PROMOVER PARA MAINNET?\n\nA credencial "${linked.label}" passará a operar com dinheiro REAL.\nRecomendado só após rodar dias em testnet sem erros.\n\nConfirmar?`,
-    );
-    if (!ok) return;
-    await patch({ execucao_modo: "mainnet" });
+    if (!linked || mainnetTyped !== "MAINNET" || !check1 || !check2 || !check3) return;
+    try {
+      await patch({ execucao_modo: "mainnet" });
+      setShowMainnet(false);
+      setMainnetTyped(""); setCheck1(false); setCheck2(false); setCheck3(false);
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao promover");
+    }
   }
 
   const badgeClass =
