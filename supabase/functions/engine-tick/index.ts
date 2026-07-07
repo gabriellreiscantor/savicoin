@@ -276,13 +276,26 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
   if (!moedas) return;
   const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
 
+  // V3 · item 6 — freio de correlação: se ≥60% das moedas em stress (so_usadas ≥ 3),
+  // suspender abertura de ciclos novos em TODAS até normalizar.
+  const totalCoins = moedas.length;
+  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+  const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
+  const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
+  if (blockNewCycles) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
+    });
+  }
+
   for (const m of moedas) {
     try {
       const cfg = cfgBySym.get(m.symbol);
       if (!cfg) continue; // requer config
       const est = estMap.get(cfg.estrategia);
       if (!est) continue;
-      await processLado(sb, portfolio, m, cfg, est);
+      await processLado(sb, portfolio, m, cfg, est, blockNewCycles);
     } catch (err) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "error",
