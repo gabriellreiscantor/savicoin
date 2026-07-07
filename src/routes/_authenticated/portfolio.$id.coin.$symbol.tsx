@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { ChevronLeft, Check, AlertTriangle, Info } from "lucide-react";
 import { gradeTotalUsd, orcamentoMoeda, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { InfoTip, Helper } from "@/lib/glossary";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id/coin/$symbol")({
   ssr: false,
