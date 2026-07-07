@@ -91,6 +91,17 @@ function PortfolioPage() {
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
     catch (e: any) { toast.error(e.message); }
   }
+  async function toggleTrendFilter(v: boolean) {
+    const { error } = await supabase.from("portfolios").update({ filtro_tendencia_ativo: v }).eq("id", id);
+    if (error) toast.error(error.message);
+    else setP({ ...p, filtro_tendencia_ativo: v });
+  }
+
+  // V3 · item 6 — freio de correlação (cálculo local a partir do estado carregado).
+  const totalCoins = moedas.length;
+  const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
+  const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
+  const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
   return (
     <div className="space-y-5">
