@@ -2,8 +2,13 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ChevronDown, ChevronUp, BookMarked } from "lucide-react";
+import { ChevronDown, ChevronUp, BookMarked, Info, Sparkles } from "lucide-react";
 import { PLAYBOOKS, scaleSub, findPlaybookForCapital, perfilColor, type Playbook, type PlaybookSub } from "@/lib/playbooks";
+import { InfoTip } from "@/lib/glossary";
+import {
+  optimizeBank, rulerScale, anatomiaLucro, PERFIS,
+  type Perfil, type Otimizado,
+} from "@/lib/optimizer";
 
 export const Route = createFileRoute("/_authenticated/estrategias")({
   ssr: false,
@@ -14,9 +19,16 @@ function EstrategiasPage() {
   const navigate = useNavigate();
   const [capital, setCapital] = useState<number>(500);
   const [usdBrl, setUsdBrl] = useState<number>(5.4);
+  const [hedge, setHedge] = useState<boolean>(false);
+  const [perfil, setPerfil] = useState<Perfil>("moderado");
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [openAnat, setOpenAnat] = useState<string | null>(null);
   const [applying, setApplying] = useState<string | null>(null);
   const cardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const otim = useMemo(() => optimizeBank(capital || 0, perfil, hedge), [capital, perfil, hedge]);
+  const ruler = useMemo(() => rulerScale(perfil, hedge), [perfil, hedge]);
+
 
   const matchKey = useMemo(() => findPlaybookForCapital(capital)?.key ?? null, [capital]);
 
