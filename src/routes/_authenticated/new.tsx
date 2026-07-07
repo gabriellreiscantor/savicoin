@@ -12,7 +12,7 @@ export const Route = createFileRoute("/_authenticated/new")({
   component: NewPortfolioWizard,
 });
 
-type Modo = { modo: string; base_pct: number; max_so: number; desvio_pct: number; mult_desvio: number; mult_volume: number; tp_pct: number };
+type Modo = { modo: string; base_pct: number; max_so: number; desvio_pct: number; mult_desvio: number; mult_volume: number; tp_pct: number; permitir_short?: boolean; apenas_short?: boolean };
 type CoinSet = { key: string; label: string; symbols: string[]; descricao: string | null };
 type Preset = {
   key: string; label: string; descricao: string | null;
@@ -65,10 +65,19 @@ const MODO_TIP: Record<string, string> = {
   multiplication: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
 };
 
-function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, hedge: boolean): number {
+// posicao efetiva conforme modo + hedge — decide o lado que o engine vai operar em cada moeda.
+// apenas_short (bear) → short. permitir_short + hedge → long+short. Caso contrário → long.
+function effectivePosicao(modo: Modo | undefined, hedge: boolean): "long" | "short" | "long+short" {
+  if (modo?.apenas_short) return "short";
+  if (hedge && modo?.permitir_short) return "long+short";
+  return "long";
+}
+
+function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, posicao: "long" | "short" | "long+short"): number {
   let sum = capital * (base_pct / 100);
   for (let i = 1; i <= max_so; i++) sum += capital * (base_pct / 100) * Math.pow(mult_volume, i);
-  return sum * nCoins * (hedge ? 2 : 1);
+  const sideMult = posicao === "long+short" ? 2 : 1;
+  return sum * nCoins * sideMult;
 }
 
 function NewPortfolioWizard() {
@@ -139,7 +148,8 @@ function NewPortfolioWizard() {
     : (coinSets.find((c) => c.key === coinSetKey)?.symbols ?? []);
   const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
-  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, hedgeMode) : 0;
+  const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
+  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, posicaoEfetiva) : 0;
   const excede = piorCaso > capital;
 
   async function salvar() {
@@ -171,7 +181,7 @@ function NewPortfolioWizard() {
       // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
       const cfgs = symbols.map((symbol) => ({
         portfolio_id: p.id, symbol,
-        posicao: hedgeMode ? "long+short" : "long",
+        posicao: posicaoEfetiva,
         estrategia: "ai",
         first_order_long_usd: 4, first_order_short_usd: 4,
         alavancagem: 2, sl_usd: null,
