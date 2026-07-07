@@ -274,9 +274,13 @@ function NewPortfolioWizard() {
                 className="mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
             </div>
             <div>
-              <label className="caps text-[10px] text-[color:var(--fg-secondary)]">capital (usd)</label>
+              <label className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+                capital (usd)
+                <InfoTip text="Quanto do seu saldo na exchange este portfólio pode usar. O robô nunca opera acima disso." />
+              </label>
               <input type="number" min={10} value={capital} onChange={(e) => setCapital(Number(e.target.value))}
                 className="mono mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
+              <Helper>É o teto do portfólio — nenhuma soma de camadas pode ultrapassar isso.</Helper>
             </div>
           </div>
 
