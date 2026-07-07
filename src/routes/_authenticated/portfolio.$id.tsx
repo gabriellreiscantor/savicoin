@@ -341,14 +341,17 @@ function humanizeErro(err?: string | null): string {
   return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
 }
 
-function Toggle({ label, value, onChange, disabled }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+function Toggle({ label, value, onChange, disabled, tip }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; tip?: string }) {
   return (
-    <button onClick={() => onChange(!value)} disabled={disabled}
-      className={`flex items-center gap-1.5 rounded-[6px] border px-2 py-1 caps text-[9px] transition ${
-        value ? "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
-      } disabled:opacity-50`}>
-      <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />
-      {label}
-    </button>
+    <span className="inline-flex items-center">
+      <button onClick={() => onChange(!value)} disabled={disabled}
+        className={`flex items-center gap-1.5 rounded-[6px] border px-2 py-1 caps text-[9px] transition ${
+          value ? "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+        } disabled:opacity-50`}>
+        <span className={`h-1.5 w-1.5 rounded-full ${value ? "bg-[color:var(--accent-gold)] gold-glow" : "bg-[color:var(--fg-muted)]"}`} />
+        {label}
+      </button>
+      {tip && <InfoTip text={tip} />}
+    </span>
   );
 }
