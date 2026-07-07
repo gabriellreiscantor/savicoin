@@ -291,7 +291,6 @@ function NewPortfolioWizard() {
               </label>
               <input type="number" min={10} inputMode="numeric"
                 value={capital === 0 ? "" : capital}
-                onFocus={(e) => e.target.select()}
                 onChange={(e) => setCapital(e.target.value === "" ? 0 : Number(e.target.value))}
                 className="mono mt-1.5 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2.5 text-sm outline-none transition focus:border-[color:var(--accent-gold)]" />
               <Helper>É o teto do portfólio — nenhuma soma de camadas pode ultrapassar isso.</Helper>
