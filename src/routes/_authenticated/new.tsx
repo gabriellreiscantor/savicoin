@@ -55,6 +55,7 @@ function NewPortfolioWizard() {
   const [tpPctOv, setTpPctOv] = useState<number | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const [usdBrl, setUsdBrl] = useState<number>(5.4);
 
   useEffect(() => {
     (async () => {
