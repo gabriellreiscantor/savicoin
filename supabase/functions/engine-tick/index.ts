@@ -49,6 +49,23 @@ function computeATR(candles: { high: number; low: number; close: number }[], per
   return last.reduce((a, b) => a + b, 0) / last.length;
 }
 
+function computeSMA(candles: { close: number }[], period: number): number | null {
+  if (candles.length < period) return null;
+  const last = candles.slice(-period);
+  return last.reduce((a, b) => a + b.close, 0) / period;
+}
+
+// V3 · item 7 — desvio efetivo por volatilidade. Retorna { desvio_efetivo, atr_pct_1h }.
+async function volatilityAware(symbol: string, desvio_config: number) {
+  const k1h = await getKlines(symbol, "60", 30);
+  if (k1h.length < 15) return { desvio_efetivo: desvio_config, atr_pct_1h: null as number | null };
+  const atr = computeATR(k1h, 14);
+  const lastClose = k1h[k1h.length - 1].close;
+  const atrPct = atr && lastClose > 0 ? (atr / lastClose) * 100 : 0;
+  const desvio_efetivo = Math.max(desvio_config, 0.8 * atrPct);
+  return { desvio_efetivo, atr_pct_1h: atrPct };
+}
+
 function buildGrade(firstUsd: number, est: Estrategia): GradeLevel[] {
   const grade: GradeLevel[] = [];
   let acc = 0;
