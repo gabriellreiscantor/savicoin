@@ -98,8 +98,9 @@ function DashboardPage() {
             )}
           </div>
         </div>
-        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4">
+        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4 flex items-center justify-between">
           <EnginePulse lastTickAt={lastTickAt} />
+          <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
       </section>
 
