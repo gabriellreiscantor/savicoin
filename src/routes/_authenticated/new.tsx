@@ -551,15 +551,20 @@ function SpecRow({ label, value, mono }: { label: string; value: string; mono?: 
   );
 }
 
-function Slider({ label, value, onChange, min, max, suffix }: { label: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix: string }) {
+function Slider({ label, value, onChange, min, max, suffix, slug, helper }:
+  { label: string; value: number; onChange: (v: number) => void; min: number; max: number; suffix: string; slug?: string; helper?: string }) {
   return (
     <div>
       <div className="flex justify-between text-[11px]">
-        <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</span>
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
+          {label}
+          {slug && <InfoTip slug={slug} />}
+        </span>
         <span className="mono text-[color:var(--foreground)]">{value}{suffix}</span>
       </div>
       <input type="range" min={min} max={max} value={value} onChange={(e) => onChange(Number(e.target.value))}
         className="mt-1.5 w-full accent-[color:var(--accent-gold)]" />
+      {helper && <Helper>{helper}</Helper>}
     </div>
   );
 }
