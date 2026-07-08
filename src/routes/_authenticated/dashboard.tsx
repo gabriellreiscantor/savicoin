@@ -247,7 +247,7 @@ function DashboardPage() {
   );
 }
 
-function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
+function PortfolioCard({ p, index, coins }: { p: Portfolio; index: number; coins?: any[] }) {
   const cascade = useCascade(index);
   const modo = MODOS_META.find((m) => m.key === p.modo);
   const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
@@ -257,6 +257,8 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
   const cut = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
   const meta = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
   const pos = Math.max(0, Math.min(1, (equityNow - cut) / Math.max(1, meta - cut)));
+
+  const symbols = (coins ?? []).map((c) => String(c.symbol).replace(/USDT$/, "").replace(/^1000/, "1000·"));
 
   return (
     <Link
@@ -277,6 +279,18 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
               <span className="mono text-[color:var(--loss)]">−${Number(p.perda_dia).toFixed(2)} hoje</span>
             )}
           </div>
+          {symbols.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {symbols.map((s) => (
+                <span
+                  key={s}
+                  className="inline-flex items-center rounded-sm border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/50 px-1.5 py-0.5 mono text-[9px] text-[color:var(--fg-secondary)]"
+                >
+                  {s}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
         <ChevronRight className="mt-1 shrink-0 text-[color:var(--fg-muted)]" size={16} />
       </div>
