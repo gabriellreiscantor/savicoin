@@ -640,6 +640,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="caps text-[9px] text-[color:var(--fg-muted)]">lucro moeda</span>
           <span className={`mono ${pnlColor(m.lucro_moeda)}`}>{formatUsd(m.lucro_moeda)}</span>
+          <FakeChip modo={portfolio?.execucao_modo} />
         </div>
       </div>
 
