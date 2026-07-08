@@ -106,6 +106,7 @@ function PortfolioPage() {
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
+    if (!window.confirm("Retomar o portfólio? Isso desliga o kill switch e re-arma o Equity Guard.")) return;
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
     catch (e: any) { toast.error(e.message); }
   }
