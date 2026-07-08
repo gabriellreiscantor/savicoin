@@ -227,7 +227,7 @@ function DashboardPage() {
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
-            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} />)}
           </div>
         </div>
       )}
@@ -239,7 +239,7 @@ function DashboardPage() {
             <div className="h-px flex-1 bg-[color:var(--hairline)]" />
           </div>
           <div className="grid gap-3">
-            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} />)}
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} />)}
           </div>
         </div>
       )}
