@@ -375,24 +375,32 @@ async function processLado(
   if (atrPct > 1.5) return;
 
   // V3 · item 4 — filtro de tendência (SMA 168h ≈ 7 dias).
+  // FAIL-CLOSED: quando o filtro está ligado e não dá pra computar a SMA168
+  // (klines parciais / proxy hiccup / rate limit), não abre. Antes o `null`
+  // de computeSMA silenciava o gate e deixava passar aberturas fantasma.
   if (portfolio.filtro_tendencia_ativo !== false) {
     const k1h = await getKlines(symbol, "60", 200);
     const sma168 = computeSMA(k1h, 168);
-    if (sma168 != null) {
-      if (!isShort && price <= sma168) {
-        await sb.from("eventos_log").insert({
-          portfolio_id: portfolio.id, nivel: "info",
-          mensagem: `${symbol}[long]: abertura evitada · preço abaixo da SMA168 (tendência de baixa)`,
-        });
-        return;
-      }
-      if (isShort && price >= sma168) {
-        await sb.from("eventos_log").insert({
-          portfolio_id: portfolio.id, nivel: "info",
-          mensagem: `${symbol}[short]: abertura evitada · preço acima da SMA168 (tendência de alta)`,
-        });
-        return;
-      }
+    if (sma168 == null) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[${lado}]: abertura adiada · SMA168 indisponível (klines=${k1h.length}/168)`,
+      });
+      return;
+    }
+    if (!isShort && price <= sma168) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[long]: abertura evitada · preço abaixo da SMA168 (tendência de baixa)`,
+      });
+      return;
+    }
+    if (isShort && price >= sma168) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[short]: abertura evitada · preço acima da SMA168 (tendência de alta)`,
+      });
+      return;
     }
   }
 
