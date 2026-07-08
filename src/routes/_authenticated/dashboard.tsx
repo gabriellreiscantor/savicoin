@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
-import { ExecBadge } from "@/components/ExecBadge";
+import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
+import { PnlCalendarMini } from "@/components/PnlCalendar";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
 
@@ -68,19 +69,28 @@ function DashboardPage() {
     return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
 
-  const equityTotal = useMemo(() => items.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [items]);
+  // Separação total: real (mainnet) × fake (testnet/dry_run). O card principal
+  // reflete APENAS dinheiro real; simulado aparece como subtítulo cinza.
+  const realItems = useMemo(() => items.filter((p) => isReal(p.execucao_modo)), [items]);
+  const fakeItems = useMemo(() => items.filter((p) => !isReal(p.execucao_modo)), [items]);
+  const realIds = useMemo(() => new Set(realItems.map((p) => p.id)), [realItems]);
+
+  const equityReal = useMemo(() => realItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [realItems]);
+  const equityFake = useMemo(() => fakeItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [fakeItems]);
   const todayIso = new Date().toISOString().slice(0, 10);
-  const dayPnl = useMemo(() =>
-    ordens.filter((o) => o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
+  const dayPnlReal = useMemo(() =>
+    ordens.filter((o) => realIds.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
       .reduce((a, o) => a + Number(o.pnl_usd), 0),
-    [ordens, todayIso]);
+    [ordens, todayIso, realIds]);
 
   const sparkPoints = useMemo(() => {
-    const rev = [...ordens].filter((o) => o.pnl_usd != null).reverse();
+    const rev = [...ordens].filter((o) => o.pnl_usd != null && realIds.has(o.portfolio_id)).reverse();
     let acc = 0;
     const pts = rev.map((o) => { acc += Number(o.pnl_usd); return acc; });
     return pts.slice(-30);
-  }, [ordens]);
+  }, [ordens, realIds]);
+
+  const ordensReal = useMemo(() => ordens.filter((o) => realIds.has(o.portfolio_id)), [ordens, realIds]);
 
   const utilBanners = useMemo(() => {
     const sub: { p: Portfolio; pct: number }[] = [];
@@ -106,24 +116,30 @@ function DashboardPage() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
-              equity acumulado
-              <InfoTip slug="equity" text="Valor total do portfólio agora: saldo + posições abertas." />
+              equity acumulado <span className="ml-1 text-[color:var(--profit)]">real</span>
+              <InfoTip slug="equity" text="Soma do lucro acumulado apenas de portfólios em mainnet (dinheiro real). Simulado/testnet aparece abaixo em cinza." />
             </div>
             <div className="mt-1 flex items-baseline gap-3">
               <CountUpNumber
-                value={equityTotal}
+                value={equityReal}
                 format={(v) => formatUsd(v)}
-                className={`font-mono text-[40px] font-medium leading-none ${pnlColor(equityTotal)}`}
+                className={`font-mono text-[40px] font-medium leading-none ${realItems.length === 0 ? "text-[color:var(--fg-muted)]" : pnlColor(equityReal)}`}
               />
             </div>
-            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnl)}`}>
-              <span>{dayPnl >= 0 ? "▲" : "▼"}</span>
-              <span>{formatUsd(dayPnl)}</span>
+            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnlReal)}`}>
+              <span>{dayPnlReal >= 0 ? "▲" : "▼"}</span>
+              <span>{formatUsd(dayPnlReal)}</span>
               <span className="text-[color:var(--fg-muted)] flex items-center">
                 hoje
-                <InfoTip slug="pnl" text="Lucro/prejuízo das posições ABERTAS + ciclos fechados hoje. Só o realizado é dinheiro travado." />
+                <InfoTip slug="pnl" text="Ciclos fechados hoje em portfólios mainnet." />
               </span>
             </div>
+            {fakeItems.length > 0 && (
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[color:var(--fg-muted)]">
+                <span>simulado/testnet: {formatUsd(equityFake)}</span>
+                <FakeChip modo="testnet" />
+              </div>
+            )}
           </div>
           <div className="hidden sm:block">
             {sparkPoints.length >= 2 && (
@@ -136,6 +152,19 @@ function DashboardPage() {
           <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
       </section>
+
+      {/* Mini calendário 14 dias — real quando há mainnet, senão fake com chip */}
+      {(realItems.length > 0 || fakeItems.length > 0) && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="flex items-center justify-between mb-1">
+            <div className="caps text-[11px] flex items-center gap-1.5">
+              pnl diário {realItems.length === 0 && <FakeChip modo="testnet" />}
+              <InfoTip text="PnL fechado por dia. Cor: verde = lucro, vermelho = prejuízo. Intensidade = magnitude no período." />
+            </div>
+          </div>
+          <PnlCalendarMini ordens={realItems.length > 0 ? ordensReal : ordens} days={14} />
+        </section>
+      )}
 
       {(utilBanners.sub.length > 0 || utilBanners.sobre.length > 0) && (
         <div className="space-y-2">
@@ -191,9 +220,29 @@ function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-3">
-        {items.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
-      </div>
+      {realItems.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real</div>
+            <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
+          </div>
+          <div className="grid gap-3">
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
+          </div>
+        </div>
+      )}
+
+      {fakeItems.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste <FakeChip modo="testnet" /></div>
+            <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+          </div>
+          <div className="grid gap-3">
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} />)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -235,8 +284,9 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
       <div className="mt-4 flex items-end justify-between gap-4">
         <div>
           <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado</div>
-          <div className={`mono mt-0.5 text-2xl font-medium ${pnlColor(p.lucro_acumulado)}`}>
+          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline ${pnlColor(p.lucro_acumulado)}`}>
             {formatUsd(p.lucro_acumulado)}
+            <FakeChip modo={p.execucao_modo} className="self-center" />
           </div>
         </div>
       </div>

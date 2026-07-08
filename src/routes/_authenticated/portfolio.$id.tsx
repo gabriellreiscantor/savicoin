@@ -5,7 +5,8 @@ import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
-import { ExecBadge } from "@/components/ExecBadge";
+import { ExecBadge, FakeChip } from "@/components/ExecBadge";
+import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
@@ -29,16 +30,20 @@ function PortfolioPage() {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [configs, setConfigs] = useState<Record<string, any>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [ordensCal, setOrdensCal] = useState<{ created_at: string; pnl_usd: number | null }[]>([]);
 
   async function load() {
-    const [{ data: pd }, { data: md }, { data: od }, { data: cd }, { data: ed }] = await Promise.all([
+    const sinceCal = new Date(); sinceCal.setDate(sinceCal.getDate() - 90);
+    const [{ data: pd }, { data: md }, { data: od }, { data: cd }, { data: ed }, { data: oc }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("id", id).maybeSingle(),
       supabase.from("moedas_estado").select("*").eq("portfolio_id", id).order("symbol"),
       supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(60),
       supabase.from("moedas_config").select("*").eq("portfolio_id", id),
       supabase.from("config_estrategias").select("*"),
+      supabase.from("ordens_log").select("created_at, pnl_usd").eq("portfolio_id", id).not("pnl_usd", "is", null).gte("created_at", sinceCal.toISOString()).limit(1000),
     ]);
     setP(pd); setMoedas(md ?? []); setOrdens((od ?? []) as any);
+    setOrdensCal((oc ?? []) as any);
     const cMap: Record<string, any> = {};
     for (const c of (cd ?? []) as any[]) cMap[c.symbol] = c;
     setConfigs(cMap);
@@ -166,7 +171,7 @@ function PortfolioPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} suffix={<FakeChip modo={p.execucao_modo} />} />
           <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
         <div className="mt-2 flex items-baseline justify-between text-[11px]">
@@ -320,6 +325,18 @@ function PortfolioPage() {
               portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
           ))}
         </div>
+      </section>
+
+      {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log) */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="caps text-[12px] flex items-center gap-1.5">
+            calendário de ganhos
+            {p.execucao_modo !== "mainnet" && <FakeChip modo={p.execucao_modo} />}
+          </h2>
+          <InfoTip text="PnL fechado por dia. Verde = lucro, vermelho = prejuízo. A intensidade da cor indica a magnitude no mês exibido." />
+        </div>
+        <PnlCalendarMonth ordens={ordensCal} />
       </section>
     </div>
   );
@@ -500,14 +517,14 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
 
 
 
-function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
+function Stat({ label, value, tone, tip, suffix }: { label: string; value: string; tone: string; tip?: string; suffix?: React.ReactNode }) {
   return (
     <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
       <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center">
         {label}
         {tip && <InfoTip text={tip} />}
       </div>
-      <div className={`mono mt-1 text-lg font-medium ${tone}`}>{value}</div>
+      <div className={`mono mt-1 text-lg font-medium flex items-baseline ${tone}`}>{value}{suffix}</div>
     </div>
   );
 }
@@ -623,6 +640,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
         <div className="flex items-center gap-1.5 text-[10px]">
           <span className="caps text-[9px] text-[color:var(--fg-muted)]">lucro moeda</span>
           <span className={`mono ${pnlColor(m.lucro_moeda)}`}>{formatUsd(m.lucro_moeda)}</span>
+          <FakeChip modo={portfolio?.execucao_modo} />
         </div>
       </div>
 
