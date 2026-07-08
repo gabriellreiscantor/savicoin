@@ -701,8 +701,9 @@ function Stat({ label, value, tone, tip, suffix }: { label: string; value: strin
   );
 }
 
-function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { m: any; portfolioId: string; livePrice?: number; index: number; portfolio?: any; cfg?: any; est?: any }) {
+function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estrategias = {}, onSaved }: { m: any; portfolioId: string; livePrice?: number; index: number; portfolio?: any; cfg?: any; est?: any; estrategias?: Record<string, Estrategia>; onSaved?: () => Promise<void> | void }) {
   const [anatOpen, setAnatOpen] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
   const cascade = useCascade(index);
   const [busy, setBusy] = useState(false);
   async function toggle(field: "toggle_first_order" | "toggle_next_order", value: boolean) {
@@ -805,13 +806,13 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
               <div className={`mono text-[10px] ${pnlColor(pnlUsd)}`}>{pnlPct.toFixed(2)}%</div>
             )}
           </div>
-          <Link to="/portfolio/$id/coin/$symbol" params={{ id: portfolioId, symbol: m.symbol }}
+          <button type="button" onClick={() => setConfigOpen(true)}
             title="Configurar moeda (1ª ordem, estratégia, alavancagem, SL, dobrar)"
             aria-label={`Configurar ${m.symbol}`}
             className="shrink-0 inline-flex items-center gap-1 rounded-[6px] border border-[color:var(--border)] px-2 py-1 caps text-[9px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
             <Settings size={11} />
             config
-          </Link>
+          </button>
         </div>
       </div>
 
@@ -893,6 +894,243 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
           </div>
         );
       })()}
+
+      {configOpen && (
+        <CoinConfigModal
+          portfolioId={portfolioId}
+          symbol={m.symbol}
+          cfg={cfg}
+          portfolio={portfolio}
+          estrategias={Object.values(estrategias)}
+          onClose={() => setConfigOpen(false)}
+          onSaved={async () => {
+            await onSaved?.();
+            setConfigOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function CoinConfigModal({ portfolioId, symbol, cfg, portfolio, estrategias, onClose, onSaved }: { portfolioId: string; symbol: string; cfg?: Partial<MoedaConfig> | null; portfolio?: any; estrategias: Estrategia[]; onClose: () => void; onSaved: () => Promise<void> | void }) {
+  const firstStrategy = cfg?.estrategia ?? estrategias[0]?.estrategia ?? "ai";
+  const [draft, setDraft] = useState<MoedaConfig>({
+    portfolio_id: portfolioId,
+    symbol,
+    posicao: (cfg?.posicao as MoedaConfig["posicao"]) ?? "long+short",
+    estrategia: firstStrategy,
+    first_order_long_usd: Number(cfg?.first_order_long_usd ?? 4),
+    first_order_short_usd: Number(cfg?.first_order_short_usd ?? 4),
+    alavancagem: Number(cfg?.alavancagem ?? 2),
+    sl_usd: cfg?.sl_usd == null ? null : Number(cfg.sl_usd),
+    dobrar_long: !!cfg?.dobrar_long,
+    dobrar_short: !!cfg?.dobrar_short,
+  });
+  const [saving, setSaving] = useState(false);
+  const est = estrategias.find((e) => e.estrategia === draft.estrategia) ?? estrategias[0];
+  const maxSoOverride = portfolio?.max_so_override != null ? Number(portfolio.max_so_override) : null;
+  const orc = est ? orcamentoMoeda(draft, est, maxSoOverride) : 0;
+  const slT = slTone(draft.sl_usd, orc);
+  const liqPct = liquidacaoPct(draft.alavancagem);
+
+  function upd<K extends keyof MoedaConfig>(k: K, v: MoedaConfig[K]) {
+    setDraft((d) => ({ ...d, [k]: v }));
+  }
+
+  async function salvar() {
+    if (!est) return;
+    setSaving(true);
+    try {
+      const payload = {
+        portfolio_id: portfolioId,
+        symbol,
+        posicao: draft.posicao,
+        estrategia: draft.estrategia,
+        first_order_long_usd: draft.first_order_long_usd,
+        first_order_short_usd: draft.first_order_short_usd,
+        alavancagem: draft.alavancagem,
+        sl_usd: draft.sl_usd,
+        dobrar_long: draft.dobrar_long,
+        dobrar_short: draft.dobrar_short,
+      };
+      const { error } = await supabase.from("moedas_config").upsert(payload, { onConflict: "portfolio_id,symbol" });
+      if (error) throw error;
+      toast.success(`${symbol} salvo`);
+      await onSaved();
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao salvar moeda");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+      <div onClick={(e) => e.stopPropagation()} className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <div className="mono text-lg">{symbol}</div>
+            <div className="caps mt-1 text-[10px] text-[color:var(--fg-secondary)]">configuração da moeda</div>
+          </div>
+          <button onClick={onClose} className="rounded-[8px] border border-[color:var(--border)] p-1.5 text-[color:var(--fg-secondary)] hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]" aria-label="Fechar configuração">
+            <X size={15} />
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-4">
+          <CoinModalBlock title="posição">
+            <CoinSegmented
+              options={[
+                { key: "long+short", label: "Long e Short" },
+                { key: "long", label: "Só Long" },
+                { key: "short", label: "Só Short" },
+              ]}
+              value={draft.posicao}
+              onChange={(v) => upd("posicao", v as MoedaConfig["posicao"])}
+            />
+          </CoinModalBlock>
+
+          <CoinModalBlock title="estratégia">
+            <div className="grid gap-2">
+              {estrategias.map((e) => {
+                const sel = draft.estrategia === e.estrategia;
+                return (
+                  <button key={e.estrategia} onClick={() => upd("estrategia", e.estrategia)}
+                    className={`flex items-center justify-between rounded-[10px] border px-3 py-2 text-left transition ${sel ? "border-[color:var(--accent-gold)] bg-[color:var(--accent-gold-soft)]" : "border-[color:var(--border)] hover:border-[color:var(--border-strong)]"}`}>
+                    <div>
+                      <div className="caps text-[11px]">{e.label}</div>
+                      <div className="mono mt-0.5 text-[10px] text-[color:var(--fg-secondary)]">{e.camadas} camadas · tp {e.tp_pct}% · {e.lados}</div>
+                    </div>
+                    {sel && <span className="h-2 w-2 rounded-full bg-[color:var(--accent-gold)]" />}
+                  </button>
+                );
+              })}
+            </div>
+          </CoinModalBlock>
+
+          <CoinModalBlock title="1ª ordem">
+            <CoinModalRow label="LONG (USDT)" disabled={draft.posicao === "short"}>
+              <CoinNumberInput value={draft.first_order_long_usd} step={0.5} min={1} onChange={(v) => upd("first_order_long_usd", v)} />
+            </CoinModalRow>
+            <CoinModalRow label="SHORT (USDT)" disabled={draft.posicao === "long"}>
+              <CoinNumberInput value={draft.first_order_short_usd} step={0.5} min={1} onChange={(v) => upd("first_order_short_usd", v)} />
+            </CoinModalRow>
+          </CoinModalBlock>
+
+          <CoinModalBlock title="alavancagem">
+            <div className="flex flex-wrap items-center gap-3">
+              <CoinStepper value={draft.alavancagem} min={1} max={10} onChange={(v) => upd("alavancagem", v)} />
+              <span className="mono text-[11px] text-[color:var(--fg-secondary)]">liq. ≈ {liqPct.toFixed(1)}%</span>
+            </div>
+          </CoinModalBlock>
+
+          <CoinModalBlock title="stop loss">
+            <div className="flex flex-wrap items-center gap-3">
+              <CoinNumberInput value={draft.sl_usd ?? 0} step={1} min={0} onChange={(v) => upd("sl_usd", v > 0 ? v : null)} />
+              <CoinSlIndicator tone={slT} slUsd={draft.sl_usd} orc={orc} />
+            </div>
+          </CoinModalBlock>
+
+          <CoinModalBlock title="dobrar 1ª ordem">
+            <CoinModalRow label="LONG" disabled={draft.posicao === "short"}>
+              <CoinPillSwitch value={draft.dobrar_long} onChange={(v) => upd("dobrar_long", v)} />
+            </CoinModalRow>
+            <CoinModalRow label="SHORT" disabled={draft.posicao === "long"}>
+              <CoinPillSwitch value={draft.dobrar_short} onChange={(v) => upd("dobrar_short", v)} />
+            </CoinModalRow>
+          </CoinModalBlock>
+
+          {est && (
+            <CoinModalBlock title="orçamento de pior caso">
+              <div className="flex items-baseline justify-between">
+                <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{draft.posicao}</span>
+                <span className="mono text-xl">${orc.toLocaleString("en-US", { maximumFractionDigits: 2 })}</span>
+              </div>
+              {draft.posicao !== "short" && <div className="mono mt-1 text-[10px] text-[color:var(--fg-muted)]">long: ${gradeTotalUsd(draft.first_order_long_usd, est, draft.dobrar_long, maxSoOverride).toFixed(2)}</div>}
+              {draft.posicao !== "long" && <div className="mono text-[10px] text-[color:var(--fg-muted)]">short: ${gradeTotalUsd(draft.first_order_short_usd, est, draft.dobrar_short, maxSoOverride).toFixed(2)}</div>}
+            </CoinModalBlock>
+          )}
+        </div>
+
+        <div className="mt-5 flex gap-2">
+          <button onClick={onClose} className="flex-1 rounded-[10px] border border-[color:var(--border)] py-2 text-[12px] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]">Cancelar</button>
+          <button onClick={salvar} disabled={saving || !est} className="flex-1 rounded-[10px] bg-[color:var(--accent-gold)] py-2 font-display text-[12px] text-[color:var(--gold-ink)] hover:bg-[color:var(--accent-gold-hover)] disabled:opacity-40">
+            {saving ? "Salvando..." : "Salvar"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CoinModalBlock({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="rounded-[10px] border border-[color:var(--border)] bg-[color:var(--background)] p-3">
+      <h3 className="caps text-[11px]">{title}</h3>
+      <div className="mt-2 space-y-2">{children}</div>
+    </section>
+  );
+}
+
+function CoinModalRow({ label, children, disabled }: { label: string; children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <div className={`flex items-center justify-between gap-3 border-b border-[color:var(--hairline)] py-2 last:border-0 ${disabled ? "pointer-events-none opacity-40" : ""}`}>
+      <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{label}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function CoinSegmented({ options, value, onChange }: { options: { key: string; label: string }[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 rounded-[10px] border border-[color:var(--border)] p-1">
+      {options.map((o) => {
+        const sel = value === o.key;
+        return (
+          <button key={o.key} onClick={() => onChange(o.key)} className={`rounded-[7px] py-2 caps text-[10px] transition ${sel ? "bg-[color:var(--accent-gold)] text-[color:var(--gold-ink)]" : "text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]"}`}>
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function CoinNumberInput({ value, onChange, step = 1, min = 0 }: { value: number; onChange: (v: number) => void; step?: number; min?: number }) {
+  return (
+    <input type="number" value={value} step={step} min={min} onChange={(e) => onChange(parseFloat(e.target.value) || 0)}
+      className="mono w-28 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-1.5 text-right text-sm outline-none focus:border-[color:var(--accent-gold)]" />
+  );
+}
+
+function CoinStepper({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (v: number) => void }) {
+  return (
+    <div className="inline-flex items-center rounded-[10px] border border-[color:var(--border)]">
+      <button onClick={() => onChange(Math.max(min, value - 1))} className="px-3 py-1.5 text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">−</button>
+      <span className="mono w-12 text-center text-sm">{value}x</span>
+      <button onClick={() => onChange(Math.min(max, value + 1))} className="px-3 py-1.5 text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">+</button>
+    </div>
+  );
+}
+
+function CoinPillSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button onClick={() => onChange(!value)} className={`relative h-6 w-11 rounded-full transition ${value ? "bg-[color:var(--accent-gold)]" : "bg-[color:var(--surface-muted)]"}`}>
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-[color:var(--background)] transition-all ${value ? "left-[22px]" : "left-0.5"}`} />
+    </button>
+  );
+}
+
+function CoinSlIndicator({ tone, slUsd, orc }: { tone: "safe" | "warn" | "danger" | "empty"; slUsd: number | null; orc: number }) {
+  const color = tone === "safe" ? "var(--profit)" : tone === "warn" ? "var(--accent-gold)" : tone === "danger" ? "var(--loss)" : "var(--fg-muted)";
+  const ratio = slUsd && orc > 0 ? (slUsd / orc).toFixed(2) : "—";
+  const label = tone === "safe" ? "seguro" : tone === "warn" ? "amplo" : tone === "danger" ? "excessivo" : "definir";
+  return (
+    <div className="flex items-center gap-1.5">
+      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
+      <span className="caps text-[10px]" style={{ color }}>{label}</span>
+      <span className="mono text-[10px] text-[color:var(--fg-muted)]">{ratio}× grade</span>
     </div>
   );
 }
