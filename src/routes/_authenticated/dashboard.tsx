@@ -284,9 +284,17 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
       <div className="mt-4 flex items-end justify-between gap-4">
         <div>
           <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado</div>
-          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline ${pnlColor(p.lucro_acumulado)}`}>
-            {formatUsd(p.lucro_acumulado)}
-            <FakeChip modo={p.execucao_modo} className="self-center" />
+          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline gap-2 ${pnlColor(p.lucro_acumulado)}`}>
+            <span className="flex items-baseline">
+              {formatUsd(p.lucro_acumulado)}
+              <FakeChip modo={p.execucao_modo} className="self-center" />
+            </span>
+            {capital > 0 && (
+              <span className={`mono text-[13px] ${pnlColor(p.lucro_acumulado)}`}>
+                {Number(p.lucro_acumulado) > 0 ? "+" : Number(p.lucro_acumulado) < 0 ? "−" : ""}
+                {Math.abs((Number(p.lucro_acumulado) / capital) * 100).toFixed(2)}%
+              </span>
+            )}
           </div>
         </div>
       </div>
