@@ -52,6 +52,10 @@ function AoVivo() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
+  const [moedas, setMoedas] = useState<Moeda[]>([]);
+  const [cfgs, setCfgs] = useState<MoedaCfg[]>([]);
+  const [bases, setBases] = useState<BaseOrdem[]>([]);
+  const [estMap, setEstMap] = useState<Map<string, Estrategia>>(new Map());
   const [tick, setTick] = useState(0);
 
   // atualiza labels "há Xs" a cada 1s
@@ -63,27 +67,34 @@ function AoVivo() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const { data: ps, error: pErr } = await supabase
-        .from("portfolios")
-        .select("id, nome, execucao_modo")
-        .order("nome");
+      const [{ data: ps, error: pErr }, { data: est }] = await Promise.all([
+        supabase.from("portfolios").select("id, nome, execucao_modo, max_so_override, tp_pct_override, stop_loss_pct").order("nome"),
+        supabase.from("config_estrategias").select("*"),
+      ]);
       if (pErr) console.error("[ao-vivo] portfolios query:", pErr);
       if (!mounted) return;
       setPortfolios((ps as any) ?? []);
+      setEstMap(new Map(((est as any[]) ?? []).map((e) => [e.estrategia, e as Estrategia])));
       const ids = (ps ?? []).map((p: any) => p.id);
       if (ids.length === 0) return;
-      const [{ data: sn }, { data: ev }] = await Promise.all([
+      const [{ data: sn }, { data: ev }, { data: me }, { data: mc }, { data: ord }] = await Promise.all([
         supabase.from("tick_snapshot").select("*").in("portfolio_id", ids),
-        supabase
-          .from("eventos_log")
+        supabase.from("eventos_log")
           .select("id, portfolio_id, nivel, mensagem, created_at")
-          .in("portfolio_id", ids)
-          .order("created_at", { ascending: false })
-          .limit(20),
+          .in("portfolio_id", ids).order("created_at", { ascending: false }).limit(20),
+        supabase.from("moedas_estado")
+          .select("id, portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total, so_usadas, grade, reconcile_status, reconcile_note, reconcile_checked_at, last_tick_at")
+          .in("portfolio_id", ids),
+        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, sl_usd").in("portfolio_id", ids),
+        supabase.from("ordens_log").select("portfolio_id, symbol, lado, preco, created_at")
+          .in("portfolio_id", ids).eq("tipo", "base").order("created_at", { ascending: false }).limit(200),
       ]);
       if (!mounted) return;
       setSnaps((sn as any) ?? []);
       setEventos((ev as any) ?? []);
+      setMoedas((me as any) ?? []);
+      setCfgs((mc as any) ?? []);
+      setBases((ord as any) ?? []);
     })();
 
     const chSnap = supabase
@@ -94,9 +105,20 @@ function AoVivo() {
         setSnaps((prev) => {
           const i = prev.findIndex((r) => r.portfolio_id === row.portfolio_id && r.symbol === row.symbol);
           if (i < 0) return [...prev, row];
-          const cp = prev.slice();
-          cp[i] = row;
-          return cp;
+          const cp = prev.slice(); cp[i] = row; return cp;
+        });
+      })
+      .subscribe();
+
+    const chMe = supabase
+      .channel("live-moedas")
+      .on("postgres_changes", { event: "*", schema: "public", table: "moedas_estado" }, (p: any) => {
+        const row = p.new as Moeda;
+        if (!row) return;
+        setMoedas((prev) => {
+          const i = prev.findIndex((r) => r.id === row.id);
+          if (i < 0) return [...prev, row];
+          const cp = prev.slice(); cp[i] = row; return cp;
         });
       })
       .subscribe();
@@ -113,6 +135,7 @@ function AoVivo() {
     return () => {
       mounted = false;
       supabase.removeChannel(chSnap);
+      supabase.removeChannel(chMe);
       supabase.removeChannel(chEv);
     };
   }, []);
