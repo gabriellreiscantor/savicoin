@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
+import { ExecBadge } from "@/components/ExecBadge";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
 
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 type Portfolio = {
   id: string; nome: string; modo: string; capital_usd: number;
-  dry_run: boolean; ativo: boolean; parado: boolean; pausado_ate: string | null;
+  dry_run: boolean; execucao_modo?: string | null; ativo: boolean; parado: boolean; pausado_ate: string | null;
   lucro_acumulado: number; perda_dia: number;
   equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
   hedge_mode?: boolean;
@@ -218,7 +219,7 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="caps text-[13px] truncate">{p.nome}</h3>
-            <StatusBadge status={status} dry={p.dry_run} />
+            <StatusBadge status={status} modo={p.execucao_modo} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--fg-secondary)]">
             <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label ?? p.modo}</span>
@@ -260,7 +261,7 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
   );
 }
 
-function StatusBadge({ status, dry }: { status: string; dry: boolean }) {
+function StatusBadge({ status, modo }: { status: string; modo?: string | null }) {
   const map: Record<string, string> = {
     RUNNING: "border-[color:var(--profit)]/40 text-[color:var(--profit)]",
     STOPPED: "border-[color:var(--loss)]/40 text-[color:var(--loss)]",
@@ -270,10 +271,7 @@ function StatusBadge({ status, dry }: { status: string; dry: boolean }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className={`rounded-sm border px-1.5 py-0.5 caps text-[9px] ${map[status]}`}>{status.toLowerCase()}</span>
-      <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${dry ? "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}>
-        {dry ? "dry run" : "live"}
-        <InfoTip slug={dry ? "dry-run" : undefined} text={dry ? "Modo simulado: preços reais, decisões reais, ZERO dinheiro real. Nada é enviado à exchange." : "Modo ao vivo: ordens reais enviadas à Bybit com seu capital."} />
-      </span>
+      <ExecBadge modo={modo} />
     </div>
   );
 }
