@@ -1,4 +1,12 @@
 project_id = "irxxwkqecownqlpzxpsj"
 
+# App PESSOAL — cadastro público desativado. Belt-and-suspenders com
+# trigger allowlist em auth.users (ver migração block_new_signups).
+[auth]
+enable_signup = false
+
+# engine-tick é chamado pelo cron interno e valida x-engine-secret via
+# tabela public.internal_config (service_role). Deixa verify_jwt=false
+# porque a autenticação real é o header compartilhado.
 [functions.engine-tick]
 verify_jwt = false
