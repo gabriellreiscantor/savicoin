@@ -69,19 +69,28 @@ function DashboardPage() {
     return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
 
-  const equityTotal = useMemo(() => items.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [items]);
+  // Separação total: real (mainnet) × fake (testnet/dry_run). O card principal
+  // reflete APENAS dinheiro real; simulado aparece como subtítulo cinza.
+  const realItems = useMemo(() => items.filter((p) => isReal(p.execucao_modo)), [items]);
+  const fakeItems = useMemo(() => items.filter((p) => !isReal(p.execucao_modo)), [items]);
+  const realIds = useMemo(() => new Set(realItems.map((p) => p.id)), [realItems]);
+
+  const equityReal = useMemo(() => realItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [realItems]);
+  const equityFake = useMemo(() => fakeItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [fakeItems]);
   const todayIso = new Date().toISOString().slice(0, 10);
-  const dayPnl = useMemo(() =>
-    ordens.filter((o) => o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
+  const dayPnlReal = useMemo(() =>
+    ordens.filter((o) => realIds.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
       .reduce((a, o) => a + Number(o.pnl_usd), 0),
-    [ordens, todayIso]);
+    [ordens, todayIso, realIds]);
 
   const sparkPoints = useMemo(() => {
-    const rev = [...ordens].filter((o) => o.pnl_usd != null).reverse();
+    const rev = [...ordens].filter((o) => o.pnl_usd != null && realIds.has(o.portfolio_id)).reverse();
     let acc = 0;
     const pts = rev.map((o) => { acc += Number(o.pnl_usd); return acc; });
     return pts.slice(-30);
-  }, [ordens]);
+  }, [ordens, realIds]);
+
+  const ordensReal = useMemo(() => ordens.filter((o) => realIds.has(o.portfolio_id)), [ordens, realIds]);
 
   const utilBanners = useMemo(() => {
     const sub: { p: Portfolio; pct: number }[] = [];
