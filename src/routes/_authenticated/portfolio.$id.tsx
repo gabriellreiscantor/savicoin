@@ -151,22 +151,7 @@ function PortfolioPage() {
           <div className="min-w-0">
             <h1 className="caps text-[14px]">{p.nome}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {(() => {
-                const execMode = p.execucao_modo ?? "dry_run";
-                const cls = execMode === "mainnet"
-                  ? "border-[color:var(--loss)]/50 text-[color:var(--loss)]"
-                  : execMode === "testnet"
-                    ? "border-emerald-400/40 text-emerald-400"
-                    : "border-[color:var(--accent-gold)]/40 text-[color:var(--accent-gold)]";
-                const label = execMode === "mainnet" ? "mainnet · ao vivo" : execMode === "testnet" ? "testnet · fake" : "simulação local";
-                const tip = execMode === "mainnet" ? "Modo ao vivo: ordens reais enviadas à Bybit." : execMode === "testnet" ? "Testnet Bybit: ordens reais na exchange, mas dinheiro fake." : "Simulação local: preços reais, decisões reais, ZERO ordens.";
-                return (
-                  <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 caps text-[9px] ${cls}`}>
-                    {label}
-                    <InfoTip text={tip} />
-                  </span>
-                );
-              })()}
+              <ExecBadge modo={p.execucao_modo} />
               <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
               <span className="mono text-[11px] text-[color:var(--fg-secondary)]">capital ${capital.toLocaleString("en-US")}</span>
               {p.hedge_mode && (
