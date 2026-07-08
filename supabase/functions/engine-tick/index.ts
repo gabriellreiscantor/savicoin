@@ -80,7 +80,7 @@ async function writeSnapshot(
   try {
     const symbol: string = moeda.symbol;
     const [tickerRes, k1h] = await Promise.all([
-      fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()).catch(() => null),
+      fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
       getKlines(symbol, "60", 200).catch(() => [] as any[]),
     ]);
     const row = tickerRes?.result?.list?.[0];
