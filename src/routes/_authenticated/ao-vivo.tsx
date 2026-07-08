@@ -300,10 +300,11 @@ function PositionsPanel({
   snaps: Snap[];
   estMap: Map<string, Estrategia>;
 }) {
-  const [open, setOpen] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return localStorage.getItem("aovivo.positionsOpen") === "1";
-  });
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setOpen(localStorage.getItem("aovivo.positionsOpen") === "1");
+  }, []);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("aovivo.positionsOpen", open ? "1" : "0");
   }, [open]);
