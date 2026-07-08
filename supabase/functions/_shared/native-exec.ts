@@ -362,6 +362,13 @@ export async function nativeReconcile(
     if (gradeMutated) {
       await sb.from("moedas_estado").update({ grade }).eq("id", moeda.id);
     }
+
+    // Marca o resultado da conferência (verde/âmbar no painel POSIÇÕES).
+    await sb.from("moedas_estado").update({
+      reconcile_status: reconcileStatus,
+      reconcile_note: reconcileNote,
+      reconcile_checked_at: new Date().toISOString(),
+    }).eq("id", moeda.id);
   } catch (err) {
     await panic(sb, portfolio, symbol, err);
   }
