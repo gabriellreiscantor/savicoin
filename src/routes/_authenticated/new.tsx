@@ -154,21 +154,24 @@ function NewPortfolioWizard() {
   const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
-  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, posicaoEfetiva) : 0;
+  const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
+  const piorCaso = modoObj ? calcPiorCasoPerCoin(defaultFirsts, effMaxSo, modoObj.mult_volume, posicaoEfetiva) : 0;
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
-  const noLimite = orcPct >= 85 && orcPct <= 100; // 85–100%: exige confirmação
+  const noLimite = orcPct >= 85 && orcPct <= 100;
   const [aceitaLimite, setAceitaLimite] = useState(false);
 
   // Validação 9a — TP piso (bloqueante).
   const effTp = tpPctOv ?? modoObj?.tp_pct ?? 0;
   const tpAbaixoPiso = tpBelowFloor(effTp);
 
-  // Validação 9c — 1ª ordem padrão do wizard é $4. Bloqueia moedas cuja min > 4.
-  const DEFAULT_FIRST = 4;
-  const moedasAbaixoDoMin = symbols.filter((s) => DEFAULT_FIRST < minOrderFor(s));
+  const minFirstUsd = symbols.length ? Math.min(...defaultFirsts) : 0;
+  const maxFirstUsd = symbols.length ? Math.max(...defaultFirsts) : 0;
+  const firstOrderLabel = symbols.length === 0
+    ? "$—"
+    : minFirstUsd === maxFirstUsd ? `$${minFirstUsd}` : `$${minFirstUsd}–$${maxFirstUsd}`;
 
-  const bloqueado = excede || tpAbaixoPiso || moedasAbaixoDoMin.length > 0 || (noLimite && !aceitaLimite);
+  const bloqueado = excede || tpAbaixoPiso || (noLimite && !aceitaLimite);
 
   async function salvar() {
     setSaving(true);
