@@ -474,6 +474,8 @@ export async function nativeEquityGuard(
 ): Promise<boolean> {
   const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
   if (!cut || cut <= 0) return false;
+  // Já disparou antes — não re-executa nem spamma o feed. Usuário destrava via "Retomar".
+  if (portfolio.kill_switch) return false;
   try {
     let eq: number | null = null;
     const cached = equityCache.get(portfolio.id);
@@ -483,11 +485,27 @@ export async function nativeEquityGuard(
       eq = await walletBalance(creds);
       if (eq != null) equityCache.set(portfolio.id, { equity: eq, ts: Date.now() });
     }
-    if (eq == null || eq > cut) return false;
+    if (eq == null) return false;
 
-    // DISPAROU. Fecha tudo e trava o portfólio.
+    // Conta vazia (sem test funds / sem depósito) → NÃO tratamos como drawdown.
+    // Trava o portfólio com kill_switch para não spammar, mas com mensagem específica.
+    if (eq === 0) {
+      await sb.from("portfolios").update({ kill_switch: true }).eq("id", portfolio.id);
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "error",
+        mensagem: `[EQUITY GUARD] Conta ${creds.env} sem saldo (equity = 0). Deposite fundos${creds.env === "testnet" ? " de teste" : ""} na exchange e clique em Retomar. Nenhuma posição foi fechada.`,
+      });
+      equityCache.delete(portfolio.id);
+      return true;
+    }
+
+    if (eq > cut) return false;
+
+    // DISPAROU. Conta só moedas com lado efetivamente ativo (ciclo_ativo) — evita
+    // contar shorts inativos num portfólio long-only.
+    const ativas = moedas.filter((m: any) => m.ciclo_ativo);
     let total = 0;
-    for (const m of moedas) {
+    for (const m of ativas) {
       total += await nativeCloseSymbol(sb, portfolio, m, creds);
     }
     await sb.from("portfolios").update({
@@ -500,7 +518,7 @@ export async function nativeEquityGuard(
     }).eq("portfolio_id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "error",
-      mensagem: `[EQUITY GUARD] equity ${eq.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${moedas.length} moedas, pnl ${total.toFixed(2)}), kill_switch ATIVADO.`,
+      mensagem: `[EQUITY GUARD] equity ${eq.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${ativas.length} ${ativas.length === 1 ? "posição" : "posições"}, pnl ${total.toFixed(2)}), kill_switch ATIVADO.`,
     });
     equityCache.delete(portfolio.id);
     return true;
@@ -512,3 +530,4 @@ export async function nativeEquityGuard(
     return false;
   }
 }
+
