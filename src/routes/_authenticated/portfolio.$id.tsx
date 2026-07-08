@@ -759,7 +759,12 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
               {m.symbol}
             </Link>
             {m.lado_hint && m.lado_hint !== "auto" && (
-              <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)]">{m.lado_hint}</span>
+              <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)] inline-flex items-center gap-1">
+                {m.lado_hint}
+                <span className="mono text-[color:var(--fg-muted)]">
+                  ${m.lado_hint === "short" ? Number(cfg?.first_order_short_usd ?? 4).toFixed(2) : Number(cfg?.first_order_long_usd ?? 4).toFixed(2)}
+                </span>
+              </span>
             )}
             {m.recuperacao_ativa && (
               <span className="caps rounded-sm border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-1.5 py-0.5 text-[9px] text-[color:var(--accent-gold)] inline-flex items-center">
