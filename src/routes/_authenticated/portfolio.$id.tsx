@@ -243,7 +243,7 @@ function PortfolioPage() {
         )}
 
         <div className="mt-4 flex gap-2">
-          {p.parado ? (
+          {p.parado || p.kill_switch ? (
             <button onClick={doRetomar} className="flex flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
               <Play size={14} /> Retomar
             </button>
