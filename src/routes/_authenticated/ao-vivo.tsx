@@ -76,7 +76,7 @@ function AoVivo() {
     let mounted = true;
     (async () => {
       const [{ data: ps, error: pErr }, { data: est }] = await Promise.all([
-        supabase.from("portfolios").select("id, nome, execucao_modo, max_so_override, tp_pct_override, stop_loss_pct").order("nome"),
+        supabase.from("portfolios").select("id, nome, execucao_modo, max_so_override, tp_pct_override, stop_loss_pct").eq("ativo", true).order("nome"),
         supabase.from("config_estrategias").select("*"),
       ]);
       if (pErr) console.error("[ao-vivo] portfolios query:", pErr);
