@@ -43,10 +43,12 @@ const CUSTOM_META: CoinSetMeta = {
 const MIN_ORDER_USDT = SHARED_MIN;
 
 // Sugestões de moedas para modo custom.
+// União dos coin_sets do catálogo saneado — sem UNIUSDT (geo-bloqueado)
+// e com 1000SHIBUSDT (símbolo correto do perpetual da Bybit).
 const CUSTOM_SUGGESTIONS = [
   "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
-  "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "DOTUSDT",
-  "ATOMUSDT", "NEARUSDT", "UNIUSDT", "AAVEUSDT", "CRVUSDT",
+  "DOGEUSDT", "1000SHIBUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
+  "DOTUSDT", "ATOMUSDT", "NEARUSDT", "AAVEUSDT", "CRVUSDT",
 ];
 
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
