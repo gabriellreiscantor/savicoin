@@ -4,7 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
-import { ExecBadge } from "@/components/ExecBadge";
+import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
+import { PnlCalendarMini } from "@/components/PnlCalendar";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
 
