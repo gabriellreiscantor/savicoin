@@ -6,7 +6,7 @@ import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
-import { orcamentoMoeda } from "@/lib/estrategias";
+import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
 
