@@ -16,6 +16,7 @@ import {
   getOrderHistory,
   getPositionList,
   placeOrder,
+  safeJson,
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
