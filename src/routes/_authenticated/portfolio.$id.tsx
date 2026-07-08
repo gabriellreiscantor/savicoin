@@ -11,7 +11,7 @@ import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2 } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
