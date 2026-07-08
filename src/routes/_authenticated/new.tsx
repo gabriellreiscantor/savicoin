@@ -69,11 +69,20 @@ function effectivePosicao(modo: Modo | undefined, hedge: boolean): "long" | "sho
   return "long";
 }
 
-function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, posicao: "long" | "short" | "long+short"): number {
-  let sum = capital * (base_pct / 100);
-  for (let i = 1; i <= max_so; i++) sum += capital * (base_pct / 100) * Math.pow(mult_volume, i);
+// Default de 1ª ordem por moeda no wizard custom: nunca abaixo do mínimo da exchange.
+export function defaultFirstFor(symbol: string): number {
+  return Math.max(5, minOrderFor(symbol));
+}
+
+function calcPiorCasoPerCoin(firsts: number[], max_so: number, mult_volume: number, posicao: "long" | "short" | "long+short"): number {
   const sideMult = posicao === "long+short" ? 2 : 1;
-  return sum * nCoins * sideMult;
+  let total = 0;
+  for (const first of firsts) {
+    let s = first;
+    for (let i = 1; i <= max_so; i++) s += first * Math.pow(mult_volume, i);
+    total += s * sideMult;
+  }
+  return total;
 }
 
 function NewPortfolioWizard() {
