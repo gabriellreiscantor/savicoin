@@ -284,8 +284,9 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
       <div className="mt-4 flex items-end justify-between gap-4">
         <div>
           <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado</div>
-          <div className={`mono mt-0.5 text-2xl font-medium ${pnlColor(p.lucro_acumulado)}`}>
+          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline ${pnlColor(p.lucro_acumulado)}`}>
             {formatUsd(p.lucro_acumulado)}
+            <FakeChip modo={p.execucao_modo} className="self-center" />
           </div>
         </div>
       </div>
