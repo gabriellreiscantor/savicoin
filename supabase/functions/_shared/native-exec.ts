@@ -476,7 +476,11 @@ export async function nativeReconcile(
       reconcile_checked_at: new Date().toISOString(),
     }).eq("id", moeda.id);
   } catch (err) {
-    await panic(sb, portfolio, symbol, err);
+    if (isAuthError(err)) {
+      await panic(sb, portfolio, symbol, err);
+    } else {
+      await pauseCoin(sb, portfolio, moeda, `reconcile falhou: ${String(err instanceof Error ? err.message : err)}`);
+    }
   }
 }
 
