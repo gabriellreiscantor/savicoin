@@ -135,7 +135,8 @@ function NewPortfolioWizard() {
     setPerdaDiaPct(Number(p.perda_maxima_dia_pct));
     setMaxSoOv(p.max_so_override != null ? Number(p.max_so_override) : null);
     setTpPctOv(p.tp_pct_override != null ? Number(p.tp_pct_override) : null);
-    if (!nome) setNome(p.label.split("·")[0].trim());
+    // Nome é 100% do usuário — não auto-preencher (evita sobrescrever "LAB Faixa 2" → "Faixa 2").
+    // Se vazio no save, cai para o label do preset como fallback (ver salvar()).
   }
 
   const modoObj = modos.find((m) => m.modo === modo);
@@ -182,9 +183,10 @@ function NewPortfolioWizard() {
     try {
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) throw new Error("Sem sessão");
+      const nomeFinal = nome.trim() || (presets.find((x) => x.key === presetKey)?.label.split("·")[0].trim() ?? "Portfólio");
       const { data: p, error } = await supabase.from("portfolios").insert({
         user_id: user.user.id,
-        nome, capital_usd: capital, modo,
+        nome: nomeFinal, capital_usd: capital, modo,
         preset_key: presetKey && presetKey !== "custom" ? presetKey : null,
         hedge_mode: hedgeMode,
         // base_pct_override é legado do wizard antigo; o engine não lê base_pct.

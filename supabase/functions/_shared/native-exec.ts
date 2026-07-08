@@ -65,19 +65,81 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   return creds;
 }
 
+// Auth/creds errors da Bybit → derrubam o portfólio pro dry_run (defeito global).
+// Qualquer outro erro (símbolo delistado, geo-restrição, lotSize inválido, saldo
+// insuficiente) → pausa SÓ a moeda, portfólio continua rodando as demais.
+// Códigos retCode auth: 10003/10004/10005/10006/10007/10009 (sign, key, permission).
+function isAuthError(err: unknown, retCode?: number): boolean {
+  const authCodes = new Set([10003, 10004, 10005, 10006, 10007, 10009, 33004]);
+  if (retCode != null && authCodes.has(retCode)) return true;
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  return /invalid api|signature|permission denied|api key|apikey/i.test(msg);
+}
+
+async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
+  const msg = reason.slice(0, 300);
+  await sb.from("moedas_estado").update({
+    pausada: true,
+    erro: `NATIVE_REJECT: ${msg}`,
+  }).eq("id", moeda.id);
+  await sb.from("eventos_log").insert({
+    portfolio_id: portfolio.id, nivel: "warn",
+    mensagem: `[NATIVE ${moeda.symbol}] pausada · ${msg}. Demais moedas continuam operando.`,
+  });
+}
+
 async function panic(sb: SB, portfolio: any, symbol: string, err: unknown) {
   const msg = String(err instanceof Error ? err.message : err).slice(0, 300);
   credsCache.delete(portfolio.id);
   await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
   await sb.from("eventos_log").insert({
     portfolio_id: portfolio.id, nivel: "error",
-    mensagem: `[NATIVE ${symbol}] falha grave → execução voltou para simulação. ${msg}`,
+    mensagem: `[NATIVE ${symbol}] falha de credencial → portfólio inteiro voltou para simulação. ${msg}`,
   });
 }
 
 function bybitOk(res: any): boolean {
   return res && res.retCode === 0;
 }
+
+// ── Instruments info cache (público) ───────────────────────────────────────
+// Cada símbolo tem qtyStep, minOrderQty, minNotional próprios (SHIB=100, DOGE=1, BTC=0.001…).
+// Um round(x,6) genérico viola lotSize e a Bybit rejeita com 110017/110045.
+type InstrInfo = { qtyStep: number; minOrderQty: number; minNotional: number };
+const instrCache = new Map<string, { info: InstrInfo; ts: number }>();
+
+export async function getInstrumentInfo(env: BybitEnv, symbol: string): Promise<InstrInfo | null> {
+  const key = `${env}:${symbol}`;
+  const cached = instrCache.get(key);
+  if (cached && Date.now() - cached.ts < 6 * 3600_000) return cached.info;
+  try {
+    const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
+    const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
+    const row = j?.result?.list?.[0];
+    if (!row) return null;
+    const info: InstrInfo = {
+      qtyStep: parseFloat(row?.lotSizeFilter?.qtyStep ?? "0.001") || 0.001,
+      minOrderQty: parseFloat(row?.lotSizeFilter?.minOrderQty ?? "0") || 0,
+      minNotional: parseFloat(row?.lotSizeFilter?.minNotionalValue ?? "5") || 5,
+    };
+    instrCache.set(key, { info, ts: Date.now() });
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+// Arredonda qty PARA BAIXO no step do símbolo. Formata com precisão suficiente
+// pra representar o step (senão a Bybit ainda rejeita por casas decimais extras).
+function roundQtyToStep(qty: number, step: number): string {
+  if (!step || step <= 0) return qty.toFixed(3);
+  const rounded = Math.floor(qty / step) * step;
+  // decimais = número de casas do step (0.01→2, 100→0, 0.001→3).
+  const decimals = step >= 1 ? 0 : Math.max(0, -Math.floor(Math.log10(step)));
+  return rounded.toFixed(decimals);
+}
+
+
 
 // Hedge on Bybit: positionIdx 1=long, 2=short. One-way: positionIdx 0.
 function pIdxFor(portfolio: any, side: "long" | "short"): 0 | 1 | 2 {
@@ -126,7 +188,29 @@ export async function nativeOpenCycle(
   const isShort = side === "short";
   const positionIdx = pIdxFor(portfolio, side);
   const orderSide = isShort ? "Sell" : "Buy";
-  const qtyBase = (first_usd / price).toFixed(3);
+
+  // Resolve qtyStep/minOrderQty/minNotional POR SÍMBOLO. Se a Bybit não
+  // reconhecer o símbolo (SHIB delistado no linear, spot-only, etc.), pausa a moeda.
+  const instr = await getInstrumentInfo(creds.env, symbol);
+  if (!instr) {
+    await pauseCoin(sb, portfolio, moeda, `símbolo ${symbol} não disponível em ${creds.env} (instruments-info vazio)`);
+    return false;
+  }
+  const qtyBaseNum = first_usd / price;
+  const qtyBase = roundQtyToStep(qtyBaseNum, instr.qtyStep);
+  // Guard-rails de lotSize/minNotional ANTES de mandar pra Bybit — erro claro no feed
+  // em vez de rejeição críptica.
+  if (parseFloat(qtyBase) < instr.minOrderQty) {
+    await pauseCoin(sb, portfolio, moeda,
+      `1ª ordem $${first_usd} @ ${price} → qty ${qtyBase} < minOrderQty ${instr.minOrderQty}. Aumente first_order_usd desta moeda.`);
+    return false;
+  }
+  const notional = parseFloat(qtyBase) * price;
+  if (notional < instr.minNotional) {
+    await pauseCoin(sb, portfolio, moeda,
+      `notional $${notional.toFixed(2)} < minNotional $${instr.minNotional}. Aumente first_order_usd desta moeda.`);
+    return false;
+  }
 
   try {
     // 1) Market base
@@ -135,13 +219,17 @@ export async function nativeOpenCycle(
       symbol, side: orderSide, orderType: "Market",
       qty: qtyBase, positionIdx, orderLinkId: linkBase, timeInForce: "IOC",
     });
-    if (!bybitOk(resBase)) throw new Error(`base: ${resBase?.retMsg}`);
+    if (!bybitOk(resBase)) {
+      const err = new Error(`base: ${resBase?.retMsg}`);
+      if (isAuthError(err, resBase?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      await pauseCoin(sb, portfolio, moeda, `Bybit rejeitou base (retCode ${resBase?.retCode}): ${resBase?.retMsg}`);
+      return false;
+    }
 
-    // 2) TP nativo reduce-only (SL só se sl_usd não estiver definido → usamos SL % do portfólio)
+    // 2) TP nativo reduce-only
     const tpPct = Number(est.tp_pct) / 100;
     const tpPrice = isShort ? price * (1 - tpPct) : price * (1 + tpPct);
     const slPctPort = Number(portfolio.stop_loss_pct ?? 0) / 100;
-    // sl_usd é por posição, difícil traduzir para preço → só aplicamos SL nativo se houver SL %.
     const slPrice = slPctPort > 0
       ? (isShort ? price * (1 + slPctPort) : price * (1 - slPctPort))
       : undefined;
@@ -152,22 +240,36 @@ export async function nativeOpenCycle(
       stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
       tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
     });
-    if (!bybitOk(resTs)) throw new Error(`trading-stop: ${resTs?.retMsg}`);
+    if (!bybitOk(resTs)) {
+      const err = new Error(`trading-stop: ${resTs?.retMsg}`);
+      if (isAuthError(err, resTs?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      // Base já entrou — não pause a moeda; loga e segue. Reancoragem virá no reconcile.
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `[NATIVE ${symbol}] TP/SL nativo falhou (${resTs?.retMsg}). Reconcile vai tentar reancorar.`,
+      });
+    }
 
-    // 3) Camadas de safety como PostOnly limit (maker) — pré-postadas.
-    // Cada camada: preço = preco_medio ± trigger_pct; quantidade = valor_usd / preço.
+    // 3) Camadas de safety PostOnly (respeitando qtyStep)
     for (const g of grade) {
       const trigger = isShort
         ? price * (1 + g.trigger_pct / 100)
         : price * (1 - g.trigger_pct / 100);
-      const qty = (g.valor_usd / trigger).toFixed(3);
+      const qtyNum = g.valor_usd / trigger;
+      const qty = roundQtyToStep(qtyNum, instr.qtyStep);
+      if (parseFloat(qty) < instr.minOrderQty) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[NATIVE ${symbol}] SO ${g.idx} pulada · qty ${qty} < minOrderQty ${instr.minOrderQty}.`,
+        });
+        continue;
+      }
       const link = `sav-${moeda.id}-s${g.idx}-${Date.now()}`;
       const resLim = await placeOrder(creds, {
         symbol, side: orderSide, orderType: "Limit",
         qty, price: trigger.toPrecision(6),
         positionIdx, orderLinkId: link, timeInForce: "PostOnly",
       });
-      // 30208 = "Order not modified because postonly would take" — reprice? Por ora, ignora e loga.
       if (!bybitOk(resLim)) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
@@ -189,12 +291,16 @@ export async function nativeOpenCycle(
     }).eq("id", moeda.id);
     return true;
   } catch (err) {
-    await panic(sb, portfolio, symbol, err);
-    // best-effort: cancela ordens que possam ter ficado abertas.
+    if (isAuthError(err)) {
+      await panic(sb, portfolio, symbol, err);
+    } else {
+      await pauseCoin(sb, portfolio, moeda, String(err instanceof Error ? err.message : err));
+    }
     try { await cancelAll(creds, symbol); } catch { /* noop */ }
     return false;
   }
 }
+
 
 // Reconcilia posição em ciclo ativo: detecta fills de safety, TP ou SL.
 // Reancora TP/SL nativo no novo preço médio após fills, e reposta/mercadeia camadas
@@ -370,7 +476,11 @@ export async function nativeReconcile(
       reconcile_checked_at: new Date().toISOString(),
     }).eq("id", moeda.id);
   } catch (err) {
-    await panic(sb, portfolio, symbol, err);
+    if (isAuthError(err)) {
+      await panic(sb, portfolio, symbol, err);
+    } else {
+      await pauseCoin(sb, portfolio, moeda, `reconcile falhou: ${String(err instanceof Error ? err.message : err)}`);
+    }
   }
 }
 

@@ -161,7 +161,7 @@ function PortfolioPage() {
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="caps text-[14px]">{p.nome}</h1>
+            <EditableName value={p.nome} onSave={(v: string) => patchPortfolio({ nome: v }, { nome: v })} />
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <ExecBadge modo={p.execucao_modo} />
               <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
@@ -355,6 +355,45 @@ function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolea
     </button>
   );
 }
+
+// Nome do portfólio editável inline no header. Clique → input; Enter/blur salva; Esc cancela.
+// Fonte da verdade: portfolios.nome. Persistência via patchPortfolio (com optimistic update).
+function EditableName({ value, onSave }: { value: string; onSave: (v: string) => Promise<void> | void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
+  async function commit() {
+    const v = draft.trim();
+    setEditing(false);
+    if (!v || v === value) { setDraft(value); return; }
+    await onSave(v);
+  }
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+          if (e.key === "Escape") { setDraft(value); setEditing(false); }
+        }}
+        className="caps text-[14px] bg-[color:var(--background)] border border-[color:var(--accent-gold)] rounded-sm px-1.5 py-0.5 outline-none min-w-[10ch]"
+      />
+    );
+  }
+  return (
+    <button
+      onClick={() => setEditing(true)}
+      className="caps text-[14px] text-left hover:text-[color:var(--accent-gold)] transition"
+      title="Clique para renomear"
+    >
+      {value}
+    </button>
+  );
+}
+
 
 type Cred = { id: string; label: string; env: string; api_key_masked: string };
 
