@@ -1,0 +1,4 @@
+# Troque bybit-proxy.meudominio.tld pelo seu subdomínio real.
+bybit-proxy.meudominio.tld {
+  reverse_proxy proxy:8080
+}

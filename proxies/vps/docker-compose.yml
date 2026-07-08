@@ -1,0 +1,31 @@
+# Fallback rodando na sua VPS (região à sua escolha).
+# Uso:
+#   1. escolha uma VPS numa região aceita pela Bybit (Hetzner FSN, OVH, DO)
+#   2. aponte um subdomínio (ex. bybit-proxy.meudominio.tld) para o IP
+#   3. crie .env com PROXY_AUTH=<mesma string do BYBIT_PROXY_AUTH>
+#   4. `docker compose up -d`
+#   5. setar BYBIT_PROXY_URL=https://bybit-proxy.meudominio.tld
+#
+# Caddy termina TLS (Let's Encrypt automático) e faz reverse-proxy para o
+# container node que espelha o mesmo contrato do Worker.
+services:
+  proxy:
+    build: .
+    restart: unless-stopped
+    environment:
+      - PROXY_AUTH=${PROXY_AUTH}
+    expose:
+      - "8080"
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
