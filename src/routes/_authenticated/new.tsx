@@ -200,14 +200,17 @@ function NewPortfolioWizard() {
       const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
       if (e2) throw e2;
       // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
-      const cfgs = symbols.map((symbol) => ({
-        portfolio_id: p.id, symbol,
-        posicao: posicaoEfetiva,
-        estrategia: "ai",
-        first_order_long_usd: 4, first_order_short_usd: 4,
-        alavancagem: 2, sl_usd: null,
-        dobrar_long: false, dobrar_short: false,
-      }));
+      const cfgs = symbols.map((symbol) => {
+        const first = defaultFirstFor(symbol);
+        return {
+          portfolio_id: p.id, symbol,
+          posicao: posicaoEfetiva,
+          estrategia: "ai",
+          first_order_long_usd: first, first_order_short_usd: first,
+          alavancagem: 2, sl_usd: null,
+          dobrar_long: false, dobrar_short: false,
+        };
+      });
       const { error: e3 } = await supabase.from("moedas_config").insert(cfgs);
       if (e3) throw e3;
 
