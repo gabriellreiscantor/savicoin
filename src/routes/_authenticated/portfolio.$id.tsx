@@ -795,13 +795,21 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
             <span>sl {m.stops}</span>
           </div>
         </div>
-        <div className="text-right">
-          {pnlUsd != null && (
-            <div className={`mono text-sm font-medium ${pnlColor(pnlUsd)}`}>{formatUsd(pnlUsd)}</div>
-          )}
-          {pnlPct != null && (
-            <div className={`mono text-[10px] ${pnlColor(pnlUsd)}`}>{pnlPct.toFixed(2)}%</div>
-          )}
+        <div className="flex items-start gap-2">
+          <div className="text-right">
+            {pnlUsd != null && (
+              <div className={`mono text-sm font-medium ${pnlColor(pnlUsd)}`}>{formatUsd(pnlUsd)}</div>
+            )}
+            {pnlPct != null && (
+              <div className={`mono text-[10px] ${pnlColor(pnlUsd)}`}>{pnlPct.toFixed(2)}%</div>
+            )}
+          </div>
+          <Link to="/portfolio/$id/coin/$symbol" params={{ id: portfolioId, symbol: m.symbol }}
+            title="Configurar moeda (1ª ordem, estratégia, alavancagem, SL, dobrar)"
+            aria-label={`Configurar ${m.symbol}`}
+            className="shrink-0 rounded-[6px] border border-[color:var(--border)] p-1.5 text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
+            <Settings size={12} />
+          </Link>
         </div>
       </div>
 
