@@ -8,7 +8,7 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Credenciais Bybit · Savini DCA" },
+      { title: "Credenciais Bybit · SaviCoin" },
       { name: "description", content: "Gerencie chaves de API da Bybit por ambiente (testnet obrigatório para começar)." },
     ],
   }),

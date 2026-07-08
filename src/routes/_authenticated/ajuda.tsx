@@ -4,7 +4,7 @@ import { GLOSSARY } from "@/lib/glossary";
 export const Route = createFileRoute("/_authenticated/ajuda")({
   ssr: false,
   component: AjudaPage,
-  head: () => ({ meta: [{ title: "Glossário — Savini DCA Cloud" }] }),
+  head: () => ({ meta: [{ title: "Glossário — SaviCoin" }] }),
 });
 
 function AjudaPage() {

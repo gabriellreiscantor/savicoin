@@ -26,7 +26,7 @@ function AuthedLayout() {
             <span className="flex h-7 w-7 rotate-45 items-center justify-center border border-[color:var(--accent-gold)]">
               <span className="-rotate-45 font-display text-[13px] font-semibold text-[color:var(--accent-gold)]">S</span>
             </span>
-            <span className="caps text-[11px]">savini dca</span>
+            <span className="caps text-[11px]">savicoin</span>
           </Link>
           <button onClick={signOut} className="flex items-center gap-1.5 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
             <LogOut size={13} /> Sair
