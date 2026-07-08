@@ -15,6 +15,7 @@ function HistoryPage() {
   const [ordens, setOrdens] = useState<any[]>([]);
   const [eventos, setEventos] = useState<any[]>([]);
   const [filtro, setFiltro] = useState<string>("all");
+  const [modoFiltro, setModoFiltro] = useState<"all" | "real" | "fake">("all");
 
   useEffect(() => {
     async function load() {
