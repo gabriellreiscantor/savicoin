@@ -11,7 +11,7 @@ import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -174,6 +174,7 @@ function PortfolioPage() {
               )}
             </div>
           </div>
+          <PortfolioMenu portfolio={p} moedas={moedas} onDone={() => navigate({ to: "/dashboard" })} />
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
@@ -393,6 +394,131 @@ function EditableName({ value, onSave }: { value: string; onSave: (v: string) =>
     </button>
   );
 }
+
+// Menu ⋮ com ações destrutivas: arquivar (soft, ativo=false) e excluir (hard, exige nome digitado).
+// Excluir só é permitido sem posições abertas (nenhuma moeda com ciclo_ativo). Preserva ordens_log/eventos_log.
+function PortfolioMenu({ portfolio, moedas, onDone }: { portfolio: any; moedas: any[]; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [delOpen, setDelOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDoc() { setOpen(false); }
+    document.addEventListener("click", onDoc);
+    return () => document.removeEventListener("click", onDoc);
+  }, [open]);
+
+  const hasOpenPositions = moedas.some((m) => m.ciclo_ativo);
+
+  async function doArchive() {
+    setOpen(false);
+    if (!(await confirm({
+      title: "Arquivar portfólio?",
+      description: "O portfólio some do dashboard e o motor deixa de operá-lo. Histórico e ordens são preservados. Você pode reativar depois no banco.",
+      confirmText: "Arquivar",
+    }))) return;
+    const { error } = await (supabase as any).from("portfolios").update({ ativo: false, kill_switch: true }).eq("id", portfolio.id);
+    if (error) { toast.error(error.message); return; }
+    toast.success("Portfólio arquivado");
+    onDone();
+  }
+
+  function askDelete() {
+    setOpen(false);
+    if (hasOpenPositions) {
+      toast.error("Feche todas as posições antes de excluir.");
+      return;
+    }
+    setTyped("");
+    setDelOpen(true);
+  }
+
+  async function doDelete() {
+    if (typed !== portfolio.nome) return;
+    setBusy(true);
+    try {
+      // ordem: filhos primeiro, portfólio por último. ordens_log e eventos_log ficam órfãos (histórico).
+      await (supabase as any).from("moedas_estado").delete().eq("portfolio_id", portfolio.id);
+      await (supabase as any).from("moedas_config").delete().eq("portfolio_id", portfolio.id);
+      const { error } = await (supabase as any).from("portfolios").delete().eq("id", portfolio.id);
+      if (error) throw error;
+      toast.success("Portfólio excluído");
+      setDelOpen(false);
+      onDone();
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao excluir");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="rounded-[8px] border border-[color:var(--border)] p-1.5 text-[color:var(--fg-secondary)] hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]"
+        aria-label="Mais ações"
+      >
+        <MoreVertical size={16} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-40 w-52 overflow-hidden rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] shadow-lg">
+          <button
+            onClick={doArchive}
+            className="flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] text-[color:var(--foreground)] hover:bg-[color:var(--surface-muted)]"
+          >
+            <Archive size={13} /> Arquivar
+          </button>
+          <button
+            onClick={askDelete}
+            className="flex w-full items-center gap-2 border-t border-[color:var(--hairline)] px-3 py-2 text-left text-[12px] text-[color:var(--loss)] hover:bg-[color:var(--loss)]/10"
+          >
+            <Trash2 size={13} /> Excluir…
+          </button>
+        </div>
+      )}
+
+      {delOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={() => setDelOpen(false)}>
+          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--card)] p-5 space-y-3">
+            <div className="flex items-center gap-2 text-[color:var(--loss)]">
+              <Trash2 size={18} />
+              <div className="font-display text-[15px]">Excluir portfólio</div>
+            </div>
+            <p className="text-[12px] text-[color:var(--fg-secondary)]">
+              Isso apaga o portfólio e todas as configurações/estados de moedas. Ordens e eventos ficam preservados como histórico órfão. Não pode ser desfeito.
+            </p>
+            <div>
+              <label className="text-[11px] text-[color:var(--fg-secondary)]">
+                Para confirmar, digite o nome exato: <b className="text-[color:var(--loss)] mono">{portfolio.nome}</b>
+              </label>
+              <input
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                className="mt-1 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[13px]"
+                autoFocus
+              />
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button onClick={() => setDelOpen(false)} className="flex-1 rounded-[8px] border border-[color:var(--border)] py-2 text-[12px]">Cancelar</button>
+              <button
+                onClick={doDelete}
+                disabled={typed !== portfolio.nome || busy}
+                className="flex-1 rounded-[8px] bg-[color:var(--loss)] py-2 text-[12px] text-white disabled:opacity-40"
+              >
+                {busy ? "Excluindo…" : "Excluir"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 
 
 type Cred = { id: string; label: string; env: string; api_key_masked: string };

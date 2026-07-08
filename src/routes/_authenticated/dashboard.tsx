@@ -35,7 +35,7 @@ function DashboardPage() {
 
   async function loadAll() {
     const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }] = await Promise.all([
-      supabase.from("portfolios").select("*").order("created_at", { ascending: false }),
+      supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
       supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short"),
