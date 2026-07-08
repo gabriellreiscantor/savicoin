@@ -16,6 +16,7 @@ import {
   getOrderHistory,
   getPositionList,
   placeOrder,
+  safeJson,
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
@@ -100,7 +101,7 @@ async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 
       "X-BAPI-SIGN": sign,
     },
   });
-  const j = await res.json();
+  const j = await safeJson(res, `position/list ${creds.env} ${symbol}`);
   const list: any[] = j?.result?.list ?? [];
   return list.find((p) => Number(p.positionIdx) === positionIdx) ?? list[0] ?? null;
 }
@@ -289,7 +290,7 @@ export async function nativeReconcile(
       const [openRes, histRes, tickRes] = await Promise.all([
         getOpenOrders(creds, symbol).catch(() => null),
         getOrderHistory(creds, symbol).catch(() => null),
-        fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()).catch(() => null),
+        fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers ${creds.env} ${symbol}`)).catch(() => null),
       ]);
       const openIds = new Set<string>(
         ((openRes?.result?.list ?? []) as any[]).map((o) => String(o.orderLinkId)).filter(Boolean),

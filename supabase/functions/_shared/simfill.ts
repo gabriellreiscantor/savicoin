@@ -1,5 +1,6 @@
 // V4 · B1 — Fills simulados a partir do kline entre ticks, não do preço instantâneo.
 // Bybit v5 klines vêm em ORDEM DECRESCENTE do timestamp. Invertemos p/ cronológica.
+import { safeJson } from "./bybit-client.ts";
 
 export type SimCandle = { ts: number; open: number; high: number; low: number; close: number };
 
@@ -8,7 +9,7 @@ export async function getKlines1m(symbol: string, sinceMs: number, host = "https
   const r = await fetch(
     `${host}/v5/market/kline?category=linear&symbol=${symbol}&interval=1&limit=${spanMin}`,
   );
-  const j = await r.json();
+  const j = await safeJson(r, `public kline1m ${symbol}`);
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
     ts: parseInt(c[0]),
