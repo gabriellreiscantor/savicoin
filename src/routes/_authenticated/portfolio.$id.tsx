@@ -325,6 +325,18 @@ function PortfolioPage() {
           ))}
         </div>
       </section>
+
+      {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log) */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="caps text-[12px] flex items-center gap-1.5">
+            calendário de ganhos
+            {p.execucao_modo !== "mainnet" && <FakeChip modo={p.execucao_modo} />}
+          </h2>
+          <InfoTip text="PnL fechado por dia. Verde = lucro, vermelho = prejuízo. A intensidade da cor indica a magnitude no mês exibido." />
+        </div>
+        <PnlCalendarMonth ordens={ordensCal} />
+      </section>
     </div>
   );
 }
