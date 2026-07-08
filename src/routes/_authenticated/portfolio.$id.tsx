@@ -761,7 +761,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
             {m.lado_hint && m.lado_hint !== "auto" && (
               <span className="caps rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[9px] text-[color:var(--fg-secondary)] inline-flex items-center gap-1">
                 {m.lado_hint}
-                <span className="mono text-[color:var(--fg-muted)]">
+                <span className="mono text-[color:var(--accent-gold)]">
                   ${m.lado_hint === "short" ? Number(cfg?.first_order_short_usd ?? 4).toFixed(2) : Number(cfg?.first_order_long_usd ?? 4).toFixed(2)}
                 </span>
               </span>
@@ -781,7 +781,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
             {m.ciclo_ativo && (
               <span className={`caps rounded-sm border px-1.5 py-0.5 text-[9px] inline-flex items-center gap-1 ${m.lado === "short" ? "border-[color:var(--info)]/40 text-[color:var(--info)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"}`}>
                 {m.lado}
-                <span className="mono opacity-80">
+                <span className="mono text-[color:var(--foreground)]">
                   ${m.lado === "short" ? Number(cfg?.first_order_short_usd ?? 4).toFixed(2) : Number(cfg?.first_order_long_usd ?? 4).toFixed(2)}
                 </span>
               </span>
