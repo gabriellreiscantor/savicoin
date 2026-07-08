@@ -199,7 +199,7 @@ export function getOrderHistory(creds: BybitCreds, symbol: string) {
 
 // Consulta funding rate atual + próximo pagamento (público, sem assinatura).
 export async function getFundingInfo(env: BybitEnv, symbol: string) {
-  const r = await fetch(`${HOSTS[env]}/v5/market/tickers?category=linear&symbol=${symbol}`);
+  const r = await bybitFetch(env, `/v5/market/tickers?category=linear&symbol=${symbol}`);
   const j = await safeJson(r, `public tickers ${env} ${symbol}`);
   const row = j?.result?.list?.[0];
   return {
