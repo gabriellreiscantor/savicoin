@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { Radar, ArrowUp, ArrowDown } from "lucide-react";
-import { ExecBadge, FakeChip, type ExecMode } from "@/components/ExecBadge";
+import { Radar, ArrowUp, ArrowDown, Check, AlertTriangle } from "lucide-react";
+import { ExecBadge, FakeChip, isReal, type ExecMode } from "@/components/ExecBadge";
+import { camadasTotais, type Estrategia } from "@/lib/estrategias";
 
 export const Route = createFileRoute("/_authenticated/ao-vivo")({
   ssr: false,
@@ -24,8 +25,20 @@ type Snap = {
   updated_at: string;
 };
 
-type Portfolio = { id: string; nome: string; execucao_modo: ExecMode; rsi_entrada?: number | null };
+type Portfolio = { id: string; nome: string; execucao_modo: ExecMode; rsi_entrada?: number | null; max_so_override: number | null; tp_pct_override: number | null; stop_loss_pct: number };
 type Evento = { id: string; portfolio_id: string; nivel: string; mensagem: string; created_at: string };
+
+type Moeda = {
+  id: string; portfolio_id: string; symbol: string;
+  ciclo_ativo: boolean; lado: string | null;
+  preco_medio: number | null; qtd_total: number | null; so_usadas: number;
+  grade: any[] | null;
+  reconcile_status: string | null; reconcile_note: string | null; reconcile_checked_at: string | null;
+  last_tick_at: string | null;
+};
+
+type MoedaCfg = { portfolio_id: string; symbol: string; estrategia: string; sl_usd: number | null };
+type BaseOrdem = { portfolio_id: string; symbol: string; lado: string | null; preco: number | null; created_at: string };
 
 function fmtAgo(iso: string): string {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
@@ -39,6 +52,10 @@ function AoVivo() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [snaps, setSnaps] = useState<Snap[]>([]);
   const [eventos, setEventos] = useState<Evento[]>([]);
+  const [moedas, setMoedas] = useState<Moeda[]>([]);
+  const [cfgs, setCfgs] = useState<MoedaCfg[]>([]);
+  const [bases, setBases] = useState<BaseOrdem[]>([]);
+  const [estMap, setEstMap] = useState<Map<string, Estrategia>>(new Map());
   const [tick, setTick] = useState(0);
 
   // atualiza labels "há Xs" a cada 1s
@@ -50,27 +67,34 @@ function AoVivo() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const { data: ps, error: pErr } = await supabase
-        .from("portfolios")
-        .select("id, nome, execucao_modo")
-        .order("nome");
+      const [{ data: ps, error: pErr }, { data: est }] = await Promise.all([
+        supabase.from("portfolios").select("id, nome, execucao_modo, max_so_override, tp_pct_override, stop_loss_pct").order("nome"),
+        supabase.from("config_estrategias").select("*"),
+      ]);
       if (pErr) console.error("[ao-vivo] portfolios query:", pErr);
       if (!mounted) return;
       setPortfolios((ps as any) ?? []);
+      setEstMap(new Map(((est as any[]) ?? []).map((e) => [e.estrategia, e as Estrategia])));
       const ids = (ps ?? []).map((p: any) => p.id);
       if (ids.length === 0) return;
-      const [{ data: sn }, { data: ev }] = await Promise.all([
+      const [{ data: sn }, { data: ev }, { data: me }, { data: mc }, { data: ord }] = await Promise.all([
         supabase.from("tick_snapshot").select("*").in("portfolio_id", ids),
-        supabase
-          .from("eventos_log")
+        supabase.from("eventos_log")
           .select("id, portfolio_id, nivel, mensagem, created_at")
-          .in("portfolio_id", ids)
-          .order("created_at", { ascending: false })
-          .limit(20),
+          .in("portfolio_id", ids).order("created_at", { ascending: false }).limit(20),
+        supabase.from("moedas_estado")
+          .select("id, portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total, so_usadas, grade, reconcile_status, reconcile_note, reconcile_checked_at, last_tick_at")
+          .in("portfolio_id", ids),
+        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, sl_usd").in("portfolio_id", ids),
+        supabase.from("ordens_log").select("portfolio_id, symbol, lado, preco, created_at")
+          .in("portfolio_id", ids).eq("tipo", "base").order("created_at", { ascending: false }).limit(200),
       ]);
       if (!mounted) return;
       setSnaps((sn as any) ?? []);
       setEventos((ev as any) ?? []);
+      setMoedas((me as any) ?? []);
+      setCfgs((mc as any) ?? []);
+      setBases((ord as any) ?? []);
     })();
 
     const chSnap = supabase
@@ -81,9 +105,20 @@ function AoVivo() {
         setSnaps((prev) => {
           const i = prev.findIndex((r) => r.portfolio_id === row.portfolio_id && r.symbol === row.symbol);
           if (i < 0) return [...prev, row];
-          const cp = prev.slice();
-          cp[i] = row;
-          return cp;
+          const cp = prev.slice(); cp[i] = row; return cp;
+        });
+      })
+      .subscribe();
+
+    const chMe = supabase
+      .channel("live-moedas")
+      .on("postgres_changes", { event: "*", schema: "public", table: "moedas_estado" }, (p: any) => {
+        const row = p.new as Moeda;
+        if (!row) return;
+        setMoedas((prev) => {
+          const i = prev.findIndex((r) => r.id === row.id);
+          if (i < 0) return [...prev, row];
+          const cp = prev.slice(); cp[i] = row; return cp;
         });
       })
       .subscribe();
@@ -100,6 +135,7 @@ function AoVivo() {
     return () => {
       mounted = false;
       supabase.removeChannel(chSnap);
+      supabase.removeChannel(chMe);
       supabase.removeChannel(chEv);
     };
   }, []);
@@ -208,7 +244,231 @@ function AoVivo() {
           </div>
         </aside>
       </div>
+
+      <PositionsPanel
+        portfolios={portfolios}
+        moedas={moedas}
+        cfgs={cfgs}
+        bases={bases}
+        snaps={snaps}
+        estMap={estMap}
+      />
     </div>
+  );
+}
+
+// ============================================================================
+// Painel POSIÇÕES · tabela estilo Bybit com ciclos ativos dos dois portfólios.
+// Read-only; PnL flutuante recalculado com o preço vivo do tick_snapshot.
+// ============================================================================
+
+type Row = {
+  key: string;
+  portfolio: Portfolio;
+  moeda: Moeda;
+  cfg: MoedaCfg | undefined;
+  est: Estrategia | undefined;
+  basePrice: number | null;
+  livePrice: number | null;
+};
+
+function PositionsPanel({
+  portfolios, moedas, cfgs, bases, snaps, estMap,
+}: {
+  portfolios: Portfolio[];
+  moedas: Moeda[];
+  cfgs: MoedaCfg[];
+  bases: BaseOrdem[];
+  snaps: Snap[];
+  estMap: Map<string, Estrategia>;
+}) {
+  const rows: Row[] = useMemo(() => {
+    const cfgMap = new Map(cfgs.map((c) => [`${c.portfolio_id}:${c.symbol}`, c]));
+    const snapMap = new Map(snaps.map((s) => [`${s.portfolio_id}:${s.symbol}`, s]));
+    const pMap = new Map(portfolios.map((p) => [p.id, p]));
+
+    // Última base por (portfolio, symbol, lado) — bases já vem DESC.
+    const baseMap = new Map<string, number>();
+    for (const b of bases) {
+      const k = `${b.portfolio_id}:${b.symbol}:${b.lado ?? ""}`;
+      if (!baseMap.has(k) && b.preco != null) baseMap.set(k, Number(b.preco));
+    }
+
+    return moedas
+      .filter((m) => m.ciclo_ativo)
+      .map((m): Row | null => {
+        const p = pMap.get(m.portfolio_id);
+        if (!p) return null;
+        const cfg = cfgMap.get(`${m.portfolio_id}:${m.symbol}`);
+        const est = cfg ? estMap.get(cfg.estrategia) : undefined;
+        const snap = snapMap.get(`${m.portfolio_id}:${m.symbol}`);
+        const baseKey = `${m.portfolio_id}:${m.symbol}:${m.lado ?? ""}`;
+        const basePrice = baseMap.get(baseKey) ?? (m.so_usadas === 0 ? Number(m.preco_medio) : null);
+        return {
+          key: m.id, portfolio: p, moeda: m, cfg, est,
+          basePrice: basePrice != null && Number.isFinite(basePrice) ? basePrice : null,
+          livePrice: snap?.price != null ? Number(snap.price) : null,
+        };
+      })
+      .filter((r): r is Row => r !== null)
+      .sort((a, b) => a.portfolio.nome.localeCompare(b.portfolio.nome) || a.moeda.symbol.localeCompare(b.moeda.symbol));
+  }, [moedas, cfgs, bases, snaps, estMap, portfolios]);
+
+  return (
+    <section className="mt-6">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)]" style={{ letterSpacing: "0.15em" }}>posições</span>
+        <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
+      </div>
+      {rows.length === 0 ? (
+        <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-6 text-center text-[12px] text-[color:var(--fg-secondary)]">
+          Nenhuma posição aberta — os robôs estão aguardando ponto de entrada.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
+          <table className="min-w-[980px] w-full text-[11.5px]">
+            <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
+              <tr className="text-left">
+                <Th>Moeda</Th>
+                <Th className="text-right">Tamanho</Th>
+                <Th className="text-right">Entrada</Th>
+                <Th className="text-right">Preço médio</Th>
+                <Th className="text-right">TP</Th>
+                <Th className="text-right">SL</Th>
+                <Th className="text-center">Camadas</Th>
+                <Th className="text-right">PnL flutuante</Th>
+                <Th className="text-center">Bybit</Th>
+                <Th>Portfólio</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => <PositionRow key={r.key} row={r} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Th({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <th className={`px-3 py-2 caps text-[9px] font-medium ${className}`}>{children}</th>;
+}
+function Td({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-3 py-2 align-middle ${className}`}>{children}</td>;
+}
+
+function fmtPrice(n: number | null | undefined, digits = 6): string {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  return Number(n).toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+function fmtUsd(n: number | null | undefined, digits = 2): string {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  const v = Number(n);
+  const sign = v > 0 ? "+" : v < 0 ? "−" : "";
+  return `${sign}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+function PositionRow({ row }: { row: Row }) {
+  const { portfolio, moeda, cfg, est, basePrice, livePrice } = row;
+  const isShort = moeda.lado === "short";
+  const avg = Number(moeda.preco_medio ?? 0);
+  const qty = Number(moeda.qtd_total ?? 0);
+  const notional = livePrice && qty ? livePrice * qty : null;
+
+  const tpPct = portfolio.tp_pct_override != null ? Number(portfolio.tp_pct_override) : (est ? Number(est.tp_pct) : null);
+  const tpPrice = tpPct != null && avg > 0 ? (isShort ? avg * (1 - tpPct / 100) : avg * (1 + tpPct / 100)) : null;
+
+  const slUsd = cfg?.sl_usd != null ? Number(cfg.sl_usd) : null;
+  const slPrice = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
+    ? (isShort ? avg + slUsd / qty : avg - slUsd / qty)
+    : null;
+
+  const totalCamadas = est ? camadasTotais(est, portfolio.max_so_override) : (Array.isArray(moeda.grade) ? moeda.grade.length + 1 : null);
+  const usadas = (moeda.so_usadas ?? 0) + 1; // base conta como camada 1
+
+  // PnL flutuante = (livePrice - avg) × qty para long; invertido para short.
+  const pnlUsd = livePrice != null && avg > 0 && qty > 0
+    ? (isShort ? (avg - livePrice) : (livePrice - avg)) * qty
+    : null;
+  const pnlPct = livePrice != null && avg > 0
+    ? (isShort ? (avg - livePrice) / avg : (livePrice - avg) / avg) * 100
+    : null;
+  const pnlColor = pnlUsd == null ? "text-[color:var(--fg-secondary)]"
+    : pnlUsd > 0 ? "text-[color:var(--profit)]"
+    : pnlUsd < 0 ? "text-[color:var(--loss)]"
+    : "text-[color:var(--fg-secondary)]";
+
+  const isNative = portfolio.execucao_modo === "testnet" || portfolio.execucao_modo === "mainnet";
+  const reconciled = moeda.reconcile_status === "synced";
+  const drifted = moeda.reconcile_status === "drift";
+
+  return (
+    <tr className="border-t border-[color:var(--border)]/60 hover:bg-[color:var(--background)]/40">
+      <Td>
+        <div className="flex items-center gap-1.5">
+          <span className="caps text-[11px]">{moeda.symbol}</span>
+          <span className={`inline-flex items-center rounded-sm border px-1 py-[1px] caps text-[8.5px] leading-none ${
+            isShort
+              ? "border-[color:var(--loss)]/40 text-[color:var(--loss)]"
+              : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"
+          }`}>
+            {isShort ? "short" : "long"}
+          </span>
+        </div>
+      </Td>
+      <Td className="text-right font-mono tabular">
+        <div>{qty > 0 ? qty.toLocaleString("en-US", { maximumFractionDigits: 4 }) : "—"}</div>
+        <div className="text-[9.5px] text-[color:var(--fg-secondary)]">
+          {notional != null ? `$${notional.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "—"}
+        </div>
+      </Td>
+      <Td className="text-right font-mono tabular">{basePrice != null ? fmtPrice(basePrice) : "—"}</Td>
+      <Td className="text-right font-mono tabular">{avg > 0 ? fmtPrice(avg) : "—"}</Td>
+      <Td className="text-right font-mono tabular text-[color:var(--profit)]/90">{tpPrice != null ? fmtPrice(tpPrice) : "—"}</Td>
+      <Td className="text-right font-mono tabular text-[color:var(--loss)]/90">{slPrice != null ? fmtPrice(slPrice) : "—"}</Td>
+      <Td className="text-center tabular">
+        {totalCamadas != null ? `${usadas}/${totalCamadas}` : "—"}
+      </Td>
+      <Td className={`text-right font-mono tabular ${pnlColor}`}>
+        <div>{fmtUsd(pnlUsd)}</div>
+        <div className="text-[9.5px] opacity-80">
+          {pnlPct != null ? `${pnlPct > 0 ? "+" : pnlPct < 0 ? "−" : ""}${Math.abs(pnlPct).toFixed(2)}%` : "—"}
+        </div>
+      </Td>
+      <Td className="text-center">
+        {!isNative ? (
+          <span className="text-[10px] text-[color:var(--fg-secondary)]/60">—</span>
+        ) : reconciled ? (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/40 text-emerald-400"
+            title={moeda.reconcile_checked_at ? `Sincronizado com a Bybit · há ${fmtAgo(moeda.reconcile_checked_at)}` : "Sincronizado com a Bybit"}
+          >
+            <Check size={12} />
+          </span>
+        ) : drifted ? (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--accent-gold)]/60 text-[color:var(--accent-gold)]"
+            title={`Divergência local × Bybit${moeda.reconcile_note ? ` · ${moeda.reconcile_note}` : ""}`}
+          >
+            <AlertTriangle size={12} />
+          </span>
+        ) : (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+            title="Ainda não conferido nesta sessão"
+          >
+            ·
+          </span>
+        )}
+      </Td>
+      <Td>
+        <div className="flex items-center gap-1">
+          <span className="text-[10.5px] text-[color:var(--fg-secondary)]">{portfolio.nome}</span>
+          {!isReal(portfolio.execucao_modo) && <FakeChip modo={portfolio.execucao_modo} />}
+        </div>
+      </Td>
+    </tr>
   );
 }
 

@@ -217,6 +217,24 @@ export async function nativeReconcile(
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
     const localQty = Number(moeda.qtd_total ?? 0);
+    const localAvg = Number(moeda.preco_medio ?? 0);
+
+    // Reconcile-diff (para o painel POSIÇÕES do AO VIVO).
+    // Compara size e avgPrice ANTES de sync-lo pro estado local; drift aparece
+    // por 1 tick e some no próximo se a Bybit não mostrar novos fills.
+    let reconcileStatus: "synced" | "drift" = "synced";
+    let reconcileNote: string | null = null;
+    if (localQty > 0 && size > 0) {
+      const qtyDelta = size - localQty;
+      const avgPctDelta = localAvg > 0 ? ((avgPrice - localAvg) / localAvg) * 100 : 0;
+      if (Math.abs(qtyDelta) > 1e-9 || Math.abs(avgPctDelta) > 0.01) {
+        reconcileStatus = "drift";
+        reconcileNote =
+          `size Bybit=${size} vs local=${localQty} (Δ${qtyDelta.toFixed(6)})` +
+          (avgPrice ? ` · avg Bybit=${avgPrice.toFixed(6)} vs local=${localAvg.toFixed(6)} (${avgPctDelta.toFixed(3)}%)` : "");
+      }
+    }
+
 
     // Ciclo fechou (TP ou SL nativo bateu).
     if (size === 0 && localQty > 0) {
@@ -344,6 +362,13 @@ export async function nativeReconcile(
     if (gradeMutated) {
       await sb.from("moedas_estado").update({ grade }).eq("id", moeda.id);
     }
+
+    // Marca o resultado da conferência (verde/âmbar no painel POSIÇÕES).
+    await sb.from("moedas_estado").update({
+      reconcile_status: reconcileStatus,
+      reconcile_note: reconcileNote,
+      reconcile_checked_at: new Date().toISOString(),
+    }).eq("id", moeda.id);
   } catch (err) {
     await panic(sb, portfolio, symbol, err);
   }
