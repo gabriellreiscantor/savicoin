@@ -57,7 +57,7 @@ function AuthPage() {
           <div className="mx-auto mb-4 flex h-14 w-14 rotate-45 items-center justify-center border border-[color:var(--accent-gold)]">
             <span className="-rotate-45 font-display text-2xl font-semibold text-[color:var(--accent-gold)]">S</span>
           </div>
-          <h1 className="caps text-lg" style={{ letterSpacing: "0.15em" }}>Savini DCA</h1>
+          <h1 className="caps text-lg" style={{ letterSpacing: "0.15em" }}>SaviCoin</h1>
           <p className="mt-2 text-[13px] text-[color:var(--fg-secondary)]">Motor de trading autônomo · 24/7</p>
         </div>
 
