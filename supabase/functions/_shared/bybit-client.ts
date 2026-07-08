@@ -69,8 +69,8 @@ async function signedRequest(
     : JSON.stringify(params);
   const preSign = ts + creds.api_key + recvWindow + bodyOrQuery;
   const sign = await hmacSha256Hex(creds.api_secret, preSign);
-  const url = HOSTS[creds.env] + path + (method === "GET" && bodyOrQuery ? `?${bodyOrQuery}` : "");
-  const res = await fetch(url, {
+  const pathWithQuery = path + (method === "GET" && bodyOrQuery ? `?${bodyOrQuery}` : "");
+  const res = await bybitFetch(creds.env, pathWithQuery, {
     method,
     headers: {
       "X-BAPI-API-KEY": creds.api_key,
