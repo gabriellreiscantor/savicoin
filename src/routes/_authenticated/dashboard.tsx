@@ -219,7 +219,7 @@ function PortfolioCard({ p, index }: { p: Portfolio; index: number }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="caps text-[13px] truncate">{p.nome}</h3>
-            <StatusBadge status={status} dry={p.dry_run} />
+            <StatusBadge status={status} modo={p.execucao_modo} />
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[color:var(--fg-secondary)]">
             <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label ?? p.modo}</span>
