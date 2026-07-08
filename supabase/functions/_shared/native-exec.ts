@@ -101,7 +101,7 @@ async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 
       "X-BAPI-SIGN": sign,
     },
   });
-  const j = await res.json();
+  const j = await safeJson(res, `position/list ${creds.env} ${symbol}`);
   const list: any[] = j?.result?.list ?? [];
   return list.find((p) => Number(p.positionIdx) === positionIdx) ?? list[0] ?? null;
 }
