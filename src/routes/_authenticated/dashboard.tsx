@@ -14,7 +14,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 
 type Portfolio = {
   id: string; nome: string; modo: string; capital_usd: number;
-  dry_run: boolean; ativo: boolean; parado: boolean; pausado_ate: string | null;
+  dry_run: boolean; execucao_modo?: string | null; ativo: boolean; parado: boolean; pausado_ate: string | null;
   lucro_acumulado: number; perda_dia: number;
   equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
   hedge_mode?: boolean;
