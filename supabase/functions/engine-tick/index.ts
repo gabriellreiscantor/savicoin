@@ -450,6 +450,24 @@ Deno.serve(async (req) => {
 
   const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
+  // AUTH: shared-secret enviado pelo pg_cron via header x-engine-secret.
+  // Valor armazenado em public.internal_config (RLS deny-all; só service_role lê).
+  // Comparação em tempo constante para evitar timing side-channels.
+  const provided = req.headers.get("x-engine-secret") ?? "";
+  const { data: sec } = await sb.from("internal_config").select("value").eq("key", "engine_tick_secret").maybeSingle();
+  const expected = (sec as any)?.value ?? "";
+  const okLen = provided.length === expected.length && expected.length > 0;
+  let diff = okLen ? 0 : 1;
+  if (okLen) {
+    for (let i = 0; i < expected.length; i++) diff |= provided.charCodeAt(i) ^ expected.charCodeAt(i);
+  }
+  if (diff !== 0) {
+    return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   const { data: estrategias } = await sb.from("config_estrategias").select("*");
   const estMap = new Map<string, Estrategia>((estrategias ?? []).map((e: any) => [e.estrategia, e]));
 
