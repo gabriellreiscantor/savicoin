@@ -114,6 +114,9 @@ async function writeSnapshot(
       updated_at: new Date().toISOString(),
     }, { onConflict: "portfolio_id,symbol" });
   } catch { /* snapshot é best-effort */ }
+}
+
+
 
 // V3 · item 7 — desvio efetivo por volatilidade. Retorna { desvio_efetivo, atr_pct_1h }.
 async function volatilityAware(symbol: string, desvio_config: number) {
