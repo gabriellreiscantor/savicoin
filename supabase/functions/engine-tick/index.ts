@@ -5,7 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
 import { montarGrade, type GradeLevel } from "../_shared/grade.ts";
 import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
-import { safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
+import { bybitFetch, safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -15,7 +15,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const BYBIT = "https://api.bybit.com";
+// Engine público: sempre mainnet p/ preços/klines de referência.
+const ENV_PUB = "mainnet" as const;
 
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
@@ -24,7 +25,7 @@ type Estrategia = {
 
 async function getTicker(symbol: string): Promise<number | null> {
   try {
-    const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
+    const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
     const j = await safeJson(r, `public tickers mainnet ${symbol}`);
     const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
     return Number.isFinite(price) ? price : null;
@@ -32,7 +33,7 @@ async function getTicker(symbol: string): Promise<number | null> {
 }
 
 async function getKlines(symbol: string, interval: string, limit: number) {
-  const r = await fetch(`${BYBIT}/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
+  const r = await bybitFetch(ENV_PUB, `/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
   const j = await safeJson(r, `public kline ${symbol} ${interval}`);
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
@@ -80,7 +81,7 @@ async function writeSnapshot(
   try {
     const symbol: string = moeda.symbol;
     const [tickerRes, k1h] = await Promise.all([
-      fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
+      bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
       getKlines(symbol, "60", 200).catch(() => [] as any[]),
     ]);
     const row = tickerRes?.result?.list?.[0];
@@ -344,7 +345,7 @@ async function processLado(
   // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
   if (portfolio.funding_aware !== false) {
     try {
-      const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
       const j = await safeJson(r, `public tickers funding ${symbol}`);
       const row = j?.result?.list?.[0];
       const fundingRate = parseFloat(row?.fundingRate ?? "0");

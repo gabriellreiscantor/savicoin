@@ -11,6 +11,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import {
   type BybitCreds,
   type BybitEnv,
+  bybitFetch,
   cancelAll,
   getOpenOrders,
   getOrderHistory,
@@ -92,8 +93,7 @@ async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 
   const key = await crypto.subtle.importKey("raw", enc.encode(creds.api_secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(preSign));
   const sign = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const url = `${HOSTS[creds.env]}/v5/position/list?${query}`;
-  const res = await fetch(url, {
+  const res = await bybitFetch(creds.env, `/v5/position/list?${query}`, {
     headers: {
       "X-BAPI-API-KEY": creds.api_key,
       "X-BAPI-TIMESTAMP": ts,
@@ -290,7 +290,7 @@ export async function nativeReconcile(
       const [openRes, histRes, tickRes] = await Promise.all([
         getOpenOrders(creds, symbol).catch(() => null),
         getOrderHistory(creds, symbol).catch(() => null),
-        fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers ${creds.env} ${symbol}`)).catch(() => null),
+        bybitFetch(creds.env, `/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers ${creds.env} ${symbol}`)).catch(() => null),
       ]);
       const openIds = new Set<string>(
         ((openRes?.result?.list ?? []) as any[]).map((o) => String(o.orderLinkId)).filter(Boolean),

@@ -4,6 +4,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds, nativeCloseSymbol } from "../_shared/native-exec.ts";
 import { feeUsd } from "../_shared/simfill.ts";
+import { bybitFetch, safeJson } from "../_shared/bybit-client.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -61,8 +62,8 @@ Deno.serve(async (req) => {
   let totalPnl = 0;
   let totalFees = 0;
   for (const m of moedas ?? []) {
-    const r = await fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${m.symbol}`);
-    const j = await r.json();
+    const r = await bybitFetch("mainnet", `/v5/market/tickers?category=linear&symbol=${m.symbol}`);
+    const j = await safeJson(r, `close-all tickers ${m.symbol}`);
     const price = parseFloat(j?.result?.list?.[0]?.lastPrice) || Number(m.preco_medio);
     const isShort = m.lado === "short";
     const notional = Number(m.preco_medio) * Number(m.qtd_total);
