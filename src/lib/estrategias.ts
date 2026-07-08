@@ -1,6 +1,6 @@
 // Estratégias CoinTech2u parity — helpers de UI + cálculo.
-import { montarGrade } from "../../supabase/functions/_shared/grade.ts";
-export { montarGrade };
+import { montarGrade, camadasTotais } from "../../supabase/functions/_shared/grade.ts";
+export { montarGrade, camadasTotais };
 export type Estrategia = {
   estrategia: string;
   label: string;
