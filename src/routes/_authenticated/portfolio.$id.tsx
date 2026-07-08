@@ -171,7 +171,7 @@ function PortfolioPage() {
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
-          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} />
+          <Stat label="lucro acumulado" tip="Soma dos ciclos fechados neste portfólio (cache; fonte canônica: view v_portfolio_pnl_realized). Já é dinheiro travado, líquido de taxas." value={formatUsd(p.lucro_acumulado)} tone={pnlColor(p.lucro_acumulado)} suffix={<FakeChip modo={p.execucao_modo} />} />
           <Stat label="perda do dia" tip="Soma dos SLs disparados hoje. Ao bater a Perda Máxima do Dia, o robô pausa por 24h." value={Number(p.perda_dia) > 0 ? `−$${Number(p.perda_dia).toFixed(2)}` : "$0.00"} tone={Number(p.perda_dia) > 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]"} />
         </div>
         <div className="mt-2 flex items-baseline justify-between text-[11px]">
