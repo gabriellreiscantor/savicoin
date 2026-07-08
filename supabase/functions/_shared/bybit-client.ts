@@ -47,7 +47,19 @@ async function signedRequest(
     },
     body: method === "POST" ? bodyOrQuery : undefined,
   });
-  return await res.json();
+  return await safeJson(res, `signed ${method} ${path}`);
+}
+
+// Parse defensivo: nunca deixa SyntaxError vazar. Loga corpo bruto truncado.
+export async function safeJson(res: Response, ctx: string): Promise<any> {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw);
+  } catch (e) {
+    const snippet = raw.slice(0, 300).replace(/\s+/g, " ");
+    console.error(`[bybit] ${ctx} status=${res.status} ct=${res.headers.get("content-type") ?? "?"} body="${snippet}"`);
+    return { retCode: -1, retMsg: `parse_error: ${(e as Error).message}`, _httpStatus: res.status, _body: snippet };
+  }
 }
 
 // --- Endpoints usados nas sub-fases futuras ---
