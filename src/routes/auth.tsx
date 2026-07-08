@@ -90,15 +90,11 @@ function AuthPage() {
             type="submit" disabled={loading}
             className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm font-medium text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px active:translate-y-0 disabled:opacity-50 disabled:hover:translate-y-0"
           >
-            {loading ? "Aguarde..." : mode === "login" ? "Entrar" : "Criar conta"}
+            {loading ? "Aguarde..." : "Entrar"}
           </button>
-          <button
-            type="button"
-            onClick={() => setMode(mode === "login" ? "signup" : "login")}
-            className="w-full py-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]"
-          >
-            {mode === "login" ? "Não tem conta? Criar" : "Já tem conta? Entrar"}
-          </button>
+          <p className="pt-1 text-center text-[10px] text-[color:var(--fg-muted)]">
+            App privado · cadastro fechado
+          </p>
         </form>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-center">
