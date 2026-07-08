@@ -135,7 +135,8 @@ function NewPortfolioWizard() {
     setPerdaDiaPct(Number(p.perda_maxima_dia_pct));
     setMaxSoOv(p.max_so_override != null ? Number(p.max_so_override) : null);
     setTpPctOv(p.tp_pct_override != null ? Number(p.tp_pct_override) : null);
-    if (!nome) setNome(p.label.split("·")[0].trim());
+    // Nome é 100% do usuário — não auto-preencher (evita sobrescrever "LAB Faixa 2" → "Faixa 2").
+    // Se vazio no save, cai para o label do preset como fallback (ver salvar()).
   }
 
   const modoObj = modos.find((m) => m.modo === modo);
