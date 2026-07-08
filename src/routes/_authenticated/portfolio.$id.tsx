@@ -161,7 +161,7 @@ function PortfolioPage() {
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="caps text-[14px]">{p.nome}</h1>
+            <EditableName value={p.nome} onSave={(v) => patchPortfolio({ nome: v }, { nome: v })} />
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <ExecBadge modo={p.execucao_modo} />
               <span className="rounded-full bg-[color:var(--accent-gold-soft)] px-2 py-0.5 text-[10px] text-[color:var(--accent-gold)]">{modo?.label}</span>
