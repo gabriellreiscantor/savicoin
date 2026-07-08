@@ -209,13 +209,16 @@ export const PLAYBOOKS: Playbook[] = [
 export function scaleSub(sub: PlaybookSub, userCapital: number): PlaybookSub {
   if (userCapital <= 0 || userCapital === sub.capital_usd) return sub;
   const ratio = userCapital / sub.capital_usd;
-  const clampMin = (v: number) => (v <= 0 ? 0 : Math.max(5, Math.round(v * ratio)));
-  const scaledCoins = sub.coins.map((row) => ({
-    ...row,
-    first_order_long_usd:  row.first_order_long_usd  === 0 ? 0 : clampMin(row.first_order_long_usd),
-    first_order_short_usd: row.first_order_short_usd === 0 ? 0 : clampMin(row.first_order_short_usd),
-    sl_usd: Math.max(5, Math.round(row.sl_usd * ratio)),
-  }));
+  const scaledCoins = sub.coins.map((row) => {
+    const floor = Math.max(5, minOrderFor(row.symbol));
+    const scale = (v: number) => (v <= 0 ? 0 : Math.max(floor, Math.round(v * ratio)));
+    return {
+      ...row,
+      first_order_long_usd:  scale(row.first_order_long_usd),
+      first_order_short_usd: scale(row.first_order_short_usd),
+      sl_usd: Math.max(5, Math.round(row.sl_usd * ratio)),
+    };
+  });
   return {
     ...sub,
     capital_usd: userCapital,
