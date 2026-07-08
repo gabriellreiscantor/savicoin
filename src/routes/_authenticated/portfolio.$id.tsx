@@ -8,10 +8,10 @@ import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip } from "@/components/ExecBadge";
 import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
-import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
+import { gradeTotalUsd, orcamentoMoeda, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -329,7 +329,8 @@ function PortfolioPage() {
         <div className="grid gap-2">
           {visibleMoedas.map((m, i) => (
             <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
-              portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null} />
+              portfolio={p} cfg={configs[m.symbol]} est={configs[m.symbol] ? estrategias[configs[m.symbol].estrategia] : null}
+              estrategias={estrategias} onSaved={load} />
           ))}
         </div>
       </section>
