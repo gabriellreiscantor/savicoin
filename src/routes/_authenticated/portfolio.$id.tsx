@@ -106,6 +106,7 @@ function PortfolioPage() {
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
+    if (!window.confirm("Retomar o portfólio? Isso desliga o kill switch e re-arma o Equity Guard.")) return;
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
     catch (e: any) { toast.error(e.message); }
   }
@@ -243,7 +244,7 @@ function PortfolioPage() {
         )}
 
         <div className="mt-4 flex gap-2">
-          {p.parado ? (
+          {p.parado || p.kill_switch ? (
             <button onClick={doRetomar} className="flex flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px">
               <Play size={14} /> Retomar
             </button>
