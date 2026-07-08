@@ -345,7 +345,7 @@ async function processLado(
   if (portfolio.funding_aware !== false) {
     try {
       const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
-      const j = await r.json();
+      const j = await safeJson(r, `public tickers funding ${symbol}`);
       const row = j?.result?.list?.[0];
       const fundingRate = parseFloat(row?.fundingRate ?? "0");
       const nextMs = parseInt(row?.nextFundingTime ?? "0");
