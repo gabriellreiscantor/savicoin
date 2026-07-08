@@ -25,7 +25,7 @@ type Estrategia = {
 
 async function getTicker(symbol: string): Promise<number | null> {
   try {
-    const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
+    const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
     const j = await safeJson(r, `public tickers mainnet ${symbol}`);
     const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
     return Number.isFinite(price) ? price : null;
@@ -33,7 +33,7 @@ async function getTicker(symbol: string): Promise<number | null> {
 }
 
 async function getKlines(symbol: string, interval: string, limit: number) {
-  const r = await fetch(`${BYBIT}/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
+  const r = await bybitFetch(ENV_PUB, `/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
   const j = await safeJson(r, `public kline ${symbol} ${interval}`);
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
@@ -81,7 +81,7 @@ async function writeSnapshot(
   try {
     const symbol: string = moeda.symbol;
     const [tickerRes, k1h] = await Promise.all([
-      fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
+      bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
       getKlines(symbol, "60", 200).catch(() => [] as any[]),
     ]);
     const row = tickerRes?.result?.list?.[0];
@@ -345,7 +345,7 @@ async function processLado(
   // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
   if (portfolio.funding_aware !== false) {
     try {
-      const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
       const j = await safeJson(r, `public tickers funding ${symbol}`);
       const row = j?.result?.list?.[0];
       const fundingRate = parseFloat(row?.fundingRate ?? "0");
