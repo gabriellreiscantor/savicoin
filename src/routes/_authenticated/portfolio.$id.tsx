@@ -356,6 +356,45 @@ function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolea
   );
 }
 
+// Nome do portfólio editável inline no header. Clique → input; Enter/blur salva; Esc cancela.
+// Fonte da verdade: portfolios.nome. Persistência via patchPortfolio (com optimistic update).
+function EditableName({ value, onSave }: { value: string; onSave: (v: string) => Promise<void> | void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  useEffect(() => { if (!editing) setDraft(value); }, [value, editing]);
+  async function commit() {
+    const v = draft.trim();
+    setEditing(false);
+    if (!v || v === value) { setDraft(value); return; }
+    await onSave(v);
+  }
+  if (editing) {
+    return (
+      <input
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLInputElement).blur(); }
+          if (e.key === "Escape") { setDraft(value); setEditing(false); }
+        }}
+        className="caps text-[14px] bg-[color:var(--background)] border border-[color:var(--accent-gold)] rounded-sm px-1.5 py-0.5 outline-none min-w-[10ch]"
+      />
+    );
+  }
+  return (
+    <button
+      onClick={() => setEditing(true)}
+      className="caps text-[14px] text-left hover:text-[color:var(--accent-gold)] transition"
+      title="Clique para renomear"
+    >
+      {value}
+    </button>
+  );
+}
+
+
 type Cred = { id: string; label: string; env: string; api_key_masked: string };
 
 function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unknown>, optimistic?: Record<string, unknown>) => Promise<void> }) {
