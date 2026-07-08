@@ -220,35 +220,45 @@ function AoVivo() {
         </div>
 
         <aside>
-          <div className="mb-2 caps text-[10px] text-[color:var(--fg-secondary)]">feed · últimos 20</div>
-          <div className="space-y-1.5">
-            {eventos.length === 0 && (
-              <div className="rounded-[8px] border border-dashed border-[color:var(--border)] p-3 text-[11px] text-[color:var(--fg-secondary)]">
-                Sem eventos recentes.
-              </div>
-            )}
-            {eventos.map((e) => {
-              const p = pMap.get(e.portfolio_id);
-              const color =
-                e.nivel === "error" ? "border-l-[color:var(--loss)]"
-                  : e.nivel === "warn" ? "border-l-[color:var(--accent-gold)]"
-                    : "border-l-[color:var(--border)]";
-              return (
-                <div
-                  key={e.id}
-                  className={`animate-in fade-in slide-in-from-top-1 rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="caps text-[9px] text-[color:var(--fg-secondary)]">
-                      {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
-                    </span>
-                    <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">há {fmtAgo(e.created_at)}</span>
-                  </div>
-                  <div className="mt-0.5 text-[11.5px] leading-snug">{e.mensagem}</div>
+          <button
+            type="button"
+            onClick={() => setFeedOpen((v) => !v)}
+            className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
+            aria-expanded={feedOpen}
+          >
+            <span>feed · últimos 20 {eventos.length > 0 && `(${eventos.length})`}</span>
+            <span className="tabular text-[10px]">{feedOpen ? "▾" : "▸"}</span>
+          </button>
+          {feedOpen && (
+            <div className="space-y-1.5">
+              {eventos.length === 0 && (
+                <div className="rounded-[8px] border border-dashed border-[color:var(--border)] p-3 text-[11px] text-[color:var(--fg-secondary)]">
+                  Sem eventos recentes.
                 </div>
-              );
-            })}
-          </div>
+              )}
+              {eventos.map((e) => {
+                const p = pMap.get(e.portfolio_id);
+                const color =
+                  e.nivel === "error" ? "border-l-[color:var(--loss)]"
+                    : e.nivel === "warn" ? "border-l-[color:var(--accent-gold)]"
+                      : "border-l-[color:var(--border)]";
+                return (
+                  <div
+                    key={e.id}
+                    className={`animate-in fade-in slide-in-from-top-1 rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="caps text-[9px] text-[color:var(--fg-secondary)]">
+                        {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
+                      </span>
+                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">há {fmtAgo(e.created_at)}</span>
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] leading-snug">{e.mensagem}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </aside>
       </div>
 
