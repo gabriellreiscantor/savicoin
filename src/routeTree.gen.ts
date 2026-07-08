@@ -16,6 +16,7 @@ import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/ne
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
+import { Route as AuthenticatedComparativoRouteImport } from './routes/_authenticated/comparativo'
 import { Route as AuthenticatedAoVivoRouteImport } from './routes/_authenticated/ao-vivo'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
@@ -58,6 +59,12 @@ const AuthenticatedCredenciaisRoute =
     path: '/credenciais',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedComparativoRoute =
+  AuthenticatedComparativoRouteImport.update({
+    id: '/comparativo',
+    path: '/comparativo',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAoVivoRoute = AuthenticatedAoVivoRouteImport.update({
   id: '/ao-vivo',
   path: '/ao-vivo',
@@ -91,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/comparativo': typeof AuthenticatedComparativoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -104,6 +112,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/comparativo': typeof AuthenticatedComparativoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -119,6 +128,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
   '/_authenticated/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/_authenticated/comparativo': typeof AuthenticatedComparativoRoute
   '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -134,6 +144,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/ao-vivo'
+    | '/comparativo'
     | '/credenciais'
     | '/dashboard'
     | '/estrategias'
@@ -147,6 +158,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/ao-vivo'
+    | '/comparativo'
     | '/credenciais'
     | '/dashboard'
     | '/estrategias'
@@ -161,6 +173,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/ajuda'
     | '/_authenticated/ao-vivo'
+    | '/_authenticated/comparativo'
     | '/_authenticated/credenciais'
     | '/_authenticated/dashboard'
     | '/_authenticated/estrategias'
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/comparativo': {
+      id: '/_authenticated/comparativo'
+      path: '/comparativo'
+      fullPath: '/comparativo'
+      preLoaderRoute: typeof AuthenticatedComparativoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ao-vivo': {
       id: '/_authenticated/ao-vivo'
       path: '/ao-vivo'
@@ -283,6 +303,7 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
   AuthenticatedAoVivoRoute: typeof AuthenticatedAoVivoRoute
+  AuthenticatedComparativoRoute: typeof AuthenticatedComparativoRoute
   AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
@@ -294,6 +315,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
   AuthenticatedAoVivoRoute: AuthenticatedAoVivoRoute,
+  AuthenticatedComparativoRoute: AuthenticatedComparativoRoute,
   AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,
