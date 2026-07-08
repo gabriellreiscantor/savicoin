@@ -561,6 +561,56 @@ export type Database = {
           },
         ]
       }
+      tick_snapshot: {
+        Row: {
+          ciclo_ativo: boolean | null
+          decisao: string | null
+          dist_sma_pct: number | null
+          funding_rate: number | null
+          portfolio_id: string
+          price: number | null
+          rsi: number | null
+          sma168: number | null
+          so_usadas: number | null
+          symbol: string
+          updated_at: string
+        }
+        Insert: {
+          ciclo_ativo?: boolean | null
+          decisao?: string | null
+          dist_sma_pct?: number | null
+          funding_rate?: number | null
+          portfolio_id: string
+          price?: number | null
+          rsi?: number | null
+          sma168?: number | null
+          so_usadas?: number | null
+          symbol: string
+          updated_at?: string
+        }
+        Update: {
+          ciclo_ativo?: boolean | null
+          decisao?: string | null
+          dist_sma_pct?: number | null
+          funding_rate?: number | null
+          portfolio_id?: string
+          price?: number | null
+          rsi?: number | null
+          sma168?: number | null
+          so_usadas?: number | null
+          symbol?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tick_snapshot_portfolio_id_fkey"
+            columns: ["portfolio_id"]
+            isOneToOne: false
+            referencedRelation: "portfolios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       v_portfolio_pnl_realized: {
