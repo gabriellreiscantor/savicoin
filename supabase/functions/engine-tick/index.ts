@@ -5,7 +5,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
 import { montarGrade, type GradeLevel } from "../_shared/grade.ts";
 import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
-import { safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
+import { bybitFetch, safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -15,7 +15,8 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const BYBIT = "https://api.bybit.com";
+// Engine público: sempre mainnet p/ preços/klines de referência.
+const ENV_PUB = "mainnet" as const;
 
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
