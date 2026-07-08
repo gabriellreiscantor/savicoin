@@ -244,7 +244,231 @@ function AoVivo() {
           </div>
         </aside>
       </div>
+
+      <PositionsPanel
+        portfolios={portfolios}
+        moedas={moedas}
+        cfgs={cfgs}
+        bases={bases}
+        snaps={snaps}
+        estMap={estMap}
+      />
     </div>
+  );
+}
+
+// ============================================================================
+// Painel POSIÇÕES · tabela estilo Bybit com ciclos ativos dos dois portfólios.
+// Read-only; PnL flutuante recalculado com o preço vivo do tick_snapshot.
+// ============================================================================
+
+type Row = {
+  key: string;
+  portfolio: Portfolio;
+  moeda: Moeda;
+  cfg: MoedaCfg | undefined;
+  est: Estrategia | undefined;
+  basePrice: number | null;
+  livePrice: number | null;
+};
+
+function PositionsPanel({
+  portfolios, moedas, cfgs, bases, snaps, estMap,
+}: {
+  portfolios: Portfolio[];
+  moedas: Moeda[];
+  cfgs: MoedaCfg[];
+  bases: BaseOrdem[];
+  snaps: Snap[];
+  estMap: Map<string, Estrategia>;
+}) {
+  const rows: Row[] = useMemo(() => {
+    const cfgMap = new Map(cfgs.map((c) => [`${c.portfolio_id}:${c.symbol}`, c]));
+    const snapMap = new Map(snaps.map((s) => [`${s.portfolio_id}:${s.symbol}`, s]));
+    const pMap = new Map(portfolios.map((p) => [p.id, p]));
+
+    // Última base por (portfolio, symbol, lado) — bases já vem DESC.
+    const baseMap = new Map<string, number>();
+    for (const b of bases) {
+      const k = `${b.portfolio_id}:${b.symbol}:${b.lado ?? ""}`;
+      if (!baseMap.has(k) && b.preco != null) baseMap.set(k, Number(b.preco));
+    }
+
+    return moedas
+      .filter((m) => m.ciclo_ativo)
+      .map((m): Row | null => {
+        const p = pMap.get(m.portfolio_id);
+        if (!p) return null;
+        const cfg = cfgMap.get(`${m.portfolio_id}:${m.symbol}`);
+        const est = cfg ? estMap.get(cfg.estrategia) : undefined;
+        const snap = snapMap.get(`${m.portfolio_id}:${m.symbol}`);
+        const baseKey = `${m.portfolio_id}:${m.symbol}:${m.lado ?? ""}`;
+        const basePrice = baseMap.get(baseKey) ?? (m.so_usadas === 0 ? Number(m.preco_medio) : null);
+        return {
+          key: m.id, portfolio: p, moeda: m, cfg, est,
+          basePrice: basePrice != null && Number.isFinite(basePrice) ? basePrice : null,
+          livePrice: snap?.price != null ? Number(snap.price) : null,
+        };
+      })
+      .filter((r): r is Row => r !== null)
+      .sort((a, b) => a.portfolio.nome.localeCompare(b.portfolio.nome) || a.moeda.symbol.localeCompare(b.moeda.symbol));
+  }, [moedas, cfgs, bases, snaps, estMap, portfolios]);
+
+  return (
+    <section className="mt-6">
+      <div className="mb-2 flex items-center gap-2">
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)]" style={{ letterSpacing: "0.15em" }}>posições</span>
+        <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
+      </div>
+      {rows.length === 0 ? (
+        <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-6 text-center text-[12px] text-[color:var(--fg-secondary)]">
+          Nenhuma posição aberta — os robôs estão aguardando ponto de entrada.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
+          <table className="min-w-[980px] w-full text-[11.5px]">
+            <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
+              <tr className="text-left">
+                <Th>Moeda</Th>
+                <Th className="text-right">Tamanho</Th>
+                <Th className="text-right">Entrada</Th>
+                <Th className="text-right">Preço médio</Th>
+                <Th className="text-right">TP</Th>
+                <Th className="text-right">SL</Th>
+                <Th className="text-center">Camadas</Th>
+                <Th className="text-right">PnL flutuante</Th>
+                <Th className="text-center">Bybit</Th>
+                <Th>Portfólio</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => <PositionRow key={r.key} row={r} />)}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Th({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <th className={`px-3 py-2 caps text-[9px] font-medium ${className}`}>{children}</th>;
+}
+function Td({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <td className={`px-3 py-2 align-middle ${className}`}>{children}</td>;
+}
+
+function fmtPrice(n: number | null | undefined, digits = 6): string {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  return Number(n).toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+function fmtUsd(n: number | null | undefined, digits = 2): string {
+  if (n == null || !Number.isFinite(Number(n))) return "—";
+  const v = Number(n);
+  const sign = v > 0 ? "+" : v < 0 ? "−" : "";
+  return `${sign}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+function PositionRow({ row }: { row: Row }) {
+  const { portfolio, moeda, cfg, est, basePrice, livePrice } = row;
+  const isShort = moeda.lado === "short";
+  const avg = Number(moeda.preco_medio ?? 0);
+  const qty = Number(moeda.qtd_total ?? 0);
+  const notional = livePrice && qty ? livePrice * qty : null;
+
+  const tpPct = portfolio.tp_pct_override != null ? Number(portfolio.tp_pct_override) : (est ? Number(est.tp_pct) : null);
+  const tpPrice = tpPct != null && avg > 0 ? (isShort ? avg * (1 - tpPct / 100) : avg * (1 + tpPct / 100)) : null;
+
+  const slUsd = cfg?.sl_usd != null ? Number(cfg.sl_usd) : null;
+  const slPrice = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
+    ? (isShort ? avg + slUsd / qty : avg - slUsd / qty)
+    : null;
+
+  const totalCamadas = est ? camadasTotais(est, portfolio.max_so_override) : (Array.isArray(moeda.grade) ? moeda.grade.length + 1 : null);
+  const usadas = (moeda.so_usadas ?? 0) + 1; // base conta como camada 1
+
+  // PnL flutuante = (livePrice - avg) × qty para long; invertido para short.
+  const pnlUsd = livePrice != null && avg > 0 && qty > 0
+    ? (isShort ? (avg - livePrice) : (livePrice - avg)) * qty
+    : null;
+  const pnlPct = livePrice != null && avg > 0
+    ? (isShort ? (avg - livePrice) / avg : (livePrice - avg) / avg) * 100
+    : null;
+  const pnlColor = pnlUsd == null ? "text-[color:var(--fg-secondary)]"
+    : pnlUsd > 0 ? "text-[color:var(--profit)]"
+    : pnlUsd < 0 ? "text-[color:var(--loss)]"
+    : "text-[color:var(--fg-secondary)]";
+
+  const isNative = portfolio.execucao_modo === "testnet" || portfolio.execucao_modo === "mainnet";
+  const reconciled = moeda.reconcile_status === "synced";
+  const drifted = moeda.reconcile_status === "drift";
+
+  return (
+    <tr className="border-t border-[color:var(--border)]/60 hover:bg-[color:var(--background)]/40">
+      <Td>
+        <div className="flex items-center gap-1.5">
+          <span className="caps text-[11px]">{moeda.symbol}</span>
+          <span className={`inline-flex items-center rounded-sm border px-1 py-[1px] caps text-[8.5px] leading-none ${
+            isShort
+              ? "border-[color:var(--loss)]/40 text-[color:var(--loss)]"
+              : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"
+          }`}>
+            {isShort ? "short" : "long"}
+          </span>
+        </div>
+      </Td>
+      <Td className="text-right font-mono tabular">
+        <div>{qty > 0 ? qty.toLocaleString("en-US", { maximumFractionDigits: 4 }) : "—"}</div>
+        <div className="text-[9.5px] text-[color:var(--fg-secondary)]">
+          {notional != null ? `$${notional.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : "—"}
+        </div>
+      </Td>
+      <Td className="text-right font-mono tabular">{basePrice != null ? fmtPrice(basePrice) : "—"}</Td>
+      <Td className="text-right font-mono tabular">{avg > 0 ? fmtPrice(avg) : "—"}</Td>
+      <Td className="text-right font-mono tabular text-[color:var(--profit)]/90">{tpPrice != null ? fmtPrice(tpPrice) : "—"}</Td>
+      <Td className="text-right font-mono tabular text-[color:var(--loss)]/90">{slPrice != null ? fmtPrice(slPrice) : "—"}</Td>
+      <Td className="text-center tabular">
+        {totalCamadas != null ? `${usadas}/${totalCamadas}` : "—"}
+      </Td>
+      <Td className={`text-right font-mono tabular ${pnlColor}`}>
+        <div>{fmtUsd(pnlUsd)}</div>
+        <div className="text-[9.5px] opacity-80">
+          {pnlPct != null ? `${pnlPct > 0 ? "+" : pnlPct < 0 ? "−" : ""}${Math.abs(pnlPct).toFixed(2)}%` : "—"}
+        </div>
+      </Td>
+      <Td className="text-center">
+        {!isNative ? (
+          <span className="text-[10px] text-[color:var(--fg-secondary)]/60">—</span>
+        ) : reconciled ? (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/40 text-emerald-400"
+            title={moeda.reconcile_checked_at ? `Sincronizado com a Bybit · há ${fmtAgo(moeda.reconcile_checked_at)}` : "Sincronizado com a Bybit"}
+          >
+            <Check size={12} />
+          </span>
+        ) : drifted ? (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--accent-gold)]/60 text-[color:var(--accent-gold)]"
+            title={`Divergência local × Bybit${moeda.reconcile_note ? ` · ${moeda.reconcile_note}` : ""}`}
+          >
+            <AlertTriangle size={12} />
+          </span>
+        ) : (
+          <span
+            className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+            title="Ainda não conferido nesta sessão"
+          >
+            ·
+          </span>
+        )}
+      </Td>
+      <Td>
+        <div className="flex items-center gap-1">
+          <span className="text-[10.5px] text-[color:var(--fg-secondary)]">{portfolio.nome}</span>
+          {!isReal(portfolio.execucao_modo) && <FakeChip modo={portfolio.execucao_modo} />}
+        </div>
+      </Td>
+    </tr>
   );
 }
 
