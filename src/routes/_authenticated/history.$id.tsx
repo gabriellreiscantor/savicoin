@@ -61,6 +61,23 @@ function HistoryPage() {
             </button>
           ))}
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="caps text-[9px] text-[color:var(--fg-muted)] mr-1">modo:</span>
+          {([
+            ["all", "todos"],
+            ["real", "real"],
+            ["fake", "simulado/testnet"],
+          ] as const).map(([k, lbl]) => (
+            <button key={k} onClick={() => setModoFiltro(k)}
+              className={`rounded-[6px] border px-2 py-0.5 caps text-[9px] transition ${
+                modoFiltro === k
+                  ? (k === "real" ? "border-[color:var(--loss)]/60 text-[color:var(--loss)]" : k === "fake" ? "border-emerald-400/50 text-emerald-400" : "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]")
+                  : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"
+              }`}>
+              {lbl}
+            </button>
+          ))}
+        </div>
         <div className="mt-4 divide-y divide-[color:var(--hairline)]">
           {filtered.map((o) => (
             <div key={o.id} className="flex items-center justify-between py-2.5 text-xs">
