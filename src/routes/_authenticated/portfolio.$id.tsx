@@ -517,14 +517,14 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
 
 
 
-function Stat({ label, value, tone, tip }: { label: string; value: string; tone: string; tip?: string }) {
+function Stat({ label, value, tone, tip, suffix }: { label: string; value: string; tone: string; tip?: string; suffix?: React.ReactNode }) {
   return (
     <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--background)] p-3">
       <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center">
         {label}
         {tip && <InfoTip text={tip} />}
       </div>
-      <div className={`mono mt-1 text-lg font-medium ${tone}`}>{value}</div>
+      <div className={`mono mt-1 text-lg font-medium flex items-baseline ${tone}`}>{value}{suffix}</div>
     </div>
   );
 }
