@@ -92,11 +92,13 @@ export function InfoTip({ slug, text, side = "top" }: { slug?: string; text?: st
 
   return (
     <span ref={ref} className="relative inline-flex items-center align-middle">
-      <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
-        className="ml-1 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-[color:var(--fg-muted)] transition hover:text-[color:var(--accent-gold)]"
+      <span role="button" tabIndex={0}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); } }}
+        className="ml-1 inline-flex h-3.5 w-3.5 items-center justify-center rounded-full text-[color:var(--fg-muted)] transition hover:text-[color:var(--accent-gold)] cursor-pointer"
         aria-label="Explicação">
         <Info size={13} />
-      </button>
+      </span>
       {open && (
         <span className={`absolute left-1/2 z-40 w-64 -translate-x-1/2 rounded-[8px] border border-[color:var(--border-strong)] bg-[#0E1219] p-3 text-[11px] leading-snug text-[color:var(--fg-secondary)] shadow-xl ${side === "top" ? "bottom-full mb-2" : "top-full mt-2"}`}
           onClick={(e) => e.stopPropagation()}>
