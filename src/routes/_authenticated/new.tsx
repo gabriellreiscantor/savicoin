@@ -183,9 +183,10 @@ function NewPortfolioWizard() {
     try {
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) throw new Error("Sem sessão");
+      const nomeFinal = nome.trim() || (presets.find((x) => x.key === presetKey)?.label.split("·")[0].trim() ?? "Portfólio");
       const { data: p, error } = await supabase.from("portfolios").insert({
         user_id: user.user.id,
-        nome, capital_usd: capital, modo,
+        nome: nomeFinal, capital_usd: capital, modo,
         preset_key: presetKey && presetKey !== "custom" ? presetKey : null,
         hedge_mode: hedgeMode,
         // base_pct_override é legado do wizard antigo; o engine não lê base_pct.
