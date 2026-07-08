@@ -22,6 +22,8 @@ export const CORE_COINS = [
   "ADAUSDT", "AVAXUSDT", "LINKUSDT", "DOTUSDT",  "LTCUSDT",
 ];
 
+import { minOrderFor } from "./validators";
+
 const MIN_FIRST_USD = 5;
 const BUDGET_CAP = 0.7;   // pior caso ≤ 70% da banca
 const BASE_PCT   = 0.008; // 0.8% da banca por moeda (1ª ordem alvo)
