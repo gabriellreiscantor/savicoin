@@ -267,6 +267,9 @@ export type Database = {
           portfolio_id: string
           preco_medio: number | null
           qtd_total: number | null
+          reconcile_checked_at: string | null
+          reconcile_note: string | null
+          reconcile_status: string | null
           recuperacao_ativa: boolean
           so_usadas: number
           stops: number
@@ -288,6 +291,9 @@ export type Database = {
           portfolio_id: string
           preco_medio?: number | null
           qtd_total?: number | null
+          reconcile_checked_at?: string | null
+          reconcile_note?: string | null
+          reconcile_status?: string | null
           recuperacao_ativa?: boolean
           so_usadas?: number
           stops?: number
@@ -309,6 +315,9 @@ export type Database = {
           portfolio_id?: string
           preco_medio?: number | null
           qtd_total?: number | null
+          reconcile_checked_at?: string | null
+          reconcile_note?: string | null
+          reconcile_status?: string | null
           recuperacao_ativa?: boolean
           so_usadas?: number
           stops?: number
