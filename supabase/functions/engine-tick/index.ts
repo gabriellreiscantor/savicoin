@@ -25,7 +25,7 @@ type Estrategia = {
 async function getTicker(symbol: string): Promise<number | null> {
   try {
     const r = await fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`);
-    const j = await r.json();
+    const j = await safeJson(r, `public tickers mainnet ${symbol}`);
     const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
     return Number.isFinite(price) ? price : null;
   } catch { return null; }
@@ -33,7 +33,7 @@ async function getTicker(symbol: string): Promise<number | null> {
 
 async function getKlines(symbol: string, interval: string, limit: number) {
   const r = await fetch(`${BYBIT}/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
-  const j = await r.json();
+  const j = await safeJson(r, `public kline ${symbol} ${interval}`);
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
     open: parseFloat(c[1]), high: parseFloat(c[2]),
