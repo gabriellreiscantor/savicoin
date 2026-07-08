@@ -25,8 +25,20 @@ type Snap = {
   updated_at: string;
 };
 
-type Portfolio = { id: string; nome: string; execucao_modo: ExecMode; rsi_entrada?: number | null };
+type Portfolio = { id: string; nome: string; execucao_modo: ExecMode; rsi_entrada?: number | null; max_so_override: number | null; tp_pct_override: number | null; stop_loss_pct: number };
 type Evento = { id: string; portfolio_id: string; nivel: string; mensagem: string; created_at: string };
+
+type Moeda = {
+  id: string; portfolio_id: string; symbol: string;
+  ciclo_ativo: boolean; lado: string | null;
+  preco_medio: number | null; qtd_total: number | null; so_usadas: number;
+  grade: any[] | null;
+  reconcile_status: string | null; reconcile_note: string | null; reconcile_checked_at: string | null;
+  last_tick_at: string | null;
+};
+
+type MoedaCfg = { portfolio_id: string; symbol: string; estrategia: string; sl_usd: number | null };
+type BaseOrdem = { portfolio_id: string; symbol: string; lado: string | null; preco: number | null; created_at: string };
 
 function fmtAgo(iso: string): string {
   const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
