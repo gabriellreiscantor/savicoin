@@ -93,8 +93,7 @@ async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 
   const key = await crypto.subtle.importKey("raw", enc.encode(creds.api_secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(preSign));
   const sign = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const url = `${HOSTS[creds.env]}/v5/position/list?${query}`;
-  const res = await fetch(url, {
+  const res = await bybitFetch(creds.env, `/v5/position/list?${query}`, {
     headers: {
       "X-BAPI-API-KEY": creds.api_key,
       "X-BAPI-TIMESTAMP": ts,
