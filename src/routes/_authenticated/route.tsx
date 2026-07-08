@@ -59,6 +59,14 @@ function AuthedLayout() {
             <span className="caps text-[10px]">ao vivo</span>
           </Link>
           <Link
+            to="/comparativo"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
+            activeProps={{ className: "active" }}
+          >
+            <Trophy size={19} />
+            <span className="caps text-[10px]">comparar</span>
+          </Link>
+          <Link
             to="/new"
             className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
             activeProps={{ className: "active" }}
