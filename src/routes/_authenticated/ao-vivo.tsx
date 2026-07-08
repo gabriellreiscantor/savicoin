@@ -299,6 +299,14 @@ function PositionsPanel({
   snaps: Snap[];
   estMap: Map<string, Estrategia>;
 }) {
+  const [open, setOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return localStorage.getItem("aovivo.positionsOpen") === "1";
+  });
+  useEffect(() => {
+    if (typeof window !== "undefined") localStorage.setItem("aovivo.positionsOpen", open ? "1" : "0");
+  }, [open]);
+
   const rows: Row[] = useMemo(() => {
     const cfgMap = new Map(cfgs.map((c) => [`${c.portfolio_id}:${c.symbol}`, c]));
     const snapMap = new Map(snaps.map((s) => [`${s.portfolio_id}:${s.symbol}`, s]));
@@ -333,15 +341,26 @@ function PositionsPanel({
 
   return (
     <section className="mt-6">
-      <div className="mb-2 flex items-center gap-2">
-        <span className="caps text-[10px] text-[color:var(--fg-secondary)]" style={{ letterSpacing: "0.15em" }}>posições</span>
-        <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
-      </div>
-      {rows.length === 0 ? (
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
+        aria-expanded={open}
+      >
+        <div className="flex items-center gap-2">
+          <span style={{ letterSpacing: "0.15em" }}>posições</span>
+          <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
+        </div>
+        <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
+      </button>
+
+      {rows.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-6 text-center text-[12px] text-[color:var(--fg-secondary)]">
           Nenhuma posição aberta — os robôs estão aguardando ponto de entrada.
         </div>
-      ) : (
+      )}
+
+      {open && rows.length > 0 && (
         <div className="overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
           <table className="min-w-[980px] w-full text-[11.5px]">
             <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
