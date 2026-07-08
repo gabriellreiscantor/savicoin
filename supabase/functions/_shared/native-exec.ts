@@ -65,19 +65,81 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   return creds;
 }
 
+// Auth/creds errors da Bybit → derrubam o portfólio pro dry_run (defeito global).
+// Qualquer outro erro (símbolo delistado, geo-restrição, lotSize inválido, saldo
+// insuficiente) → pausa SÓ a moeda, portfólio continua rodando as demais.
+// Códigos retCode auth: 10003/10004/10005/10006/10007/10009 (sign, key, permission).
+function isAuthError(err: unknown, retCode?: number): boolean {
+  const authCodes = new Set([10003, 10004, 10005, 10006, 10007, 10009, 33004]);
+  if (retCode != null && authCodes.has(retCode)) return true;
+  const msg = String(err instanceof Error ? err.message : err).toLowerCase();
+  return /invalid api|signature|permission denied|api key|apikey/i.test(msg);
+}
+
+async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
+  const msg = reason.slice(0, 300);
+  await sb.from("moedas_estado").update({
+    pausada: true,
+    erro: `NATIVE_REJECT: ${msg}`,
+  }).eq("id", moeda.id);
+  await sb.from("eventos_log").insert({
+    portfolio_id: portfolio.id, nivel: "warn",
+    mensagem: `[NATIVE ${moeda.symbol}] pausada · ${msg}. Demais moedas continuam operando.`,
+  });
+}
+
 async function panic(sb: SB, portfolio: any, symbol: string, err: unknown) {
   const msg = String(err instanceof Error ? err.message : err).slice(0, 300);
   credsCache.delete(portfolio.id);
   await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
   await sb.from("eventos_log").insert({
     portfolio_id: portfolio.id, nivel: "error",
-    mensagem: `[NATIVE ${symbol}] falha grave → execução voltou para simulação. ${msg}`,
+    mensagem: `[NATIVE ${symbol}] falha de credencial → portfólio inteiro voltou para simulação. ${msg}`,
   });
 }
 
 function bybitOk(res: any): boolean {
   return res && res.retCode === 0;
 }
+
+// ── Instruments info cache (público) ───────────────────────────────────────
+// Cada símbolo tem qtyStep, minOrderQty, minNotional próprios (SHIB=100, DOGE=1, BTC=0.001…).
+// Um round(x,6) genérico viola lotSize e a Bybit rejeita com 110017/110045.
+type InstrInfo = { qtyStep: number; minOrderQty: number; minNotional: number };
+const instrCache = new Map<string, { info: InstrInfo; ts: number }>();
+
+export async function getInstrumentInfo(env: BybitEnv, symbol: string): Promise<InstrInfo | null> {
+  const key = `${env}:${symbol}`;
+  const cached = instrCache.get(key);
+  if (cached && Date.now() - cached.ts < 6 * 3600_000) return cached.info;
+  try {
+    const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
+    const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
+    const row = j?.result?.list?.[0];
+    if (!row) return null;
+    const info: InstrInfo = {
+      qtyStep: parseFloat(row?.lotSizeFilter?.qtyStep ?? "0.001") || 0.001,
+      minOrderQty: parseFloat(row?.lotSizeFilter?.minOrderQty ?? "0") || 0,
+      minNotional: parseFloat(row?.lotSizeFilter?.minNotionalValue ?? "5") || 5,
+    };
+    instrCache.set(key, { info, ts: Date.now() });
+    return info;
+  } catch {
+    return null;
+  }
+}
+
+// Arredonda qty PARA BAIXO no step do símbolo. Formata com precisão suficiente
+// pra representar o step (senão a Bybit ainda rejeita por casas decimais extras).
+function roundQtyToStep(qty: number, step: number): string {
+  if (!step || step <= 0) return qty.toFixed(3);
+  const rounded = Math.floor(qty / step) * step;
+  // decimais = número de casas do step (0.01→2, 100→0, 0.001→3).
+  const decimals = step >= 1 ? 0 : Math.max(0, -Math.floor(Math.log10(step)));
+  return rounded.toFixed(decimals);
+}
+
+
 
 // Hedge on Bybit: positionIdx 1=long, 2=short. One-way: positionIdx 0.
 function pIdxFor(portfolio: any, side: "long" | "short"): 0 | 1 | 2 {
