@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
+import { confirm } from "@/lib/confirm";
 import { Trash2, KeyRound, ShieldAlert } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/credenciais")({
@@ -53,7 +54,12 @@ function CredsPage() {
   }
 
   async function remove(id: string) {
-    if (!confirm("Remover essa credencial? Se houver portfólios com posições REAIS abertas na Bybit, o app vai tentar fechá-las agora (best-effort) antes de apagar. Continuar?")) return;
+    if (!(await confirm({
+      title: "Remover essa credencial?",
+      description: "Se houver portfólios com posições REAIS abertas na Bybit, o app vai tentar fechá-las agora (best-effort) antes de apagar.",
+      confirmText: "Remover",
+      tone: "danger",
+    }))) return;
 
     // V4 · A5 — best-effort: fecha posições nativas ANTES de deletar a credencial.
     try {

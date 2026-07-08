@@ -10,6 +10,7 @@ import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
+import { confirm } from "@/lib/confirm";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
@@ -106,7 +107,11 @@ function PortfolioPage() {
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
-    if (!window.confirm("Retomar o portfólio? Isso desliga o kill switch e re-arma o Equity Guard.")) return;
+    if (!(await confirm({
+      title: "Retomar o portfólio?",
+      description: "Isso desliga o kill switch e re-arma o Equity Guard.",
+      confirmText: "Retomar",
+    }))) return;
     try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
     catch (e: any) { toast.error(e.message); }
   }
@@ -541,7 +546,12 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
     finally { setBusy(false); }
   }
   async function closeCoin() {
-    if (!confirm(`Fechar ${m.symbol}?`)) return;
+    if (!(await confirm({
+      title: `Fechar ${m.symbol}?`,
+      description: "Fecha a posição desta moeda agora.",
+      confirmText: "Fechar",
+      tone: "danger",
+    }))) return;
     setBusy(true);
     try { await callEdge("close-coin", { portfolio_id: portfolioId, symbol: m.symbol }); toast.success("Fechada"); }
     catch (e: any) { toast.error(e.message); }
