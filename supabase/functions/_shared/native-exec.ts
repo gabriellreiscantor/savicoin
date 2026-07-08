@@ -290,7 +290,7 @@ export async function nativeReconcile(
       const [openRes, histRes, tickRes] = await Promise.all([
         getOpenOrders(creds, symbol).catch(() => null),
         getOrderHistory(creds, symbol).catch(() => null),
-        fetch(`${HOSTS[creds.env]}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers ${creds.env} ${symbol}`)).catch(() => null),
+        bybitFetch(creds.env, `/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers ${creds.env} ${symbol}`)).catch(() => null),
       ]);
       const openIds = new Set<string>(
         ((openRes?.result?.list ?? []) as any[]).map((o) => String(o.orderLinkId)).filter(Boolean),
