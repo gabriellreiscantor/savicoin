@@ -98,7 +98,6 @@ function NewPortfolioWizard() {
   const [perdaDiaPct, setPerdaDiaPct] = useState(7);
   const [stopLossPct, setStopLossPct] = useState(6);
 
-  const [basePctOv, setBasePctOv] = useState<number | null>(null);
   const [maxSoOv, setMaxSoOv] = useState<number | null>(null);
   const [tpPctOv, setTpPctOv] = useState<number | null>(null);
 
@@ -134,7 +133,6 @@ function NewPortfolioWizard() {
     setCutLossPct(Number(p.equity_guard_pct));
     setProfitPct(Number(p.profit_guard_pct));
     setPerdaDiaPct(Number(p.perda_maxima_dia_pct));
-    setBasePctOv(p.base_pct_override != null ? Number(p.base_pct_override) : null);
     setMaxSoOv(p.max_so_override != null ? Number(p.max_so_override) : null);
     setTpPctOv(p.tp_pct_override != null ? Number(p.tp_pct_override) : null);
     if (!nome) setNome(p.label.split("·")[0].trim());
@@ -145,7 +143,6 @@ function NewPortfolioWizard() {
   const symbols = useCustom
     ? customCoinList
     : (coinSets.find((c) => c.key === coinSetKey)?.symbols ?? []);
-  const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
   const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
@@ -190,7 +187,8 @@ function NewPortfolioWizard() {
         nome, capital_usd: capital, modo,
         preset_key: presetKey && presetKey !== "custom" ? presetKey : null,
         hedge_mode: hedgeMode,
-        base_pct_override: basePctOv,
+        // base_pct_override é legado do wizard antigo; o engine não lê base_pct.
+        base_pct_override: null,
         // Converte o modo escolhido para o campo que o engine realmente lê.
         max_so_override: effMaxSo,
         tp_pct_override: tpPctOv,
@@ -514,11 +512,10 @@ function NewPortfolioWizard() {
               <SpecRow label="capital" value={`$${capital.toLocaleString("en-US")}`} mono />
               <SpecRow label="modo" value={MODOS_META.find((m) => m.key === modo)?.label ?? modo} />
               <SpecRow label="moedas" value={`${symbols.length}${hedgeMode ? " × 2 (hedge)" : ""}`} mono />
-              {(basePctOv != null || maxSoOv != null || tpPctOv != null) && (
+              {(maxSoOv != null || tpPctOv != null) && (
                 <SpecRow label="overrides"
                   mono
                   value={[
-                    basePctOv != null ? `base ${basePctOv}%` : null,
                     maxSoOv != null ? `so ${maxSoOv}` : null,
                     tpPctOv != null ? `tp ${tpPctOv}%` : null,
                   ].filter(Boolean).join(" · ")} />
