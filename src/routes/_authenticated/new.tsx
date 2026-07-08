@@ -69,11 +69,20 @@ function effectivePosicao(modo: Modo | undefined, hedge: boolean): "long" | "sho
   return "long";
 }
 
-function calcPiorCaso(capital: number, base_pct: number, max_so: number, mult_volume: number, nCoins: number, posicao: "long" | "short" | "long+short"): number {
-  let sum = capital * (base_pct / 100);
-  for (let i = 1; i <= max_so; i++) sum += capital * (base_pct / 100) * Math.pow(mult_volume, i);
+// Default de 1ª ordem por moeda no wizard custom: nunca abaixo do mínimo da exchange.
+export function defaultFirstFor(symbol: string): number {
+  return Math.max(5, minOrderFor(symbol));
+}
+
+function calcPiorCasoPerCoin(firsts: number[], max_so: number, mult_volume: number, posicao: "long" | "short" | "long+short"): number {
   const sideMult = posicao === "long+short" ? 2 : 1;
-  return sum * nCoins * sideMult;
+  let total = 0;
+  for (const first of firsts) {
+    let s = first;
+    for (let i = 1; i <= max_so; i++) s += first * Math.pow(mult_volume, i);
+    total += s * sideMult;
+  }
+  return total;
 }
 
 function NewPortfolioWizard() {
@@ -145,21 +154,24 @@ function NewPortfolioWizard() {
   const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
-  const piorCaso = modoObj ? calcPiorCaso(capital, effBase, effMaxSo, modoObj.mult_volume, symbols.length, posicaoEfetiva) : 0;
+  const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
+  const piorCaso = modoObj ? calcPiorCasoPerCoin(defaultFirsts, effMaxSo, modoObj.mult_volume, posicaoEfetiva) : 0;
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
-  const noLimite = orcPct >= 85 && orcPct <= 100; // 85–100%: exige confirmação
+  const noLimite = orcPct >= 85 && orcPct <= 100;
   const [aceitaLimite, setAceitaLimite] = useState(false);
 
   // Validação 9a — TP piso (bloqueante).
   const effTp = tpPctOv ?? modoObj?.tp_pct ?? 0;
   const tpAbaixoPiso = tpBelowFloor(effTp);
 
-  // Validação 9c — 1ª ordem padrão do wizard é $4. Bloqueia moedas cuja min > 4.
-  const DEFAULT_FIRST = 4;
-  const moedasAbaixoDoMin = symbols.filter((s) => DEFAULT_FIRST < minOrderFor(s));
+  const minFirstUsd = symbols.length ? Math.min(...defaultFirsts) : 0;
+  const maxFirstUsd = symbols.length ? Math.max(...defaultFirsts) : 0;
+  const firstOrderLabel = symbols.length === 0
+    ? "$—"
+    : minFirstUsd === maxFirstUsd ? `$${minFirstUsd}` : `$${minFirstUsd}–$${maxFirstUsd}`;
 
-  const bloqueado = excede || tpAbaixoPiso || moedasAbaixoDoMin.length > 0 || (noLimite && !aceitaLimite);
+  const bloqueado = excede || tpAbaixoPiso || (noLimite && !aceitaLimite);
 
   async function salvar() {
     setSaving(true);
@@ -188,14 +200,17 @@ function NewPortfolioWizard() {
       const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
       if (e2) throw e2;
       // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
-      const cfgs = symbols.map((symbol) => ({
-        portfolio_id: p.id, symbol,
-        posicao: posicaoEfetiva,
-        estrategia: "ai",
-        first_order_long_usd: 4, first_order_short_usd: 4,
-        alavancagem: 2, sl_usd: null,
-        dobrar_long: false, dobrar_short: false,
-      }));
+      const cfgs = symbols.map((symbol) => {
+        const first = defaultFirstFor(symbol);
+        return {
+          portfolio_id: p.id, symbol,
+          posicao: posicaoEfetiva,
+          estrategia: "ai",
+          first_order_long_usd: first, first_order_short_usd: first,
+          alavancagem: 2, sl_usd: null,
+          dobrar_long: false, dobrar_short: false,
+        };
+      });
       const { error: e3 } = await supabase.from("moedas_config").insert(cfgs);
       if (e3) throw e3;
 
@@ -592,33 +607,24 @@ function NewPortfolioWizard() {
             </div>
           )}
 
-          {/* V4 · item 9c — ordem mínima bloqueante */}
-          {moedasAbaixoDoMin.length > 0 && (
-            <div className="rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-4 text-[12px] text-[color:var(--loss)] flex items-start gap-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <div>
-                <div className="font-medium">1ª ordem padrão (${DEFAULT_FIRST}) abaixo do mínimo da exchange</div>
-                <ul className="mt-1 text-[11px] mono">
-                  {moedasAbaixoDoMin.map((s) => (
-                    <li key={s}>· {s}: mínimo ~${minOrderFor(s)}</li>
-                  ))}
-                </ul>
-                <div className="mt-2 text-[11px]">Remova essas moedas ou aumente a 1ª ordem depois na tela de cada uma.</div>
-              </div>
-            </div>
-          )}
-
-          {/* V4 · item 8 — transparência dos defaults hardcoded do custom */}
+          {/* V4 · item 8 — transparência dos defaults do custom (1ª ordem = max($5, mínimo da exchange)) */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
             <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
-              <SpecRow label="1ª ordem (long/short)" value={`$${DEFAULT_FIRST}`} mono />
+              <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
               <SpecRow label="alavancagem" value="2x" mono />
               <SpecRow label="dobrar 1ª ordem" value="off" />
               <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
             </dl>
+            {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
+              <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
+                {symbols.map((s) => (
+                  <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
+                ))}
+              </ul>
+            )}
             <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
-              Editáveis por moeda depois de criado — nenhum valor fica invisível.
+              1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
             </p>
           </div>
 
@@ -629,7 +635,6 @@ function NewPortfolioWizard() {
               : bloqueado
                 ? (excede ? "Orçamento excede capital — ajuste"
                   : tpAbaixoPiso ? "TP abaixo do piso — ajuste"
-                  : moedasAbaixoDoMin.length > 0 ? "Ordem mínima não cabe — ajuste"
                   : "Confirme o aviso acima")
                 : "criar em dry run"}
           </button>
