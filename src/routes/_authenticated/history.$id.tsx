@@ -33,7 +33,12 @@ function HistoryPage() {
     return () => { supabase.removeChannel(ch); };
   }, [id]);
 
-  const filtered = filtro === "all" ? ordens : ordens.filter((o) => o.tipo === filtro);
+  // ordens_log.dry_run é gravado no momento da inserção (reflete modo histórico:
+  // testnet e mainnet gravam dry_run=false; simulado grava dry_run=true).
+  const byTipo = filtro === "all" ? ordens : ordens.filter((o) => o.tipo === filtro);
+  const filtered = modoFiltro === "all"
+    ? byTipo
+    : byTipo.filter((o) => modoFiltro === "real" ? o.dry_run === false : o.dry_run === true);
 
   return (
     <div className="space-y-5">
