@@ -5,6 +5,7 @@ import { callEdge } from "@/lib/edge";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { LayerBars, HoldToFire, Sparkline, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
+import { ExecBadge } from "@/components/ExecBadge";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { orcamentoMoeda, camadasTotais } from "@/lib/estrategias";
 import { toast } from "sonner";
