@@ -607,33 +607,24 @@ function NewPortfolioWizard() {
             </div>
           )}
 
-          {/* V4 · item 9c — ordem mínima bloqueante */}
-          {moedasAbaixoDoMin.length > 0 && (
-            <div className="rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-4 text-[12px] text-[color:var(--loss)] flex items-start gap-2">
-              <AlertTriangle size={14} className="mt-0.5 shrink-0" />
-              <div>
-                <div className="font-medium">1ª ordem padrão (${DEFAULT_FIRST}) abaixo do mínimo da exchange</div>
-                <ul className="mt-1 text-[11px] mono">
-                  {moedasAbaixoDoMin.map((s) => (
-                    <li key={s}>· {s}: mínimo ~${minOrderFor(s)}</li>
-                  ))}
-                </ul>
-                <div className="mt-2 text-[11px]">Remova essas moedas ou aumente a 1ª ordem depois na tela de cada uma.</div>
-              </div>
-            </div>
-          )}
-
-          {/* V4 · item 8 — transparência dos defaults hardcoded do custom */}
+          {/* V4 · item 8 — transparência dos defaults do custom (1ª ordem = max($5, mínimo da exchange)) */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
             <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
-              <SpecRow label="1ª ordem (long/short)" value={`$${DEFAULT_FIRST}`} mono />
+              <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
               <SpecRow label="alavancagem" value="2x" mono />
               <SpecRow label="dobrar 1ª ordem" value="off" />
               <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
             </dl>
+            {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
+              <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
+                {symbols.map((s) => (
+                  <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
+                ))}
+              </ul>
+            )}
             <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
-              Editáveis por moeda depois de criado — nenhum valor fica invisível.
+              1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
             </p>
           </div>
 
@@ -644,7 +635,6 @@ function NewPortfolioWizard() {
               : bloqueado
                 ? (excede ? "Orçamento excede capital — ajuste"
                   : tpAbaixoPiso ? "TP abaixo do piso — ajuste"
-                  : moedasAbaixoDoMin.length > 0 ? "Ordem mínima não cabe — ajuste"
                   : "Confirme o aviso acima")
                 : "criar em dry run"}
           </button>
