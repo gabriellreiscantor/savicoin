@@ -4,6 +4,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds, nativeCloseSymbol } from "../_shared/native-exec.ts";
 import { feeUsd } from "../_shared/simfill.ts";
+import { bybitFetch, safeJson } from "../_shared/bybit-client.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
