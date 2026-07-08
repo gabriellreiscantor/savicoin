@@ -174,6 +174,7 @@ function PortfolioPage() {
               )}
             </div>
           </div>
+          <PortfolioMenu portfolio={p} moedas={moedas} onDone={() => navigate({ to: "/dashboard" })} />
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3">
