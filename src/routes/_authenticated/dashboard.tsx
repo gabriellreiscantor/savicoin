@@ -220,9 +220,29 @@ function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-3">
-        {items.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
-      </div>
+      {realItems.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real</div>
+            <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
+          </div>
+          <div className="grid gap-3">
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} />)}
+          </div>
+        </div>
+      )}
+
+      {fakeItems.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste <FakeChip modo="testnet" /></div>
+            <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+          </div>
+          <div className="grid gap-3">
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} />)}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
