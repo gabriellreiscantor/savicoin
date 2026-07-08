@@ -561,7 +561,11 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
     pnlUsd = (pnlPct / 100) * Number(m.preco_medio) * Number(m.qtd_total);
   }
 
-  const maxSo = Array.isArray(m.grade) ? m.grade.length : 6;
+  // Total de camadas: se ciclo ativo, usa a grade real do ciclo; senão deriva de est+max_so_override (mesma montarGrade do engine).
+  const maxSoOverride = portfolio?.max_so_override != null ? Number(portfolio.max_so_override) : null;
+  const maxSo = Array.isArray(m.grade) && m.grade.length > 0
+    ? m.grade.length
+    : (est ? camadasTotais(est, maxSoOverride) : 6);
 
   return (
     <div style={cascade.style}
