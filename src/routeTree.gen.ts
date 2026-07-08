@@ -16,6 +16,7 @@ import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/ne
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
+import { Route as AuthenticatedAoVivoRouteImport } from './routes/_authenticated/ao-vivo'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
 import { Route as AuthenticatedHistoryIdRouteImport } from './routes/_authenticated/history.$id'
@@ -57,6 +58,11 @@ const AuthenticatedCredenciaisRoute =
     path: '/credenciais',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAoVivoRoute = AuthenticatedAoVivoRouteImport.update({
+  id: '/ao-vivo',
+  path: '/ao-vivo',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAjudaRoute = AuthenticatedAjudaRouteImport.update({
   id: '/ajuda',
   path: '/ajuda',
@@ -84,6 +90,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
+  '/ao-vivo': typeof AuthenticatedAoVivoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -96,6 +103,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
+  '/ao-vivo': typeof AuthenticatedAoVivoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -110,6 +118,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
+  '/_authenticated/ao-vivo': typeof AuthenticatedAoVivoRoute
   '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
@@ -124,6 +133,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
+    | '/ao-vivo'
     | '/credenciais'
     | '/dashboard'
     | '/estrategias'
@@ -136,6 +146,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/ajuda'
+    | '/ao-vivo'
     | '/credenciais'
     | '/dashboard'
     | '/estrategias'
@@ -149,6 +160,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/ajuda'
+    | '/_authenticated/ao-vivo'
     | '/_authenticated/credenciais'
     | '/_authenticated/dashboard'
     | '/_authenticated/estrategias'
@@ -215,6 +227,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCredenciaisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/ao-vivo': {
+      id: '/_authenticated/ao-vivo'
+      path: '/ao-vivo'
+      fullPath: '/ao-vivo'
+      preLoaderRoute: typeof AuthenticatedAoVivoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ajuda': {
       id: '/_authenticated/ajuda'
       path: '/ajuda'
@@ -263,6 +282,7 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
+  AuthenticatedAoVivoRoute: typeof AuthenticatedAoVivoRoute
   AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
@@ -273,6 +293,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
+  AuthenticatedAoVivoRoute: AuthenticatedAoVivoRoute,
   AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,

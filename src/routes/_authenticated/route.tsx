@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect, Link, useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound } from "lucide-react";
+import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -49,6 +49,14 @@ function AuthedLayout() {
           >
             <LayoutDashboard size={19} />
             <span className="caps text-[10px]">dashboard</span>
+          </Link>
+          <Link
+            to="/ao-vivo"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
+            activeProps={{ className: "active" }}
+          >
+            <Radar size={19} />
+            <span className="caps text-[10px]">ao vivo</span>
           </Link>
           <Link
             to="/new"
