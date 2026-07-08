@@ -496,6 +496,8 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
         });
         await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
       }
+      // Escrita ADICIONAL — snapshot ao vivo. Nunca altera decisão.
+      await writeSnapshot(sb, portfolio, m);
     }
   } finally {
     await (sb as any).rpc("release_lock_portfolio", { p_id: portfolio.id });
