@@ -2,6 +2,9 @@
 // Derivados de tabelas públicas da comunidade CoinTech2u (Millionaire Strategy),
 // adaptados: alavancagem reduzida de 10-20x para 2-3x e stop loss proporcional à grade.
 
+import { minOrderFor } from "./validators";
+
+
 export type CoinRow = {
   symbol: string;
   estrategia: "ai" | "bull_ai" | "millionaire" | "multiplication";
