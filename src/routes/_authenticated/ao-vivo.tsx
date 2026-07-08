@@ -138,11 +138,16 @@ function AoVivo() {
         </div>
       </header>
 
-      {portfolios.length === 0 && (
+      {portfolios.length === 0 ? (
         <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-8 text-center text-[13px] text-[color:var(--fg-secondary)]">
           Nenhum portfólio ativo. Crie um em <span className="text-[color:var(--accent-gold)]">Novo</span>.
         </div>
-      )}
+      ) : snaps.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 rounded-[10px] border border-dashed border-[color:var(--border)] p-8 text-[13px] text-[color:var(--fg-secondary)]">
+          <span className="inline-block h-3 w-3 animate-spin rounded-full border border-[color:var(--fg-secondary)] border-t-[color:var(--accent-gold)]" />
+          Motor rodando — primeiro snapshot em até 1 min.
+        </div>
+      ) : null}
 
       <div className="grid gap-5 md:grid-cols-[1fr_320px]">
         <div className="space-y-6">
