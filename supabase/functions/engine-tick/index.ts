@@ -3,6 +3,7 @@
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { montarGrade, type GradeLevel } from "../_shared/grade.ts";
 import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
 import type { BybitCreds } from "../_shared/bybit-client.ts";
 
@@ -20,7 +21,6 @@ type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
   desvio_pct: number; tp_pct: number; lados: string;
 };
-type GradeLevel = { idx: number; trigger_pct: number; valor_usd: number; executado: boolean };
 
 async function getTicker(symbol: string): Promise<number | null> {
   try {
@@ -69,19 +69,6 @@ async function volatilityAware(symbol: string, desvio_config: number) {
   return { desvio_efetivo, atr_pct_1h: atrPct };
 }
 
-function buildGrade(firstUsd: number, est: Estrategia, desvio_efetivo?: number): GradeLevel[] {
-  const grade: GradeLevel[] = [];
-  let acc = 0;
-  const step0 = desvio_efetivo ?? est.desvio_pct;
-  for (let i = 1; i < est.camadas; i++) {
-    const step = step0 * Math.pow(est.mult_desvio, i - 1);
-    acc += step;
-    const valor = firstUsd * Math.pow(est.mult_volume, i);
-    grade.push({ idx: i, trigger_pct: acc, valor_usd: valor, executado: false });
-  }
-  return grade;
-}
-
 async function processLado(
   sb: ReturnType<typeof createClient>,
   portfolio: any,
@@ -110,8 +97,6 @@ async function processLado(
 
   const dobrar = isShort ? cfg.dobrar_short : cfg.dobrar_long;
   const firstBase = Number(isShort ? cfg.first_order_short_usd : cfg.first_order_long_usd);
-  // Recuperação = ciclo atual iniciado após stop; 1a ordem dobrada e grade escala junto.
-  const first = firstBase * (moeda.recuperacao_ativa ? 2 : 1);
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
@@ -352,8 +337,18 @@ async function processLado(
 
   // V3 · item 7 — espaçamento adaptativo por ATR 1h.
   const vol = await volatilityAware(symbol, est.desvio_pct);
+  // Fonte da verdade da grade: first_order_* da moeda + estratégia + max_so_override do portfólio.
+  // Não usa base_pct/mult_volume do modo; o wizard converte o modo em first_order/max_so ao criar.
+  const gradePlan = montarGrade({
+    firstOrderUsd: firstBase,
+    estrategia: est,
+    maxSoOverride: portfolio.max_so_override,
+    desvioEfetivo: vol.desvio_efetivo,
+    dobrarPrimeira: !!moeda.recuperacao_ativa,
+  });
+  const first = gradePlan.firstUsd;
   const qty = first / price;
-  const grade = buildGrade(first, est, vol.desvio_efetivo);
+  const grade = gradePlan.levels;
 
   // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
   if (native) {

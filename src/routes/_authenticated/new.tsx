@@ -6,6 +6,7 @@ import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
 import { InfoTip, Helper } from "@/lib/glossary";
 import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
+import { orcamentoMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/new")({
@@ -49,6 +50,7 @@ const CUSTOM_SUGGESTIONS = [
 ];
 
 const PRESET_RISK: Record<string, 1 | 2 | 3 | 4> = { faixa1: 1, faixa2: 2, faixa3: 3, faixa4: 4 };
+const DEFAULT_ESTRATEGIA = "ai";
 
 const MODO_TIP: Record<string, string> = {
   conservador: "Progressão suave, poucas camadas grandes. Ciclos raros, risco menor.",
@@ -74,17 +76,6 @@ export function defaultFirstFor(symbol: string): number {
   return Math.max(5, minOrderFor(symbol));
 }
 
-function calcPiorCasoPerCoin(firsts: number[], max_so: number, mult_volume: number, posicao: "long" | "short" | "long+short"): number {
-  const sideMult = posicao === "long+short" ? 2 : 1;
-  let total = 0;
-  for (const first of firsts) {
-    let s = first;
-    for (let i = 1; i <= max_so; i++) s += first * Math.pow(mult_volume, i);
-    total += s * sideMult;
-  }
-  return total;
-}
-
 function NewPortfolioWizard() {
   const navigate = useNavigate();
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -92,6 +83,7 @@ function NewPortfolioWizard() {
   const [modos, setModos] = useState<Modo[]>([]);
   const [coinSets, setCoinSets] = useState<CoinSet[]>([]);
   const [presets, setPresets] = useState<Preset[]>([]);
+  const [estrategias, setEstrategias] = useState<Estrategia[]>([]);
 
   const [presetKey, setPresetKey] = useState<string>("");
   const [nome, setNome] = useState("");
@@ -106,7 +98,6 @@ function NewPortfolioWizard() {
   const [perdaDiaPct, setPerdaDiaPct] = useState(7);
   const [stopLossPct, setStopLossPct] = useState(6);
 
-  const [basePctOv, setBasePctOv] = useState<number | null>(null);
   const [maxSoOv, setMaxSoOv] = useState<number | null>(null);
   const [tpPctOv, setTpPctOv] = useState<number | null>(null);
 
@@ -115,14 +106,16 @@ function NewPortfolioWizard() {
 
   useEffect(() => {
     (async () => {
-      const [m, c, p] = await Promise.all([
+      const [m, c, p, e] = await Promise.all([
         supabase.from("config_modos").select("*"),
         supabase.from("coin_sets").select("*").order("key"),
         supabase.from("presets").select("*").order("ordem_ui"),
+        supabase.from("config_estrategias").select("*"),
       ]);
       setModos((m.data ?? []) as Modo[]);
       setCoinSets((c.data ?? []) as CoinSet[]);
       setPresets((p.data ?? []) as Preset[]);
+      setEstrategias((e.data ?? []) as Estrategia[]);
     })();
   }, []);
 
@@ -140,7 +133,6 @@ function NewPortfolioWizard() {
     setCutLossPct(Number(p.equity_guard_pct));
     setProfitPct(Number(p.profit_guard_pct));
     setPerdaDiaPct(Number(p.perda_maxima_dia_pct));
-    setBasePctOv(p.base_pct_override != null ? Number(p.base_pct_override) : null);
     setMaxSoOv(p.max_so_override != null ? Number(p.max_so_override) : null);
     setTpPctOv(p.tp_pct_override != null ? Number(p.tp_pct_override) : null);
     if (!nome) setNome(p.label.split("·")[0].trim());
@@ -151,11 +143,23 @@ function NewPortfolioWizard() {
   const symbols = useCustom
     ? customCoinList
     : (coinSets.find((c) => c.key === coinSetKey)?.symbols ?? []);
-  const effBase = basePctOv ?? modoObj?.base_pct ?? 0;
   const effMaxSo = maxSoOv ?? modoObj?.max_so ?? 0;
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
   const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
-  const piorCaso = modoObj ? calcPiorCasoPerCoin(defaultFirsts, effMaxSo, modoObj.mult_volume, posicaoEfetiva) : 0;
+  const defaultEst = estrategias.find((e) => e.estrategia === DEFAULT_ESTRATEGIA);
+  const defaultCfgs: MoedaConfig[] = symbols.map((symbol, idx) => ({
+    portfolio_id: "",
+    symbol,
+    posicao: posicaoEfetiva,
+    estrategia: DEFAULT_ESTRATEGIA,
+    first_order_long_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
+    first_order_short_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
+    alavancagem: 2,
+    sl_usd: null,
+    dobrar_long: false,
+    dobrar_short: false,
+  }));
+  const piorCaso = defaultEst ? defaultCfgs.reduce((acc, cfg) => acc + orcamentoMoeda(cfg, defaultEst, effMaxSo), 0) : 0;
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
   const noLimite = orcPct >= 85 && orcPct <= 100;
@@ -171,7 +175,7 @@ function NewPortfolioWizard() {
     ? "$—"
     : minFirstUsd === maxFirstUsd ? `$${minFirstUsd}` : `$${minFirstUsd}–$${maxFirstUsd}`;
 
-  const bloqueado = excede || tpAbaixoPiso || (noLimite && !aceitaLimite);
+  const bloqueado = !defaultEst || excede || tpAbaixoPiso || (noLimite && !aceitaLimite);
 
   async function salvar() {
     setSaving(true);
@@ -183,8 +187,10 @@ function NewPortfolioWizard() {
         nome, capital_usd: capital, modo,
         preset_key: presetKey && presetKey !== "custom" ? presetKey : null,
         hedge_mode: hedgeMode,
-        base_pct_override: basePctOv,
-        max_so_override: maxSoOv,
+        // base_pct_override é legado do wizard antigo; o engine não lê base_pct.
+        base_pct_override: null,
+        // Converte o modo escolhido para o campo que o engine realmente lê.
+        max_so_override: effMaxSo,
         tp_pct_override: tpPctOv,
         stop_loss_pct: stopLossPct,
         equity_guard_cut_loss_usd: capital * (cutLossPct / 100),
@@ -205,7 +211,7 @@ function NewPortfolioWizard() {
         return {
           portfolio_id: p.id, symbol,
           posicao: posicaoEfetiva,
-          estrategia: "ai",
+          estrategia: DEFAULT_ESTRATEGIA,
           first_order_long_usd: first, first_order_short_usd: first,
           alavancagem: 2, sl_usd: null,
           dobrar_long: false, dobrar_short: false,
@@ -506,11 +512,10 @@ function NewPortfolioWizard() {
               <SpecRow label="capital" value={`$${capital.toLocaleString("en-US")}`} mono />
               <SpecRow label="modo" value={MODOS_META.find((m) => m.key === modo)?.label ?? modo} />
               <SpecRow label="moedas" value={`${symbols.length}${hedgeMode ? " × 2 (hedge)" : ""}`} mono />
-              {(basePctOv != null || maxSoOv != null || tpPctOv != null) && (
+              {(maxSoOv != null || tpPctOv != null) && (
                 <SpecRow label="overrides"
                   mono
                   value={[
-                    basePctOv != null ? `base ${basePctOv}%` : null,
                     maxSoOv != null ? `so ${maxSoOv}` : null,
                     tpPctOv != null ? `tp ${tpPctOv}%` : null,
                   ].filter(Boolean).join(" · ")} />
@@ -542,7 +547,7 @@ function NewPortfolioWizard() {
             <div className="flex items-center justify-between">
               <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
                 orçamento pior caso
-                <InfoTip text="Soma de todas as camadas de todas as moedas se tudo disparar junto (crash). Precisa caber no capital, senão as últimas camadas falham por falta de saldo." />
+                <InfoTip text="Soma de todas as camadas usando a mesma função do motor: 1ª ordem da moeda + estratégia AI + override de SO do portfólio. Precisa caber no capital, senão as últimas camadas falham por falta de saldo." />
               </div>
               <div className={`mono text-2xl font-medium ${excede ? "text-[color:var(--loss)]" : "text-[color:var(--foreground)]"}`}>
                 ${piorCaso.toLocaleString("en-US", { maximumFractionDigits: 0 })}
@@ -634,7 +639,8 @@ function NewPortfolioWizard() {
               ? "criando..."
               : bloqueado
                 ? (excede ? "Orçamento excede capital — ajuste"
-                  : tpAbaixoPiso ? "TP abaixo do piso — ajuste"
+                   : !defaultEst ? "Carregando estratégia..."
+                   : tpAbaixoPiso ? "TP abaixo do piso — ajuste"
                   : "Confirme o aviso acima")
                 : "criar em dry run"}
           </button>

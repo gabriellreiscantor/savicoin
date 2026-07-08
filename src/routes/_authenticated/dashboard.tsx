@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
-import { utilPortfolio } from "@/lib/optimizer";
+import { orcamentoMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
@@ -18,6 +18,7 @@ type Portfolio = {
   lucro_acumulado: number; perda_dia: number;
   equity_guard_cut_loss_usd: number | null; profit_guard_transfer_at_usd: number | null;
   hedge_mode?: boolean;
+  max_so_override?: number | null;
 };
 
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string };
@@ -25,16 +26,18 @@ type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created
 function DashboardPage() {
   const [items, setItems] = useState<Portfolio[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
-  const [cfgs, setCfgs] = useState<Record<string, { first_order_long_usd?: number; first_order_short_usd?: number }[]>>({});
+  const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
+  const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }] = await Promise.all([
+    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }] = await Promise.all([
       supabase.from("portfolios").select("*").order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
-      supabase.from("moedas_config").select("portfolio_id, first_order_long_usd, first_order_short_usd"),
+      supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short"),
+      supabase.from("config_estrategias").select("*"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
@@ -43,6 +46,9 @@ function DashboardPage() {
       (grouped[c.portfolio_id] ||= []).push(c);
     }
     setCfgs(grouped);
+    const stMap: Record<string, any> = {};
+    for (const e of (st ?? []) as any[]) stMap[e.estrategia] = e;
+    setEstrategias(stMap);
     const lastO = od?.[0]?.created_at;
     const lastE = ed?.[0]?.created_at;
     const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
@@ -81,12 +87,16 @@ function DashboardPage() {
     for (const p of items) {
       const list = cfgs[p.id];
       if (!list || list.length === 0) continue;
-      const u = utilPortfolio(Number(p.capital_usd), !!p.hedge_mode, list);
-      if (u.status === "sub") sub.push({ p, pct: u.pct });
-      else if (u.status === "sobre") sobre.push({ p, pct: u.pct });
+      const pior = list.reduce((acc, cfg) => {
+        const est = estrategias[cfg.estrategia];
+        return est ? acc + orcamentoMoeda(cfg, est, p.max_so_override != null ? Number(p.max_so_override) : null) : acc;
+      }, 0);
+      const pct = (pior / Math.max(1, Number(p.capital_usd))) * 100;
+      if (pct < 40) sub.push({ p, pct });
+      else if (pct > 85) sobre.push({ p, pct });
     }
     return { sub, sobre };
-  }, [items, cfgs]);
+  }, [items, cfgs, estrategias]);
 
   return (
     <div className="space-y-5">
