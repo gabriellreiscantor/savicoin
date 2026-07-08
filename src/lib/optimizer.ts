@@ -58,12 +58,14 @@ export function optimizeBank(banca: number, perfil: Perfil, hedge: boolean, maxC
   const hedgeMult = hedge ? 2 : 1;
   let best: Otimizado | null = null;
   for (let n = 1; n <= maxCoins; n++) {
-    const first = Math.max(MIN_FIRST_USD, (banca * BASE_PCT) / Math.max(1, n));
+    const coins = CORE_COINS.slice(0, n);
+    const perCoinMin = Math.max(MIN_FIRST_USD, ...coins.map(minOrderFor));
+    const first = Math.max(perCoinMin, (banca * BASE_PCT) / Math.max(1, n));
     const pior = n * notionalCiclo(first, p) * hedgeMult;
     if (pior <= banca * BUDGET_CAP) {
       best = {
         n_moedas: n, first_order: first,
-        moedas: CORE_COINS.slice(0, n),
+        moedas: coins,
         pior_caso_usd: pior, banca,
         comprometimento_pct: (pior / Math.max(1, banca)) * 100,
         ciclos_mes_est: n * 60,
@@ -73,10 +75,11 @@ export function optimizeBank(banca: number, perfil: Perfil, hedge: boolean, maxC
   }
   if (!best) {
     // Nem 1 moeda cabe → devolve config mínima e marca como sobre.
-    const first = MIN_FIRST_USD;
+    const coins = CORE_COINS.slice(0, 1);
+    const first = Math.max(MIN_FIRST_USD, ...coins.map(minOrderFor));
     const pior = notionalCiclo(first, p) * hedgeMult;
     return {
-      n_moedas: 1, first_order: first, moedas: CORE_COINS.slice(0, 1),
+      n_moedas: 1, first_order: first, moedas: coins,
       pior_caso_usd: pior, banca,
       comprometimento_pct: (pior / Math.max(1, banca)) * 100,
       ciclos_mes_est: 60, status: "sobre",
