@@ -807,8 +807,9 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est }: { 
           <Link to="/portfolio/$id/coin/$symbol" params={{ id: portfolioId, symbol: m.symbol }}
             title="Configurar moeda (1ª ordem, estratégia, alavancagem, SL, dobrar)"
             aria-label={`Configurar ${m.symbol}`}
-            className="shrink-0 rounded-[6px] border border-[color:var(--border)] p-1.5 text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
-            <Settings size={12} />
+            className="shrink-0 inline-flex items-center gap-1 rounded-[6px] border border-[color:var(--border)] px-2 py-1 caps text-[9px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
+            <Settings size={11} />
+            config
           </Link>
         </div>
       </div>
