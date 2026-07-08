@@ -44,10 +44,10 @@ const MIN_ORDER_USDT = SHARED_MIN;
 
 // Sugestões de moedas para modo custom.
 // União dos coin_sets do catálogo saneado — sem UNIUSDT (geo-bloqueado)
-// e com 1000SHIBUSDT (símbolo correto do perpetual da Bybit).
+// e com SHIB1000USDT (sufixo é o formato correto do perpetual da Bybit).
 const CUSTOM_SUGGESTIONS = [
   "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
-  "DOGEUSDT", "1000SHIBUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
+  "DOGEUSDT", "SHIB1000USDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
   "DOTUSDT", "ATOMUSDT", "NEARUSDT", "AAVEUSDT", "CRVUSDT",
 ];
 
