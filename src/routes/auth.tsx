@@ -11,7 +11,8 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  // App PESSOAL — signup fechado (bloqueado no Supabase + trigger allowlist no auth.users).
+  // A UI só oferece login.
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
