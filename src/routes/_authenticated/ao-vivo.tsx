@@ -50,10 +50,11 @@ function AoVivo() {
   useEffect(() => {
     let mounted = true;
     (async () => {
-      const { data: ps } = await supabase
+      const { data: ps, error: pErr } = await supabase
         .from("portfolios")
-        .select("id, nome, execucao_modo, rsi_entrada")
+        .select("id, nome, execucao_modo")
         .order("nome");
+      if (pErr) console.error("[ao-vivo] portfolios query:", pErr);
       if (!mounted) return;
       setPortfolios((ps as any) ?? []);
       const ids = (ps ?? []).map((p: any) => p.id);
