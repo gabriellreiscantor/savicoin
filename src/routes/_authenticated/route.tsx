@@ -22,11 +22,13 @@ function AuthedLayout() {
     <div className="min-h-screen pb-20">
       <header className="sticky top-0 z-20 border-b border-[color:var(--border)] bg-[color:var(--background)]/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
-          <Link to="/dashboard" className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 rotate-45 items-center justify-center border border-[color:var(--accent-gold)]">
-              <span className="-rotate-45 font-display text-[13px] font-semibold text-[color:var(--accent-gold)]">S</span>
+          <Link to="/dashboard" className="flex items-center">
+            <span
+              className="font-display font-semibold text-[color:var(--accent-gold)] leading-none text-[clamp(1.35rem,5vw,1.75rem)]"
+              style={{ letterSpacing: "0.02em" }}
+            >
+              SaviCoin
             </span>
-            <span className="caps text-[11px]">savicoin</span>
           </Link>
           <button onClick={signOut} className="flex items-center gap-1.5 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
             <LogOut size={13} /> Sair

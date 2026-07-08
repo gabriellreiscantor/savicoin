@@ -54,11 +54,13 @@ function AuthPage() {
 
       <div className="relative w-full max-w-[400px]">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 rotate-45 items-center justify-center border border-[color:var(--accent-gold)]">
-            <span className="-rotate-45 font-display text-2xl font-semibold text-[color:var(--accent-gold)]">S</span>
-          </div>
-          <h1 className="caps text-lg" style={{ letterSpacing: "0.15em" }}>SaviCoin</h1>
-          <p className="mt-2 text-[13px] text-[color:var(--fg-secondary)]">Motor de trading autônomo · 24/7</p>
+          <h1
+            className="font-display font-semibold text-[color:var(--accent-gold)] leading-none text-[clamp(3rem,14vw,5.5rem)]"
+            style={{ letterSpacing: "0.02em" }}
+          >
+            SaviCoin
+          </h1>
+          <p className="mt-3 text-[13px] text-[color:var(--fg-secondary)]">Motor de trading autônomo · 24/7</p>
         </div>
 
         <form onSubmit={submit} className="space-y-4 rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-6">
