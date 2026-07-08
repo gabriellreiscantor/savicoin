@@ -57,6 +57,13 @@ function AoVivo() {
   const [bases, setBases] = useState<BaseOrdem[]>([]);
   const [estMap, setEstMap] = useState<Map<string, Estrategia>>(new Map());
   const [tick, setTick] = useState(0);
+  const [feedOpen, setFeedOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return localStorage.getItem("aovivo.feedOpen") !== "0";
+  });
+  useEffect(() => {
+    if (typeof window !== "undefined") localStorage.setItem("aovivo.feedOpen", feedOpen ? "1" : "0");
+  }, [feedOpen]);
 
   // atualiza labels "há Xs" a cada 1s
   useEffect(() => {
