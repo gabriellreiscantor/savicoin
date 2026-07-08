@@ -58,6 +58,63 @@ function computeSMA(candles: { close: number }[], period: number): number | null
   return last.reduce((a, b) => a + b.close, 0) / period;
 }
 
+function computeRSI(closes: number[], period = 14): number | null {
+  if (closes.length < period + 1) return null;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) gains += d; else losses -= d;
+  }
+  const avgG = gains / period, avgL = losses / period;
+  if (avgL === 0) return 100;
+  const rs = avgG / avgL;
+  return 100 - 100 / (1 + rs);
+}
+
+// Snapshot ao vivo — escrita adicional, não afeta decisão do motor.
+async function writeSnapshot(
+  sb: ReturnType<typeof createClient>,
+  portfolio: any,
+  moeda: any,
+) {
+  try {
+    const symbol: string = moeda.symbol;
+    const [tickerRes, k1h] = await Promise.all([
+      fetch(`${BYBIT}/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()).catch(() => null),
+      getKlines(symbol, "60", 200).catch(() => [] as any[]),
+    ]);
+    const row = tickerRes?.result?.list?.[0];
+    const price = row ? parseFloat(row.lastPrice) : null;
+    const funding = row ? parseFloat(row.fundingRate ?? "0") : null;
+    const closes = k1h.map((c: any) => c.close);
+    const sma168 = computeSMA(k1h, 168);
+    const rsi = computeRSI(closes, 14);
+    const distPct = sma168 && price ? ((price - sma168) / sma168) * 100 : null;
+
+    // Refresh estado atualizado desta moeda para reflectir a decisão pós-tick.
+    const { data: m2 } = await sb.from("moedas_estado").select("*").eq("id", moeda.id).maybeSingle();
+    const cur: any = m2 ?? moeda;
+    let decisao = "aguardando entrada";
+    if (cur.pausada) {
+      decisao = `pausada · ${String(cur.erro ?? "sem detalhes").slice(0, 80)}`;
+    } else if (cur.ciclo_ativo && cur.preco_medio) {
+      const isShort = cur.lado === "short";
+      const avg = Number(cur.preco_medio);
+      const tp_pct = Number(cur.tp_pct_snapshot ?? 0);
+      decisao = `ciclo aberto · ${cur.so_usadas ?? 0} camadas · avg ${avg.toFixed(6)}${tp_pct ? ` · TP ${tp_pct}%` : ""}`;
+    } else if (rsi != null) {
+      decisao = `aguardando · RSI ${rsi.toFixed(1)}${sma168 && distPct != null ? ` · dist SMA168 ${distPct.toFixed(2)}%` : ""}`;
+    }
+
+    await sb.from("tick_snapshot").upsert({
+      portfolio_id: portfolio.id, symbol,
+      price, rsi, sma168, dist_sma_pct: distPct,
+      funding_rate: funding, decisao,
+      ciclo_ativo: !!cur.ciclo_ativo, so_usadas: cur.so_usadas ?? 0,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "portfolio_id,symbol" });
+  } catch { /* snapshot é best-effort */ }
+
 // V3 · item 7 — desvio efetivo por volatilidade. Retorna { desvio_efetivo, atr_pct_1h }.
 async function volatilityAware(symbol: string, desvio_config: number) {
   const k1h = await getKlines(symbol, "60", 30);
