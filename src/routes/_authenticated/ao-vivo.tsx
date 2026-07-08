@@ -58,18 +58,13 @@ function AoVivo() {
   const [estMap, setEstMap] = useState<Map<string, Estrategia>>(new Map());
   const [tick, setTick] = useState(0);
   const [feedOpen, setFeedOpen] = useState(false);
-  const [positionsOpen, setPositionsOpen] = useState(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
     setFeedOpen(localStorage.getItem("aovivo.feedOpen") !== "0");
-    setPositionsOpen(localStorage.getItem("aovivo.positionsOpen") === "1");
   }, []);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("aovivo.feedOpen", feedOpen ? "1" : "0");
   }, [feedOpen]);
-  useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("aovivo.positionsOpen", positionsOpen ? "1" : "0");
-  }, [positionsOpen]);
 
   // atualiza labels "há Xs" a cada 1s
   useEffect(() => {
