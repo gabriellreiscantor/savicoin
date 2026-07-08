@@ -642,6 +642,27 @@ export type Database = {
       }
     }
     Functions: {
+      criar_portfolio_completo: {
+        Args: {
+          p_alavancagem: number
+          p_capital: number
+          p_credential_id: string
+          p_dobrar_long: boolean
+          p_dobrar_short: boolean
+          p_estrategia: string
+          p_execucao_modo: string
+          p_filtro_tendencia: boolean
+          p_first_long: number
+          p_first_short: number
+          p_hedge: boolean
+          p_modo: string
+          p_moedas: string[]
+          p_nome: string
+          p_stop_loss_pct: number
+          p_user_id: string
+        }
+        Returns: string
+      }
       list_my_credentials: {
         Args: never
         Returns: {

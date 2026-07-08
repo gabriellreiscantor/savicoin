@@ -459,7 +459,16 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
       sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
     ]);
     if (!moedas) return;
+    // Health-check: portfólio ativo sem moedas_estado é um "zumbi" (INSERT parcial via banco).
+    // Loga uma vez por tick — engine não abre ciclo porque não há linha p/ iterar.
+    if (moedas.length === 0 && (cfgs?.length ?? 0) > 0) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `Portfólio zumbi: ${cfgs!.length} moedas em config sem moedas_estado. Rode criar_portfolio_completo() ou recrie pelo wizard.`,
+      });
+    }
     const cfgBySym = new Map<string, any>((cfgs ?? []).map((c: any) => [c.symbol, c]));
+
 
     const totalCoins = moedas.length;
     const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
