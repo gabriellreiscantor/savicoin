@@ -130,11 +130,11 @@ function PortfolioPage() {
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
   // V4 · item 10 — orçamento de pior caso derivado das configs ATUAIS (respeita edições por moeda).
-  // Respeita max_so_override do portfólio: camadas efetivas = max_so_override + 1 (base + SOs).
-  const camadasOverride = p.max_so_override != null ? Number(p.max_so_override) + 1 : null;
+  // max_so_override é número de SOs e é passado cru para a mesma montarGrade() usada pelo engine.
+  const maxSoOverride = p.max_so_override != null ? Number(p.max_so_override) : null;
   const orcamentoAtual = Object.values(configs).reduce((acc: number, cfg: any) => {
     const est = estrategias[cfg.estrategia];
-    return est ? acc + orcamentoMoeda(cfg, est, camadasOverride) : acc;
+    return est ? acc + orcamentoMoeda(cfg, est, maxSoOverride) : acc;
   }, 0);
   const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
   const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";

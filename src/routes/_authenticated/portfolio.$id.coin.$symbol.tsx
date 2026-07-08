@@ -73,7 +73,8 @@ function CoinConfigPage() {
   }, [id, symbol]);
 
   const est = useMemo(() => estrategias.find((e) => e.estrategia === cfg?.estrategia), [estrategias, cfg?.estrategia]);
-  const orc = useMemo(() => (cfg && est ? orcamentoMoeda(cfg, est) : 0), [cfg, est]);
+  const maxSoOverride = portfolio?.max_so_override != null ? Number(portfolio.max_so_override) : null;
+  const orc = useMemo(() => (cfg && est ? orcamentoMoeda(cfg, est, maxSoOverride) : 0), [cfg, est, maxSoOverride]);
   const suggestedSl = useMemo(() => (orc > 0 ? Math.round(orc * 1.2 * 100) / 100 : null), [orc]);
   const slT = slTone(cfg?.sl_usd, orc);
   const liqPct = cfg ? liquidacaoPct(cfg.alavancagem) : 0;
@@ -278,12 +279,12 @@ function CoinConfigPage() {
         </div>
         {cfg.posicao !== "short" && (
           <div className="mt-2 mono text-[11px] text-[color:var(--fg-muted)]">
-            long: ${gradeTotalUsd(cfg.first_order_long_usd, est, cfg.dobrar_long).toFixed(2)}
+            long: ${gradeTotalUsd(cfg.first_order_long_usd, est, cfg.dobrar_long, maxSoOverride).toFixed(2)}
           </div>
         )}
         {cfg.posicao !== "long" && (
           <div className="mono text-[11px] text-[color:var(--fg-muted)]">
-            short: ${gradeTotalUsd(cfg.first_order_short_usd, est, cfg.dobrar_short).toFixed(2)}
+            short: ${gradeTotalUsd(cfg.first_order_short_usd, est, cfg.dobrar_short, maxSoOverride).toFixed(2)}
           </div>
         )}
       </Section>
