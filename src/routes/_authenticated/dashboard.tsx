@@ -116,24 +116,30 @@ function DashboardPage() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
-              equity acumulado
-              <InfoTip slug="equity" text="Valor total do portfólio agora: saldo + posições abertas." />
+              equity acumulado <span className="ml-1 text-[color:var(--profit)]">real</span>
+              <InfoTip slug="equity" text="Soma do lucro acumulado apenas de portfólios em mainnet (dinheiro real). Simulado/testnet aparece abaixo em cinza." />
             </div>
             <div className="mt-1 flex items-baseline gap-3">
               <CountUpNumber
-                value={equityTotal}
+                value={equityReal}
                 format={(v) => formatUsd(v)}
-                className={`font-mono text-[40px] font-medium leading-none ${pnlColor(equityTotal)}`}
+                className={`font-mono text-[40px] font-medium leading-none ${realItems.length === 0 ? "text-[color:var(--fg-muted)]" : pnlColor(equityReal)}`}
               />
             </div>
-            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnl)}`}>
-              <span>{dayPnl >= 0 ? "▲" : "▼"}</span>
-              <span>{formatUsd(dayPnl)}</span>
+            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnlReal)}`}>
+              <span>{dayPnlReal >= 0 ? "▲" : "▼"}</span>
+              <span>{formatUsd(dayPnlReal)}</span>
               <span className="text-[color:var(--fg-muted)] flex items-center">
                 hoje
-                <InfoTip slug="pnl" text="Lucro/prejuízo das posições ABERTAS + ciclos fechados hoje. Só o realizado é dinheiro travado." />
+                <InfoTip slug="pnl" text="Ciclos fechados hoje em portfólios mainnet." />
               </span>
             </div>
+            {fakeItems.length > 0 && (
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[color:var(--fg-muted)]">
+                <span>simulado/testnet: {formatUsd(equityFake)}</span>
+                <FakeChip modo="testnet" />
+              </div>
+            )}
           </div>
           <div className="hidden sm:block">
             {sparkPoints.length >= 2 && (
@@ -146,6 +152,19 @@ function DashboardPage() {
           <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
       </section>
+
+      {/* Mini calendário 14 dias — real quando há mainnet, senão fake com chip */}
+      {(realItems.length > 0 || fakeItems.length > 0) && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="flex items-center justify-between mb-1">
+            <div className="caps text-[11px] flex items-center gap-1.5">
+              pnl diário {realItems.length === 0 && <FakeChip modo="testnet" />}
+              <InfoTip text="PnL fechado por dia. Cor: verde = lucro, vermelho = prejuízo. Intensidade = magnitude no período." />
+            </div>
+          </div>
+          <PnlCalendarMini ordens={realItems.length > 0 ? ordensReal : ordens} days={14} />
+        </section>
+      )}
 
       {(utilBanners.sub.length > 0 || utilBanners.sobre.length > 0) && (
         <div className="space-y-2">
