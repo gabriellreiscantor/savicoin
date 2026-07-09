@@ -372,7 +372,7 @@ export async function setTradingStop(
 
 export async function cancelAll(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "POST", "/api/v2/mix/order/cancel-all-orders", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     marginCoin: marginCoin(creds.env),
   });
