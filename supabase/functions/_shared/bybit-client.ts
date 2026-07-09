@@ -70,17 +70,30 @@ function fromBg(env: BybitEnv, symbol: string): string {
   return symbol;
 }
 
-// ── HTTP core (não assinado) ─────────────────────────────────────────────
-async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}): Promise<Response> {
+// ── HTTP core ────────────────────────────────────────────────────────────
+// IMPORTANTE: o header `paptrading: 1` só se aplica a endpoints assinados
+// (order/place, positions, account, tpsl…). Nos endpoints PÚBLICOS de mercado
+// (`/api/v2/mix/market/*`) a Bitget rejeita a consulta quando o header vem —
+// retorna 200 com corpo vazio na listagem e `40034 Parameter … does not exist`
+// ao filtrar por símbolo (mesmo com SBTCSUSDT válido). Por isso o header é
+// opt-in via `signed`: só signedRequestRaw manda paptrading.
+async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}, opts: { signed?: boolean } = {}): Promise<Response> {
   logRouteOnce();
   const headers = new Headers(init.headers);
-  if (env === "testnet") headers.set("paptrading", "1");
+  if (env === "testnet" && opts.signed) headers.set("paptrading", "1");
   if (PROXY_URL) {
     headers.set("X-Exchange-Name", "bitget");
-    headers.set("X-Exchange-Env", env);
+    // Endpoints públicos vão SEMPRE como "mainnet" no proxy — o proxy usa esse
+    // header para decidir se injeta `paptrading: 1`, e endpoints /market/*
+    // rejeitam esse header (retornam 40034). A distinção demo vs. real nos
+    // públicos já está embutida no productType/símbolo (SUSDT-FUTURES/SBTCSUSDT).
+    headers.set("X-Exchange-Env", opts.signed ? env : "mainnet");
     if (PROXY_AUTH) headers.set("X-Proxy-Auth", PROXY_AUTH);
     const res = await fetch(PROXY_URL + path, { ...init, headers });
-    if (res.status >= 400) console.warn(`[bitget] proxy ${env} ${init.method ?? "GET"} ${path.split("?")[0]} → ${res.status}`);
+    if (res.status >= 400) {
+      const body = await res.clone().text().catch(() => "");
+      console.warn(`[bitget] proxy ${env} ${init.method ?? "GET"} ${path} → ${res.status} :: ${body.slice(0,200)}`);
+    }
     return res;
   }
   const res = await fetch(HOST + path, { ...init, headers });
@@ -234,7 +247,7 @@ async function signedRequestRaw(
       "locale": "en-US",
     },
     body: method === "POST" ? body : undefined,
-  });
+  }, { signed: true });
   return await safeJson(res, `signed ${method} ${path}`);
 }
 
