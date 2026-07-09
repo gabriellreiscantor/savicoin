@@ -120,6 +120,19 @@ function DashboardPage() {
     };
   }, [ordensReal]);
 
+  // Atividade de hoje (todos os portfólios: real + testnet + dry_run)
+  const activityToday = useMemo(() => {
+    const today = ordens.filter((o) => o.created_at.slice(0, 10) === todayIso);
+    return {
+      aberturas: today.filter((o) => o.tipo === "base" || o.tipo === "so").length,
+      tps: today.filter((o) => o.tipo === "tp").length,
+      stops: today.filter((o) => o.tipo === "stop").length,
+      total: today.length,
+    };
+  }, [ordens, todayIso]);
+
+
+
 
 
   const utilBanners = useMemo(() => {
