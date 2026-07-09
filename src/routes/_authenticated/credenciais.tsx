@@ -17,9 +17,14 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
 });
 
 type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; created_at: string };
+type Port = { id: string; nome: string; execucao_modo: string; credential_id: string | null };
 
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
+  const [ports, setPorts] = useState<Port[]>([]);
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [targetCred, setTargetCred] = useState<string>("");
+  const [applying, setApplying] = useState(false);
   const [label, setLabel] = useState("");
   const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
   const [key, setKey] = useState("");
@@ -31,8 +36,35 @@ function CredsPage() {
     const { data, error } = await (supabase as any).rpc("list_my_credentials");
     if (error) { toast.error("Falha ao listar credenciais"); return; }
     setItems((data as Cred[]) ?? []);
+    const { data: pdata } = await (supabase as any)
+      .from("portfolios")
+      .select("id, nome, execucao_modo, credential_id")
+      .order("nome", { ascending: true });
+    setPorts((pdata as Port[]) ?? []);
   }
   useEffect(() => { load(); }, []);
+
+  async function applyCredTo(ids: string[]) {
+    if (!targetCred) { toast.error("Escolha a credencial de destino."); return; }
+    if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
+    const cred = items.find((c) => c.id === targetCred);
+    if (!cred) return;
+    const targetsRealPromotion = ids.some((id) => {
+      const p = ports.find((x) => x.id === id);
+      return p && p.execucao_modo === "dry_run" && cred.env === "mainnet";
+    });
+    const desc = targetsRealPromotion
+      ? `Vou trocar a credencial de ${ids.length} portfólio(s) para "${cred.label}" (${cred.env}). Portfólios em dry_run continuam em dry_run — a promoção para mainnet é feita manualmente na página do portfólio.`
+      : `Vou trocar a credencial de ${ids.length} portfólio(s) para "${cred.label}" (${cred.env}).`;
+    if (!(await confirm({ title: "Trocar credencial em massa?", description: desc, confirmText: "Trocar", tone: cred.env === "mainnet" ? "danger" : "default" }))) return;
+    setApplying(true);
+    const { error } = await (supabase as any).from("portfolios").update({ credential_id: targetCred }).in("id", ids);
+    setApplying(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(`Credencial trocada em ${ids.length} portfólio(s).`);
+    setSelected({});
+    load();
+  }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
