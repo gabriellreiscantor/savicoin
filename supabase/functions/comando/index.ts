@@ -34,6 +34,11 @@ Deno.serve(async (req) => {
           .eq("portfolio_id", portfolio_id).eq("symbol", symbol);
         break;
       }
+      case "restart_all_moedas": {
+        await sb.from("moedas_estado").update({ pausada: false, erro: null, first_order: true })
+          .eq("portfolio_id", portfolio_id);
+        break;
+      }
       case "retomar_portfolio": {
         await sb.from("portfolios").update({ parado: false, pausado_ate: null, kill_switch: false }).eq("id", portfolio_id);
         await sb.from("moedas_estado").update({ first_order: true, pausada: false, erro: null })
