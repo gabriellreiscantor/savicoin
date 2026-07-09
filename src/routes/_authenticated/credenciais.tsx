@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { Trash2, KeyRound, ShieldAlert, Repeat2 } from "lucide-react";
+import { Trash2, KeyRound, ShieldAlert, Repeat2, RefreshCw } from "lucide-react";
+import { callEdge } from "@/lib/edge";
 
 export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
