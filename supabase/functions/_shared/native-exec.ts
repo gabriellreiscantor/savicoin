@@ -201,7 +201,15 @@ export async function nativeOpenCycle(
 
   // Resolve qtyStep/minOrderQty/minNotional POR SÍMBOLO. Se a Bybit não
   // reconhecer o símbolo (SHIB delistado no linear, spot-only, etc.), pausa a moeda.
-  const instr = await getInstrumentInfo(creds.env, symbol);
+  let instr: InstrInfo | null;
+  try {
+    instr = await getInstrumentInfo(creds.env, symbol);
+  } catch (e: any) {
+    // Falha transitória do proxy/Bybit (400/timeout). NÃO pausa a moeda —
+    // apenas pula esse tick; retenta na próxima passada do engine.
+    console.warn(`[native] instruments-info transient fail ${symbol}: ${e?.message ?? e}`);
+    return false;
+  }
   if (!instr) {
     await pauseCoin(sb, portfolio, moeda, `símbolo ${symbol} não disponível em ${creds.env} (instruments-info vazio)`);
     return false;
