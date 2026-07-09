@@ -167,17 +167,17 @@ function AoVivo() {
   );
 
   return (
-    <div className="pb-6">
-      <header className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="relative flex h-2.5 w-2.5">
+    <div className="pb-6 space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative flex h-2.5 w-2.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--accent-gold)] opacity-60" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[color:var(--accent-gold)]" />
           </div>
-          <h1 className="caps text-sm" style={{ letterSpacing: "0.15em" }}>ao vivo</h1>
-          <Radar size={14} className="text-[color:var(--fg-secondary)]" />
+          <h1 className="caps text-sm truncate" style={{ letterSpacing: "0.15em" }}>ao vivo</h1>
+          <Radar size={14} className="text-[color:var(--fg-secondary)] shrink-0" />
         </div>
-        <div className="tabular text-[10px] text-[color:var(--fg-secondary)]">
+        <div className="tabular text-[10px] text-[color:var(--fg-secondary)] shrink-0">
           {mostRecent ? `pulso · há ${fmtAgo(mostRecent)}` : "aguardando primeiro tick…"}
           <span className="hidden">{tick}</span>
         </div>
@@ -194,8 +194,20 @@ function AoVivo() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 md:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      {/* 1. POSIÇÕES ABERTAS — o mais importante primeiro */}
+      <PositionsPanel
+        portfolios={portfolios}
+        moedas={moedas}
+        cfgs={cfgs}
+        bases={bases}
+        snaps={snaps}
+        estMap={estMap}
+      />
+
+      {/* 2. SNAPSHOTS + FEED */}
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6 min-w-0">
+          <SectionDivider label="sinais em tempo real" />
           {portfolios.map((p) => {
             const rows = groups.get(p.id) ?? [];
             return (
@@ -209,7 +221,7 @@ function AoVivo() {
                     Aguardando primeiro tick para as moedas deste portfólio…
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {rows.map((s) => (
                       <SnapCard key={`${s.portfolio_id}:${s.symbol}`} s={s} portfolio={p} />
                     ))}
@@ -220,15 +232,16 @@ function AoVivo() {
           })}
         </div>
 
-        <aside>
+        <aside className="min-w-0">
+          <SectionDivider label="feed · últimos 20" />
           <button
             type="button"
             onClick={() => setFeedOpen((v) => !v)}
             className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
             aria-expanded={feedOpen}
           >
-            <span>feed · últimos 20 {eventos.length > 0 && `(${eventos.length})`}</span>
-            <span className="tabular text-[10px]">{feedOpen ? "▾" : "▸"}</span>
+            <span>{eventos.length > 0 ? `${eventos.length} evento${eventos.length === 1 ? "" : "s"}` : "sem eventos"}</span>
+            <span className="tabular text-[10px]">{feedOpen ? "▾ ocultar" : "▸ mostrar"}</span>
           </button>
           {feedOpen && (
             <div className="space-y-1.5">
@@ -249,12 +262,12 @@ function AoVivo() {
                     className={`animate-in fade-in slide-in-from-top-1 rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="caps text-[9px] text-[color:var(--fg-secondary)]">
+                      <span className="caps text-[9px] text-[color:var(--fg-secondary)] truncate">
                         {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
                       </span>
-                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">há {fmtAgo(e.created_at)}</span>
+                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)] shrink-0">há {fmtAgo(e.created_at)}</span>
                     </div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug">{e.mensagem}</div>
+                    <div className="mt-0.5 text-[11.5px] leading-snug break-words">{e.mensagem}</div>
                   </div>
                 );
               })}
@@ -262,15 +275,15 @@ function AoVivo() {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
 
-      <PositionsPanel
-        portfolios={portfolios}
-        moedas={moedas}
-        cfgs={cfgs}
-        bases={bases}
-        snaps={snaps}
-        estMap={estMap}
-      />
+function SectionDivider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2 mb-3">
+      <div className="caps text-[10px] text-[color:var(--fg-secondary)] shrink-0" style={{ letterSpacing: "0.15em" }}>{label}</div>
+      <div className="h-px flex-1 bg-[color:var(--hairline)]" />
     </div>
   );
 }
