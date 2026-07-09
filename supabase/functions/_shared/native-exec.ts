@@ -101,6 +101,7 @@ async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
   await sb.from("moedas_estado").update({
     pausada: true,
     erro: `NATIVE_REJECT: ${msg}`,
+    pausada_desde: new Date().toISOString(),
   }).eq("id", moeda.id);
   await sb.from("eventos_log").insert({
     portfolio_id: portfolio.id, nivel: "warn",
