@@ -267,6 +267,35 @@ function CredsPage() {
         </section>
       )}
 
+      {ports.length > 0 && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="mb-2 flex items-center gap-2 text-[13px]"><RefreshCw size={15} /> Reiniciar moedas em massa</div>
+          <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
+            Reinicia todas as moedas pausadas dos portfólios escolhidos (limpa erro e volta pra first_order). Usa a mesma seleção da lista acima.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={restarting}
+              onClick={() => restartPorts(Object.keys(selected).filter((k) => selected[k]))}
+              className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[12px] disabled:opacity-50"
+            >
+              Reiniciar selecionados
+            </button>
+            <button
+              type="button"
+              disabled={restarting}
+              onClick={() => restartPorts(ports.map((p) => p.id))}
+              className="rounded-[8px] bg-[color:var(--accent-gold)] px-3 py-2 text-[12px] font-medium text-black disabled:opacity-50"
+            >
+              Reiniciar todos
+            </button>
+          </div>
+        </section>
+      )}
+
+
+
 
 
       <section>
