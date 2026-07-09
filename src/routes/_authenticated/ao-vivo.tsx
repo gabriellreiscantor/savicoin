@@ -313,10 +313,11 @@ function PositionsPanel({
   snaps: Snap[];
   estMap: Map<string, Estrategia>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setOpen(localStorage.getItem("aovivo.positionsOpen") === "1");
+    const v = localStorage.getItem("aovivo.positionsOpen");
+    if (v !== null) setOpen(v === "1");
   }, []);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("aovivo.positionsOpen", open ? "1" : "0");
@@ -355,19 +356,23 @@ function PositionsPanel({
   }, [moedas, cfgs, bases, snaps, estMap, portfolios]);
 
   return (
-    <section className="mt-6">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
-        aria-expanded={open}
-      >
-        <div className="flex items-center gap-2">
-          <span style={{ letterSpacing: "0.15em" }}>posições</span>
-          <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
-        </div>
-        <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
-      </button>
+    <section>
+      <div className="flex items-center gap-2 mb-3">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors shrink-0"
+          aria-expanded={open}
+          style={{ letterSpacing: "0.15em" }}
+        >
+          <span>posições abertas</span>
+          <span className="tabular text-[9px] rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[color:var(--fg-primary)]">
+            {rows.length}
+          </span>
+          <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
+        </button>
+        <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+      </div>
 
       {rows.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-6 text-center text-[12px] text-[color:var(--fg-secondary)]">
@@ -376,27 +381,34 @@ function PositionsPanel({
       )}
 
       {open && rows.length > 0 && (
-        <div className="overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
-          <table className="min-w-[980px] w-full text-[11.5px]">
-            <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
-              <tr className="text-left">
-                <Th>Moeda</Th>
-                <Th className="text-right">Tamanho</Th>
-                <Th className="text-right">Entrada</Th>
-                <Th className="text-right">Preço médio</Th>
-                <Th className="text-right">TP</Th>
-                <Th className="text-right">SL</Th>
-                <Th className="text-center">Camadas</Th>
-                <Th className="text-right">PnL flutuante</Th>
-                <Th className="text-center">Bybit</Th>
-                <Th>Portfólio</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => <PositionRow key={r.key} row={r} />)}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {/* Desktop: tabela */}
+          <div className="hidden md:block overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
+            <table className="min-w-[980px] w-full text-[11.5px]">
+              <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
+                <tr className="text-left">
+                  <Th>Moeda</Th>
+                  <Th className="text-right">Tamanho</Th>
+                  <Th className="text-right">Entrada</Th>
+                  <Th className="text-right">Preço médio</Th>
+                  <Th className="text-right">TP</Th>
+                  <Th className="text-right">SL</Th>
+                  <Th className="text-center">Camadas</Th>
+                  <Th className="text-right">PnL flutuante</Th>
+                  <Th className="text-center">Bybit</Th>
+                  <Th>Portfólio</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => <PositionRow key={r.key} row={r} />)}
+              </tbody>
+            </table>
+          </div>
+          {/* Mobile: cards */}
+          <div className="md:hidden grid gap-2">
+            {rows.map((r) => <PositionCardMobile key={r.key} row={r} />)}
+          </div>
+        </>
       )}
     </section>
   );
