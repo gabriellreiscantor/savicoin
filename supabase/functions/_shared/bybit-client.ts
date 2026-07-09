@@ -393,7 +393,7 @@ function mapBitgetOrderState(state: string | undefined | null): string {
 
 export async function getOpenOrders(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/order/orders-pending", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
   });
   const rows: any[] = j?.data?.entrustedList ?? j?.data?.orderList ?? j?.data ?? [];
@@ -401,7 +401,7 @@ export async function getOpenOrders(creds: BybitCreds, symbol: string) {
     orderLinkId: o.clientOid ?? o.clientOId ?? "",
     orderId: o.orderId ?? "",
     orderStatus: mapBitgetOrderState(o.state ?? o.status),
-    symbol: o.symbol ?? symbol,
+    symbol: fromBg(creds.env, o.symbol ?? "") || symbol,
     side: o.side === "buy" ? "Buy" : "Sell",
     price: String(o.price ?? "0"),
     qty: String(o.size ?? o.qty ?? "0"),
