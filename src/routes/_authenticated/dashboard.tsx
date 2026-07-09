@@ -105,6 +105,23 @@ function DashboardPage() {
 
   const ordensReal = useMemo(() => ordens.filter((o) => realIds.has(o.portfolio_id)), [ordens, realIds]);
 
+  // Estatísticas de fechamento (só dinheiro real).
+  const closedStatsReal = useMemo(() => {
+    const closed = ordensReal.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+    const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
+    const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
+    return {
+      total: closed.length,
+      wins: wins.length,
+      losses: losses.length,
+      grossWin: wins.reduce((a, o) => a + Number(o.pnl_usd), 0),
+      grossLoss: losses.reduce((a, o) => a + Number(o.pnl_usd), 0),
+      winRate: closed.length ? (wins.length / closed.length) * 100 : 0,
+    };
+  }, [ordensReal]);
+
+
+
   const utilBanners = useMemo(() => {
     const sub: { p: Portfolio; pct: number }[] = [];
     const sobre: { p: Portfolio; pct: number }[] = [];
