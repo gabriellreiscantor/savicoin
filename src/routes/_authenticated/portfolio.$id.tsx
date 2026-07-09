@@ -992,7 +992,7 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
       {m.pausada ? (
         <div className="mt-3 space-y-2">
           <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">
-            <div>{humanizeErro(m.erro)}</div>
+            <div className="whitespace-pre-line">{humanizeErro(m.erro)}</div>
             {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro.replace(/\s*\[suggest_first_usd=[\d.]+\]/, "")}</div>}
           </div>
           {(() => {
