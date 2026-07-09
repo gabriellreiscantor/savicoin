@@ -301,7 +301,7 @@ export async function placeOrder(
 ) {
   const { bitSide, tradeSide, holdSide } = hedgeParams(args.side, args.positionIdx, args.reduceOnly);
   const payload: Record<string, unknown> = {
-    symbol: args.symbol,
+    symbol: toBg(creds.env, args.symbol),
     productType: productType(creds.env),
     marginMode: "crossed",
     marginCoin: marginCoin(creds.env),
