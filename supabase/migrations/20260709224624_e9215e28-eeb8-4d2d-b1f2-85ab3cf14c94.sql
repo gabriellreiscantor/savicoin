@@ -1,0 +1,1 @@
+UPDATE public.moedas_estado SET pausada=false, erro=NULL, pausada_desde=NULL WHERE pausada=true AND erro ILIKE '%instruments-info%';

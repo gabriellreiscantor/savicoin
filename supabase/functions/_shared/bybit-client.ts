@@ -52,6 +52,24 @@ function marginCoin(env: BybitEnv): string {
   return env === "testnet" ? "SUSDT" : "USDT";
 }
 
+// ── Symbol translator (mainnet = passthrough; testnet/demo usa S<base>SUSDT)
+// Ex.: BTCUSDT → SBTCSUSDT, ETHUSDT → SETHSUSDT, 1000BONKUSDT → S1000BONKSUSDT.
+// O resto do código continua usando nomes limpos (BTCUSDT etc); só a saída
+// pra Bitget e a leitura das respostas passam por aqui.
+function toBg(env: BybitEnv, symbol: string): string {
+  if (env !== "testnet" || !symbol) return symbol;
+  if (symbol.startsWith("S") && symbol.endsWith("SUSDT")) return symbol; // já traduzido
+  if (symbol.endsWith("USDT")) return `S${symbol.slice(0, -4)}SUSDT`;
+  return symbol;
+}
+function fromBg(env: BybitEnv, symbol: string): string {
+  if (env !== "testnet" || !symbol) return symbol;
+  if (symbol.startsWith("S") && symbol.endsWith("SUSDT")) {
+    return `${symbol.slice(1, -5)}USDT`;
+  }
+  return symbol;
+}
+
 // ── HTTP core (não assinado) ─────────────────────────────────────────────
 async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}): Promise<Response> {
   logRouteOnce();
@@ -86,10 +104,11 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
   const [rawPath, rawQs] = path.split("?");
   const qs = new URLSearchParams(rawQs ?? "");
   const symbol = qs.get("symbol") ?? "";
+  const bgSym = toBg(env, symbol);
 
   // /v5/market/tickers?category=linear&symbol=X
   if (rawPath === "/v5/market/tickers") {
-    const bitPath = `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${symbol}`;
+    const bitPath = `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${bgSym}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const row = Array.isArray(j?.data) ? j.data[0] : (j?.data ?? null);
@@ -113,7 +132,7 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
     const interval = qs.get("interval") ?? "1";
     const limit = qs.get("limit") ?? "30";
     const gran = mapInterval(interval);
-    const bitPath = `/api/v2/mix/market/candles?productType=${productType(env)}&symbol=${symbol}&granularity=${gran}&limit=${limit}`;
+    const bitPath = `/api/v2/mix/market/candles?productType=${productType(env)}&symbol=${bgSym}&granularity=${gran}&limit=${limit}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const rows: any[] = Array.isArray(j?.data) ? j.data : [];
@@ -130,11 +149,11 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
 
   // /v5/market/instruments-info?category=linear&symbol=X
   if (rawPath === "/v5/market/instruments-info") {
-    const bitPath = `/api/v2/mix/market/contracts?productType=${productType(env)}&symbol=${symbol}`;
+    const bitPath = `/api/v2/mix/market/contracts?productType=${productType(env)}&symbol=${bgSym}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const rows: any[] = Array.isArray(j?.data) ? j.data : [];
-    const row = rows.find((x) => x.symbol === symbol) ?? rows[0];
+    const row = rows.find((x) => x.symbol === bgSym) ?? rows[0];
     const list = row ? [{
       symbol,
       lotSizeFilter: {
@@ -151,6 +170,7 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
     };
     return new Response(JSON.stringify(bybitBody), { status: r.status, headers: { "content-type": "application/json" } });
   }
+
 
   // Fallback: bybitFetch chamado com path inesperado. Loga e devolve erro no shape Bybit.
   console.warn(`[bitget] bybitFetch path não mapeado: ${path}`);
@@ -281,7 +301,7 @@ export async function placeOrder(
 ) {
   const { bitSide, tradeSide, holdSide } = hedgeParams(args.side, args.positionIdx, args.reduceOnly);
   const payload: Record<string, unknown> = {
-    symbol: args.symbol,
+    symbol: toBg(creds.env, args.symbol),
     productType: productType(creds.env),
     marginMode: "crossed",
     marginCoin: marginCoin(creds.env),
@@ -320,7 +340,7 @@ export async function setTradingStop(
   const base = {
     marginCoin: marginCoin(creds.env),
     productType: productType(creds.env),
-    symbol: args.symbol,
+    symbol: toBg(creds.env, args.symbol),
     holdSide,
   };
   const calls: Promise<any>[] = [];
@@ -352,7 +372,7 @@ export async function setTradingStop(
 
 export async function cancelAll(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "POST", "/api/v2/mix/order/cancel-all-orders", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     marginCoin: marginCoin(creds.env),
   });
@@ -373,7 +393,7 @@ function mapBitgetOrderState(state: string | undefined | null): string {
 
 export async function getOpenOrders(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/order/orders-pending", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
   });
   const rows: any[] = j?.data?.entrustedList ?? j?.data?.orderList ?? j?.data ?? [];
@@ -381,7 +401,7 @@ export async function getOpenOrders(creds: BybitCreds, symbol: string) {
     orderLinkId: o.clientOid ?? o.clientOId ?? "",
     orderId: o.orderId ?? "",
     orderStatus: mapBitgetOrderState(o.state ?? o.status),
-    symbol: o.symbol ?? symbol,
+    symbol: fromBg(creds.env, o.symbol ?? "") || symbol,
     side: o.side === "buy" ? "Buy" : "Sell",
     price: String(o.price ?? "0"),
     qty: String(o.size ?? o.qty ?? "0"),
@@ -392,7 +412,7 @@ export async function getOpenOrders(creds: BybitCreds, symbol: string) {
 
 export async function getOrderHistory(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/order/orders-history", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     limit: "50",
   });
@@ -401,7 +421,7 @@ export async function getOrderHistory(creds: BybitCreds, symbol: string) {
     orderLinkId: o.clientOid ?? o.clientOId ?? "",
     orderId: o.orderId ?? "",
     orderStatus: mapBitgetOrderState(o.state ?? o.status),
-    symbol: o.symbol ?? symbol,
+    symbol: fromBg(creds.env, o.symbol ?? "") || symbol,
     side: o.side === "buy" ? "Buy" : "Sell",
     price: String(o.price ?? "0"),
     qty: String(o.size ?? o.qty ?? "0"),
@@ -424,7 +444,7 @@ export async function walletBalance(creds: BybitCreds): Promise<number | null> {
 // getPositionList: shape Bybit — {result:{list:[{positionIdx,size,avgPrice,curRealisedPnl,side,...}]}}
 export async function getPositionList(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/position/single-position", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     marginCoin: marginCoin(creds.env),
   });
@@ -460,7 +480,7 @@ export async function getLastClosedPnl(
 ): Promise<number | null> {
   try {
     const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/position/history-position", {
-      symbol,
+      symbol: toBg(creds.env, symbol),
       productType: productType(creds.env),
       limit: "20",
     });
@@ -482,7 +502,7 @@ export async function getLastClosedPnl(
 
 // Funding info (público, usado pelo engine).
 export async function getFundingInfo(env: BybitEnv, symbol: string): Promise<{ fundingRate: number; nextFundingTime: number }> {
-  const r = await bitgetHttp(env, `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${symbol}`);
+  const r = await bitgetHttp(env, `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${toBg(env, symbol)}`);
   const j = await r.json().catch(() => ({} as any));
   const row = Array.isArray(j?.data) ? j.data[0] : (j?.data ?? null);
   return {
