@@ -452,6 +452,34 @@ export async function getPositionList(creds: BybitCreds, symbol: string) {
   return toBybitShape(j, { list });
 }
 
+// getLastClosedPnl: busca o PnL líquido da última posição fechada do (symbol, holdSide).
+// Bitget V2 endpoint: /api/v2/mix/position/history-position
+// Retorna `netProfit` (PnL líquido, já com taxas). Se holdSide não informado, pega a mais recente.
+export async function getLastClosedPnl(
+  creds: BybitCreds, symbol: string, holdSide?: "long" | "short"
+): Promise<number | null> {
+  try {
+    const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/position/history-position", {
+      symbol,
+      productType: productType(creds.env),
+      limit: "20",
+    });
+    const list: any[] = Array.isArray(j?.data?.list) ? j.data.list : (Array.isArray(j?.data) ? j.data : []);
+    if (list.length === 0) return null;
+    // Ordena por utime desc (mais recente primeiro) — a API costuma devolver DESC, mas garantimos
+    const sorted = list.slice().sort((a, b) => Number(b?.utime ?? b?.ctime ?? 0) - Number(a?.utime ?? a?.ctime ?? 0));
+    const match = holdSide
+      ? sorted.find((r) => String(r?.holdSide ?? "").toLowerCase() === holdSide)
+      : sorted[0];
+    if (!match) return null;
+    const net = parseFloat(match?.netProfit ?? match?.pnl ?? match?.totalProfit ?? "");
+    return Number.isFinite(net) ? net : null;
+  } catch (e) {
+    console.warn(`[bitget] getLastClosedPnl ${symbol} falhou:`, (e as Error).message);
+    return null;
+  }
+}
+
 // Funding info (público, usado pelo engine).
 export async function getFundingInfo(env: BybitEnv, symbol: string): Promise<{ fundingRate: number; nextFundingTime: number }> {
   const r = await bitgetHttp(env, `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${symbol}`);
