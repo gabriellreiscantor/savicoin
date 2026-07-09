@@ -11,7 +11,7 @@ import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { gradeTotalUsd, orcamentoMoeda, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -105,6 +105,17 @@ function PortfolioPage() {
 
   async function doCloseAll() {
     try { await callEdge("close-all", { portfolio_id: id }); toast.success("Todas as posições fechadas · portfólio parado"); }
+    catch (e: any) { toast.error(e.message); }
+  }
+  async function doRestartAll() {
+    const paused = visibleMoedas.filter((m: any) => m.pausada);
+    if (paused.length === 0) { toast.info("Nenhuma moeda pausada para reiniciar"); return; }
+    if (!(await confirm({
+      title: "Reiniciar todas as moedas pausadas?",
+      description: `Isso vai limpar o erro de ${paused.length} moeda(s) e rearmar o ponto de entrada. Não fecha posições abertas.`,
+      confirmText: "Reiniciar todas",
+    }))) return;
+    try { await callEdge("comando", { action: "restart_all_moedas", portfolio_id: id }); toast.success(`${paused.length} moeda(s) reiniciadas`); }
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
@@ -325,7 +336,15 @@ function PortfolioPage() {
       <section>
         <div className="mb-2 flex items-baseline justify-between">
           <h2 className="caps text-[12px]">moedas</h2>
-          <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
+          <div className="flex items-center gap-2">
+            {visibleMoedas.some((m: any) => m.pausada) && (
+              <button onClick={doRestartAll}
+                className="inline-flex items-center gap-1 rounded-[8px] border border-[color:var(--border)] px-2.5 py-1 text-[11px] text-[color:var(--accent-gold)] transition hover:border-[color:var(--accent-gold)] hover:bg-[color:var(--accent-gold-soft)]">
+                <RefreshCw size={12} /> reiniciar todos
+              </button>
+            )}
+            <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
+          </div>
         </div>
         <div className="grid gap-2">
           {visibleMoedas.map((m, i) => (
