@@ -168,23 +168,8 @@ function pIdxFor(portfolio: any, side: "long" | "short"): 0 | 1 | 2 {
 }
 
 async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 0 | 1 | 2) {
-  const ts = Date.now().toString();
-  const recvWindow = "5000";
-  const query = new URLSearchParams({ category: "linear", symbol }).toString();
-  const preSign = ts + creds.api_key + recvWindow + query;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(creds.api_secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(preSign));
-  const sign = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const res = await bybitFetch(creds.env, `/v5/position/list?${query}`, {
-    headers: {
-      "X-BAPI-API-KEY": creds.api_key,
-      "X-BAPI-TIMESTAMP": ts,
-      "X-BAPI-RECV-WINDOW": recvWindow,
-      "X-BAPI-SIGN": sign,
-    },
-  });
-  const j = await safeJson(res, `position/list ${creds.env} ${symbol}`);
+  // Usa o client (shim Bitget) — devolve list em shape Bybit v5.
+  const j = await getPositionList(creds, symbol);
   const list: any[] = j?.result?.list ?? [];
   return list.find((p) => Number(p.positionIdx) === positionIdx) ?? list[0] ?? null;
 }
