@@ -412,7 +412,7 @@ export async function getOpenOrders(creds: BybitCreds, symbol: string) {
 
 export async function getOrderHistory(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/order/orders-history", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     limit: "50",
   });
@@ -421,7 +421,7 @@ export async function getOrderHistory(creds: BybitCreds, symbol: string) {
     orderLinkId: o.clientOid ?? o.clientOId ?? "",
     orderId: o.orderId ?? "",
     orderStatus: mapBitgetOrderState(o.state ?? o.status),
-    symbol: o.symbol ?? symbol,
+    symbol: fromBg(creds.env, o.symbol ?? "") || symbol,
     side: o.side === "buy" ? "Buy" : "Sell",
     price: String(o.price ?? "0"),
     qty: String(o.size ?? o.qty ?? "0"),
