@@ -371,6 +371,104 @@ function PortfolioPage() {
     </div>
   );
 }
+
+const ADD_COIN_SUGGESTIONS = [
+  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
+  "DOGEUSDT", "SHIB1000USDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
+  "DOTUSDT", "ATOMUSDT", "NEARUSDT", "AAVEUSDT", "CRVUSDT",
+];
+
+function normalizeSymbol(raw: string): string {
+  const s = raw.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!s) return "";
+  if (s === "SHIB") return "SHIB1000USDT";
+  return s.endsWith("USDT") ? s : `${s}USDT`;
+}
+
+function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { portfolio: any; existing: string[]; defaultEstrategia: string; onAdded: () => void | Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [raw, setRaw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const existingSet = new Set(existing);
+  const suggestions = ADD_COIN_SUGGESTIONS.filter((s) => !existingSet.has(s));
+
+  async function add(sym: string) {
+    const symbol = normalizeSymbol(sym);
+    if (!symbol) { toast.error("Símbolo inválido"); return; }
+    if (existingSet.has(symbol)) { toast.error(`${symbol} já está no portfólio`); return; }
+    setBusy(true);
+    try {
+      const hedge = !!portfolio?.hedge_mode;
+      const posicao: "long" | "short" | "long+short" = hedge ? "long+short" : "long";
+      const firstUsd = Math.max(5, minOrderFor(symbol));
+      const cfgPayload = {
+        portfolio_id: portfolio.id,
+        symbol,
+        posicao,
+        estrategia: defaultEstrategia,
+        first_order_long_usd: firstUsd,
+        first_order_short_usd: firstUsd,
+        alavancagem: 2,
+        dobrar_long: false,
+        dobrar_short: false,
+      };
+      const { error: e1 } = await supabase.from("moedas_config").insert(cfgPayload as any);
+      if (e1) throw e1;
+      const lados = hedge ? ["long", "short"] : ["long"];
+      const estados = lados.map((l) => ({ portfolio_id: portfolio.id, symbol, lado_hint: l }));
+      const { error: e2 } = await supabase.from("moedas_estado").insert(estados as any);
+      if (e2) throw e2;
+      toast.success(`${symbol} adicionada`);
+      setRaw("");
+      setOpen(false);
+      await onAdded();
+    } catch (e: any) {
+      toast.error(e.message ?? "Falha ao adicionar moeda");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <button onClick={() => setOpen(true)}
+        className="mb-2 inline-flex items-center gap-1.5 rounded-[8px] border border-dashed border-[color:var(--border)] px-2.5 py-1.5 caps text-[10px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]">
+        <Plus size={12} /> adicionar moeda
+      </button>
+    );
+  }
+
+  return (
+    <div className="mb-2 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-3">
+      <div className="mb-2 flex items-center justify-between">
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)]">nova moeda</span>
+        <button onClick={() => { setOpen(false); setRaw(""); }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]"><X size={14} /></button>
+      </div>
+      <div className="flex gap-2">
+        <input value={raw} onChange={(e) => setRaw(e.target.value)}
+          placeholder="ex.: SOL, LINK, BTCUSDT"
+          className="flex-1 rounded-[8px] border border-[color:var(--border)] bg-transparent px-2.5 py-1.5 text-[12px] outline-none focus:border-[color:var(--accent-gold)]" />
+        <button onClick={() => add(raw)} disabled={busy || !raw.trim()}
+          className="rounded-[8px] border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] px-3 py-1.5 caps text-[10px] text-[color:var(--accent-gold)] transition hover:bg-[color:var(--accent-gold)]/10 disabled:opacity-50">
+          adicionar
+        </button>
+      </div>
+      {suggestions.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {suggestions.map((s) => (
+            <button key={s} onClick={() => add(s)} disabled={busy}
+              className="rounded-[6px] border border-[color:var(--hairline)] px-2 py-0.5 mono text-[10px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">
+              {s.replace(/USDT$/, "").replace(/^1000/, "1000·")}
+            </button>
+          ))}
+        </div>
+      )}
+      <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+        A moeda entra com estratégia padrão, 1ª ordem no mínimo da exchange e {portfolio?.hedge_mode ? "hedge long+short" : "só long"}. Edite depois no card.
+      </p>
+    </div>
+  );
+}
 function TrendSwitch({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
     <button onClick={() => onChange(!value)}
