@@ -21,6 +21,7 @@ type Cred = { id: string; label: string; exchange: string; env: string; api_key_
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
   const [label, setLabel] = useState("");
+  const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
@@ -47,7 +48,7 @@ function CredsPage() {
       user_id: u.user.id,
       label: label.trim(),
       exchange: "bitget",
-      env: "testnet", // toda nova credencial começa em demo/testnet
+      env, // testnet ou mainnet, escolhido no formulário
       api_key: key.trim(),
       api_secret: secret.trim(),
       api_passphrase: passphrase.trim(),
@@ -55,8 +56,8 @@ function CredsPage() {
     const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("Credencial salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.");
-    setLabel(""); setKey(""); setSecret(""); setPassphrase("");
+    toast.success(`Credencial ${env} salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.`);
+    setLabel(""); setKey(""); setSecret(""); setPassphrase(""); setEnv("testnet");
     load();
   }
 
@@ -112,11 +113,25 @@ function CredsPage() {
       </section>
 
       <form onSubmit={save} className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial (testnet/demo)</div>
+        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial Bitget</div>
         <div className="grid gap-3">
           <label className="grid gap-1">
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Ambiente</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEnv("testnet")}
+                className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "testnet" ? "border-emerald-400 bg-emerald-400/10 text-emerald-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
+                Testnet / Demo (dinheiro fake)
+              </button>
+              <button type="button" onClick={() => setEnv("mainnet")}
+                className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "mainnet" ? "border-amber-400 bg-amber-400/10 text-amber-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
+                Mainnet (dinheiro real)
+              </button>
+            </div>
+            <span className="text-[11px] text-[#8A8F9E]">Testnet usa a conta Demo Trading da Bitget. Mainnet opera com saldo real.</span>
+          </label>
+          <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Apelido</span>
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex: Bitget Demo Principal"
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: Bitget Demo" : "Ex: Bitget Real"}
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]" />
             <span className="text-[11px] text-[#8A8F9E]">Só serve para você reconhecer.</span>
           </label>
