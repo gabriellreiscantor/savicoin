@@ -113,11 +113,25 @@ function CredsPage() {
       </section>
 
       <form onSubmit={save} className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial (testnet/demo)</div>
+        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial Bitget</div>
         <div className="grid gap-3">
           <label className="grid gap-1">
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Ambiente</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setEnv("testnet")}
+                className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "testnet" ? "border-emerald-400 bg-emerald-400/10 text-emerald-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
+                Testnet / Demo (dinheiro fake)
+              </button>
+              <button type="button" onClick={() => setEnv("mainnet")}
+                className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "mainnet" ? "border-amber-400 bg-amber-400/10 text-amber-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
+                Mainnet (dinheiro real)
+              </button>
+            </div>
+            <span className="text-[11px] text-[#8A8F9E]">Testnet usa a conta Demo Trading da Bitget. Mainnet opera com saldo real.</span>
+          </label>
+          <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Apelido</span>
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex: Bitget Demo Principal"
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: Bitget Demo" : "Ex: Bitget Real"}
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]" />
             <span className="text-[11px] text-[#8A8F9E]">Só serve para você reconhecer.</span>
           </label>
