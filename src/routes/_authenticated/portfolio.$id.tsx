@@ -1316,11 +1316,12 @@ function humanizeErro(err?: string | null): string {
   if (s.includes("auth_error") || s.includes("apikey") || s.includes("api key") || s.includes("api-key") ||
       s.includes("password is incorrect") || s.includes("signature") || s.includes("permission denied") ||
       s.includes("invalid api")) {
-    return "Credencial da Bitget rejeitada. Faça isto agora:\n" +
+    return "Credencial da Bitget rejeitada. NÃO precisa esperar — assim que corrigir a chave e tocar em Reiniciar, o robô volta na hora (segundos). Faça isto agora:\n" +
       "1) Abra Configurações → Credenciais e confira que API Key, API Secret e Passphrase batem exatamente com as da Bitget (sem espaços);\n" +
       "2) Na Bitget, confirme que a chave tem permissão de Trade em Futuros/USDT-M e que o IP não está restrito;\n" +
       "3) Confira se o modo do portfólio (testnet/mainnet) bate com o ambiente da chave;\n" +
-      "4) Salve a credencial novamente e toque em Reiniciar aqui.";
+      "4) Salve a credencial novamente e toque em Reiniciar aqui — a moeda destrava imediatamente.\n" +
+      "(As 24h só se aplicam quando o portfólio bate a Perda Máxima do Dia, não é o seu caso.)";
   }
   if (s.includes("tp_below_floor")) return "TP abaixo do piso de custos (0.15% = 2× taker+maker ida/volta). Aumente o TP da estratégia e reinicie.";
   if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros da Bitget. Deposite USDT em Futuros (USDT-M) ou reduza a 1ª ordem no card, e depois toque em Reiniciar.";
