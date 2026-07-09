@@ -240,7 +240,7 @@ async function signedRequestRaw(
       "locale": "en-US",
     },
     body: method === "POST" ? body : undefined,
-  });
+  }, { signed: true });
   return await safeJson(res, `signed ${method} ${path}`);
 }
 
