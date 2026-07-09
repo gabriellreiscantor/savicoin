@@ -142,7 +142,15 @@ function DashboardPage() {
   return (
     <div className="space-y-5">
       {/* HERO — só dinheiro real */}
-      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+      <section
+        className={`rounded-[14px] border p-5 transition-colors ${
+          pnlReal > 0
+            ? "border-[color:var(--profit)]/40 bg-[color:var(--profit)]/5"
+            : pnlReal < 0
+            ? "border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5"
+            : "border-[color:var(--border)] bg-[color:var(--card)]"
+        }`}
+      >
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
