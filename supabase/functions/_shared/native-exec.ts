@@ -48,31 +48,28 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (error || !data) return null;
   const d = data as any;
   // Bitget é a exchange suportada. Se alguém salvou algo diferente (ex.: bybit legado),
-  // derruba o portfólio pro dry_run com mensagem clara.
+  // apenas loga — não rebaixa o portfólio pra dry_run (evita ter que re-forçar toda hora).
   if (d.exchange && d.exchange !== "bitget") {
-    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial exchange=${d.exchange} não é suportada (só Bitget). Voltando para simulação.`,
+      mensagem: `credencial exchange=${d.exchange} não é suportada (só Bitget). Este tick roda em simulação; corrija a credencial.`,
     });
     return null;
   }
   // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
-  // manda o portfólio de volta para dry_run.
+  // só loga e roda simulação neste tick — modo do portfólio fica preservado.
   if (d.env !== portfolio.execucao_modo) {
-    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${d.env}). Voltando para simulação.`,
+      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${d.env}). Este tick roda em simulação.`,
     });
     return null;
   }
   // Bitget exige passphrase; sem ela toda assinatura falha.
   if (!d.api_passphrase) {
-    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial Bitget sem passphrase. Recadastre pela tela de Credenciais. Voltando para simulação.`,
+      mensagem: `credencial Bitget sem passphrase. Recadastre pela tela de Credenciais. Este tick roda em simulação.`,
     });
     return null;
   }
