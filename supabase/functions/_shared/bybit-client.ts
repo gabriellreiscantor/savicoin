@@ -104,10 +104,11 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
   const [rawPath, rawQs] = path.split("?");
   const qs = new URLSearchParams(rawQs ?? "");
   const symbol = qs.get("symbol") ?? "";
+  const bgSym = toBg(env, symbol);
 
   // /v5/market/tickers?category=linear&symbol=X
   if (rawPath === "/v5/market/tickers") {
-    const bitPath = `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${symbol}`;
+    const bitPath = `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${bgSym}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const row = Array.isArray(j?.data) ? j.data[0] : (j?.data ?? null);
@@ -131,7 +132,7 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
     const interval = qs.get("interval") ?? "1";
     const limit = qs.get("limit") ?? "30";
     const gran = mapInterval(interval);
-    const bitPath = `/api/v2/mix/market/candles?productType=${productType(env)}&symbol=${symbol}&granularity=${gran}&limit=${limit}`;
+    const bitPath = `/api/v2/mix/market/candles?productType=${productType(env)}&symbol=${bgSym}&granularity=${gran}&limit=${limit}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const rows: any[] = Array.isArray(j?.data) ? j.data : [];
@@ -148,11 +149,11 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
 
   // /v5/market/instruments-info?category=linear&symbol=X
   if (rawPath === "/v5/market/instruments-info") {
-    const bitPath = `/api/v2/mix/market/contracts?productType=${productType(env)}&symbol=${symbol}`;
+    const bitPath = `/api/v2/mix/market/contracts?productType=${productType(env)}&symbol=${bgSym}`;
     const r = await bitgetHttp(env, bitPath);
     const j = await r.json().catch(() => ({} as any));
     const rows: any[] = Array.isArray(j?.data) ? j.data : [];
-    const row = rows.find((x) => x.symbol === symbol) ?? rows[0];
+    const row = rows.find((x) => x.symbol === bgSym) ?? rows[0];
     const list = row ? [{
       symbol,
       lotSizeFilter: {
@@ -169,6 +170,7 @@ export async function bybitFetch(env: BybitEnv, path: string, init: RequestInit 
     };
     return new Response(JSON.stringify(bybitBody), { status: r.status, headers: { "content-type": "application/json" } });
   }
+
 
   // Fallback: bybitFetch chamado com path inesperado. Loga e devolve erro no shape Bybit.
   console.warn(`[bitget] bybitFetch path não mapeado: ${path}`);
