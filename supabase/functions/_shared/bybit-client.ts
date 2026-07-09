@@ -90,7 +90,10 @@ async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}, o
     headers.set("X-Exchange-Env", opts.signed ? env : "mainnet");
     if (PROXY_AUTH) headers.set("X-Proxy-Auth", PROXY_AUTH);
     const res = await fetch(PROXY_URL + path, { ...init, headers });
-    if (res.status >= 400) console.warn(`[bitget] proxy ${env} ${init.method ?? "GET"} ${path.split("?")[0]} → ${res.status}`);
+    if (res.status >= 400) {
+      const body = await res.clone().text().catch(() => "");
+      console.warn(`[bitget] proxy ${env} ${init.method ?? "GET"} ${path} → ${res.status} :: ${body.slice(0,200)}`);
+    }
     return res;
   }
   const res = await fetch(HOST + path, { ...init, headers });
