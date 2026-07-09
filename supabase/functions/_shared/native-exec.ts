@@ -42,24 +42,45 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb
     .from("exchange_credentials")
-    .select("api_key,api_secret,env")
+    .select("api_key,api_secret,api_passphrase,env,exchange")
     .eq("id", portfolio.credential_id)
     .maybeSingle();
   if (error || !data) return null;
-  // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
-  // manda o portfólio de volta para dry_run.
-  if ((data as any).env !== portfolio.execucao_modo) {
+  const d = data as any;
+  // Bitget é a exchange suportada. Se alguém salvou algo diferente (ex.: bybit legado),
+  // derruba o portfólio pro dry_run com mensagem clara.
+  if (d.exchange && d.exchange !== "bitget") {
     await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${(data as any).env}). Voltando para simulação.`,
+      mensagem: `credencial exchange=${d.exchange} não é suportada (só Bitget). Voltando para simulação.`,
+    });
+    return null;
+  }
+  // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
+  // manda o portfólio de volta para dry_run.
+  if (d.env !== portfolio.execucao_modo) {
+    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${d.env}). Voltando para simulação.`,
+    });
+    return null;
+  }
+  // Bitget exige passphrase; sem ela toda assinatura falha.
+  if (!d.api_passphrase) {
+    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `credencial Bitget sem passphrase. Recadastre pela tela de Credenciais. Voltando para simulação.`,
     });
     return null;
   }
   const creds: BybitCreds = {
-    api_key: (data as any).api_key,
-    api_secret: (data as any).api_secret,
-    env: (data as any).env as BybitEnv,
+    api_key: d.api_key,
+    api_secret: d.api_secret,
+    api_passphrase: d.api_passphrase,
+    env: d.env as BybitEnv,
   };
   credsCache.set(portfolio.id, { creds, ts: Date.now() });
   return creds;
