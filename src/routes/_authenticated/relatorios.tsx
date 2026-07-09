@@ -20,7 +20,7 @@ type Portfolio = {
   created_at: string;
 };
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string };
-type Estado = { portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; posicao_aberta: boolean };
+type Estado = { portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean };
 
 type Rec = { level: "critico" | "atencao" | "otimizar" | "ok"; texto: string };
 
