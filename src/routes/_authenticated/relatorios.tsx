@@ -89,7 +89,7 @@ function RelatoriosPage() {
       const pf = grossL > 0 ? grossW / grossL : grossW > 0 ? Infinity : 0;
       const ests = estados.filter((e) => e.portfolio_id === p.id);
       const pausadas = ests.filter((e) => e.pausada);
-      const abertas = ests.filter((e) => e.posicao_aberta).length;
+      const abertas = ests.filter((e) => e.ciclo_ativo).length;
       const cfgList = cfgs[p.id] ?? [];
       const pior = cfgList.reduce((a, c) => {
         const est = estrategias[c.estrategia];
