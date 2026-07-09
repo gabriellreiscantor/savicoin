@@ -502,7 +502,7 @@ export async function getLastClosedPnl(
 
 // Funding info (público, usado pelo engine).
 export async function getFundingInfo(env: BybitEnv, symbol: string): Promise<{ fundingRate: number; nextFundingTime: number }> {
-  const r = await bitgetHttp(env, `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${symbol}`);
+  const r = await bitgetHttp(env, `/api/v2/mix/market/ticker?productType=${productType(env)}&symbol=${toBg(env, symbol)}`);
   const j = await r.json().catch(() => ({} as any));
   const row = Array.isArray(j?.data) ? j.data[0] : (j?.data ?? null);
   return {
