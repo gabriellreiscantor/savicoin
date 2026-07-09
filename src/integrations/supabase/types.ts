@@ -139,6 +139,7 @@ export type Database = {
       exchange_credentials: {
         Row: {
           api_key: string
+          api_passphrase: string | null
           api_secret: string
           created_at: string
           env: string
@@ -149,6 +150,7 @@ export type Database = {
         }
         Insert: {
           api_key: string
+          api_passphrase?: string | null
           api_secret: string
           created_at?: string
           env?: string
@@ -159,6 +161,7 @@ export type Database = {
         }
         Update: {
           api_key?: string
+          api_passphrase?: string | null
           api_secret?: string
           created_at?: string
           env?: string
