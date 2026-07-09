@@ -95,29 +95,46 @@ function CredsPage() {
   return (
     <div className="space-y-5 pb-10">
       <header>
-        <h1 className="font-display text-[22px] leading-tight">Credenciais Bybit</h1>
+        <h1 className="font-display text-[22px] leading-tight">Credenciais de Exchange</h1>
         <p className="mt-1 text-[13px] text-[color:var(--fg-secondary)]">
-          Ligue o app à sua conta Bybit para o motor mandar ordens reais. Toda credencial nova começa em <b>testnet</b>
+          Ligue o app à sua conta (Bitget ou Bybit) para o motor mandar ordens reais. Toda credencial nova começa em <b>testnet/demo</b>
           (dinheiro fake). O botão de promover para mainnet aparece na página do portfólio, com confirmação.
         </p>
       </header>
 
       <section className="rounded-[14px] border border-[#1C2230] bg-[#0E1219] p-4">
-        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar chaves seguras na Bybit</div>
-        <ol className="list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
-          <li>Acesse <b>testnet.bybit.com</b>, entre com sua conta e abra <b>API Management</b>.</li>
-          <li>Crie chave <b>System-generated</b>, com permissão <b>Contract · Orders + Positions</b>. NUNCA marque <i>Withdraw</i>.</li>
-          <li>Restrinja por IP se possível. Copie chave e segredo (o segredo só aparece uma vez).</li>
-          <li>Cole abaixo. O segredo é gravado no banco e nunca é devolvido para o navegador.</li>
-        </ol>
+        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar chaves seguras</div>
+        {exchange === "bitget" ? (
+          <ol className="list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
+            <li>Na Bitget, ative <b>Demo Trading</b> no perfil e abra <b>API Management</b> dentro do modo demo.</li>
+            <li>Crie chave <b>System-generated</b>, permissão <b>Futures (Read + Trade)</b>. NUNCA marque <i>Withdraw</i>.</li>
+            <li>Defina uma <b>passphrase</b> forte (você inventa, a Bitget não gera). Anote — ela não aparece de novo.</li>
+            <li>Restrinja por IP se possível. Copie chave, segredo e passphrase e cole abaixo.</li>
+          </ol>
+        ) : (
+          <ol className="list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
+            <li>Acesse <b>testnet.bybit.com</b>, entre com sua conta e abra <b>API Management</b>.</li>
+            <li>Crie chave <b>System-generated</b>, com permissão <b>Contract · Orders + Positions</b>. NUNCA marque <i>Withdraw</i>.</li>
+            <li>Restrinja por IP se possível. Copie chave e segredo (o segredo só aparece uma vez).</li>
+            <li>Cole abaixo. O segredo é gravado no banco e nunca é devolvido para o navegador.</li>
+          </ol>
+        )}
       </section>
 
       <form onSubmit={save} className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial (testnet)</div>
+        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial (testnet/demo)</div>
         <div className="grid gap-3">
           <label className="grid gap-1">
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Exchange</span>
+            <select value={exchange} onChange={(e) => setExchange(e.target.value as "bybit" | "bitget")}
+              className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]">
+              <option value="bitget">Bitget (futuros USDT-M) — recomendado</option>
+              <option value="bybit">Bybit (legado, dormente)</option>
+            </select>
+          </label>
+          <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Apelido</span>
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Ex: Bybit Testnet Principal"
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={exchange === "bitget" ? "Ex: Bitget Demo Principal" : "Ex: Bybit Testnet Principal"}
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]" />
             <span className="text-[11px] text-[#8A8F9E]">Só serve para você reconhecer.</span>
           </label>
@@ -132,6 +149,14 @@ function CredsPage() {
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
             <span className="text-[11px] text-[#8A8F9E]">Depois de salvar, nem você consegue ler pelo app. Guarde num gerenciador de senhas.</span>
           </label>
+          {exchange === "bitget" && (
+            <label className="grid gap-1">
+              <span className="text-[11px] text-[color:var(--fg-secondary)]">API passphrase</span>
+              <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="new-password"
+                className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
+              <span className="text-[11px] text-[#8A8F9E]">Frase que você definiu ao criar a chave na Bitget. Sem ela, todas as chamadas assinadas falham.</span>
+            </label>
+          )}
           <button disabled={saving} className="rounded-[8px] bg-[color:var(--accent-gold)] px-4 py-2 text-[13px] font-medium text-black disabled:opacity-60">
             {saving ? "Salvando…" : "Salvar credencial"}
           </button>
