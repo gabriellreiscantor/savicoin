@@ -19,6 +19,7 @@ import {
   getLastClosedPnl,
   placeOrder,
   safeJson,
+  setLeverage,
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
@@ -198,6 +199,8 @@ export async function nativeOpenCycle(
   const isShort = side === "short";
   const positionIdx = pIdxFor(portfolio, side);
   const orderSide = isShort ? "Sell" : "Buy";
+  const leverage = Math.max(1, Number(cfg?.alavancagem) || 1);
+  const baseNotionalUsd = first_usd * leverage;
 
   // Resolve qtyStep/minOrderQty/minNotional POR SÍMBOLO. Se a Bybit não
   // reconhecer o símbolo (SHIB delistado no linear, spot-only, etc.), pausa a moeda.
@@ -214,23 +217,31 @@ export async function nativeOpenCycle(
     await pauseCoin(sb, portfolio, moeda, `símbolo ${symbol} não disponível em ${creds.env} (instruments-info vazio)`);
     return false;
   }
-  const qtyBaseNum = first_usd / price;
+  const qtyBaseNum = baseNotionalUsd / price;
   const qtyBase = roundQtyToStep(qtyBaseNum, instr.qtyStep);
   // Guard-rails de lotSize/minNotional ANTES de mandar pra Bybit — erro claro no feed
   // em vez de rejeição críptica.
   if (parseFloat(qtyBase) < instr.minOrderQty) {
     await pauseCoin(sb, portfolio, moeda,
-      `1ª ordem $${first_usd} @ ${price} → qty ${qtyBase} < minOrderQty ${instr.minOrderQty}. Aumente first_order_usd desta moeda.`);
+      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${baseNotionalUsd.toFixed(2)} @ ${price} → qty ${qtyBase} < minOrderQty ${instr.minOrderQty}. Aumente first_order_usd desta moeda.`);
     return false;
   }
   const notional = parseFloat(qtyBase) * price;
   if (notional < instr.minNotional) {
     await pauseCoin(sb, portfolio, moeda,
-      `notional $${notional.toFixed(2)} < minNotional $${instr.minNotional}. Aumente first_order_usd desta moeda.`);
+      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${notional.toFixed(2)} < minNotional $${instr.minNotional}. Aumente first_order_usd desta moeda.`);
     return false;
   }
 
   try {
+    const levRes = await setLeverage(creds, { symbol, positionIdx, leverage });
+    if (!bybitOk(levRes)) {
+      const err = new Error(`leverage: ${levRes?.retMsg}`);
+      if (isAuthError(err, levRes?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      await pauseCoin(sb, portfolio, moeda, `leverage ${leverage}x rejeitada (retCode ${levRes?.retCode}): ${levRes?.retMsg}`);
+      return false;
+    }
+
     // 1) Market base
     const linkBase = `sav-${moeda.id}-b-${Date.now()}`;
     const resBase = await placeOrder(creds, {
@@ -273,7 +284,8 @@ export async function nativeOpenCycle(
       const trigger = isShort
         ? price * (1 + g.trigger_pct / 100)
         : price * (1 - g.trigger_pct / 100);
-      const qtyNum = g.valor_usd / trigger;
+      const safetyNotionalUsd = g.valor_usd * leverage;
+      const qtyNum = safetyNotionalUsd / trigger;
       const qty = roundQtyToStep(qtyNum, instr.qtyStep);
       if (parseFloat(qty) < instr.minOrderQty) {
         await sb.from("eventos_log").insert({
@@ -340,6 +352,7 @@ export async function nativeReconcile(
     const pos = await getPositionByIdx(creds, symbol, positionIdx);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
+    const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
     const localQty = Number(moeda.qtd_total ?? 0);
     const localAvg = Number(moeda.preco_medio ?? 0);
 
@@ -462,7 +475,8 @@ export async function nativeReconcile(
         // caso contrário, reposta como PostOnly no preço original.
         const passou = lastPrice > 0 &&
           (isShort ? lastPrice > g.price! : lastPrice < g.price!);
-        const qty = (g.valor_usd / g.price!).toFixed(3);
+        const instr = await getInstrumentInfo(creds.env, symbol);
+        const qty = roundQtyToStep((g.valor_usd * leverage) / g.price!, instr?.qtyStep ?? 0.001);
         const newLink = `sav-${moeda.id}-s${g.idx}-r${Date.now()}`;
 
         const args = passou

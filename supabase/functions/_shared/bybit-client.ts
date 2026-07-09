@@ -333,6 +333,27 @@ export async function placeOrder(
   return toBybitShape(j);
 }
 
+export async function setLeverage(
+  creds: BybitCreds,
+  args: {
+    symbol: string;
+    positionIdx: 0 | 1 | 2;
+    leverage: number | string;
+  },
+) {
+  const leverage = Math.max(1, Math.min(125, Math.floor(Number(args.leverage) || 1)));
+  const holdSide = args.positionIdx === 2 ? "short" : args.positionIdx === 1 ? "long" : undefined;
+  const payload: Record<string, unknown> = {
+    symbol: toBg(creds.env, args.symbol),
+    productType: productType(creds.env),
+    marginCoin: marginCoin(creds.env),
+    leverage: String(leverage),
+  };
+  if (holdSide) payload.holdSide = holdSide;
+  const j = await signedRequestRaw(creds, "POST", "/api/v2/mix/account/set-leverage", payload);
+  return toBybitShape(j);
+}
+
 // setTradingStop (Bybit): TP + SL numa chamada.
 // Bitget V2: duas chamadas em /api/v2/mix/order/place-tpsl-order — planType=profit_plan e loss_plan.
 export async function setTradingStop(
