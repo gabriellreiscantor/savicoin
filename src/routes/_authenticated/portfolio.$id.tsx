@@ -765,6 +765,21 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   }
+  async function ajustarFirstEReiniciar(novo: number) {
+    setBusy(true);
+    try {
+      const lado = m.lado_hint === "short" ? "short" : "long";
+      const patch: any = lado === "short"
+        ? { first_order_short_usd: novo }
+        : { first_order_long_usd: novo };
+      const { error } = await supabase.from("moedas_config").update(patch)
+        .eq("portfolio_id", portfolioId).eq("symbol", m.symbol);
+      if (error) throw error;
+      await callEdge("comando", { action: "restart_moeda", portfolio_id: portfolioId, symbol: m.symbol });
+      toast.success(`1ª ordem ajustada para $${novo.toFixed(2)} e moeda reiniciada`);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
 
   const price = livePrice ?? Number(m.preco_medio);
   let pnlPct: number | null = null;
@@ -878,8 +893,17 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
         <div className="mt-3 space-y-2">
           <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">
             <div>{humanizeErro(m.erro)}</div>
-            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro}</div>}
+            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro.replace(/\s*\[suggest_first_usd=[\d.]+\]/, "")}</div>}
           </div>
+          {(() => {
+            const sug = parseSuggestFirstUsd(m.erro);
+            return sug ? (
+              <button onClick={() => ajustarFirstEReiniciar(sug)} disabled={busy}
+                className="w-full rounded-[8px] border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] py-1.5 caps text-[10px] text-[color:var(--accent-gold)] transition hover:bg-[color:var(--accent-gold)]/10 disabled:opacity-50">
+                ajustar 1ª ordem para ${sug.toFixed(2)} e reiniciar
+              </button>
+            ) : null;
+          })()}
           <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">reiniciar</button>
         </div>
       ) : (
@@ -1178,15 +1202,26 @@ function CoinSlIndicator({ tone, slUsd, orc }: { tone: "safe" | "warn" | "danger
   );
 }
 
+function parseSuggestFirstUsd(err?: string | null): number | null {
+  if (!err) return null;
+  const m = err.match(/\[suggest_first_usd=([\d.]+)\]/);
+  return m ? Number(m[1]) : null;
+}
+
 function humanizeErro(err?: string | null): string {
   if (!err) return "Moeda pausada.";
   const s = err.toLowerCase();
+  const sugerido = parseSuggestFirstUsd(err);
   if (s.includes("tp_below_floor")) return "TP abaixo do piso de custos (0.15% = 2× taker+maker ida/volta). Aumente o TP da estratégia e reinicie.";
   if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
-  if (s.includes("min") && s.includes("order")) return "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT.";
+  if ((s.includes("min") && s.includes("order")) || s.includes("minnotional") || s.includes("minorderqty")) {
+    return sugerido
+      ? `A 1ª ordem atual ficou abaixo do mínimo da Bitget para esta moeda. Aumente para ao menos $${sugerido.toFixed(2)} e reinicie.`
+      : "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT.";
+  }
   if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";
   if (s.includes("timeout") || s.includes("network")) return "A exchange demorou para responder. Tente Reiniciar em alguns segundos.";
-  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bybit e atualize aqui.";
+  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bitget e atualize aqui.";
   return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
 }
 

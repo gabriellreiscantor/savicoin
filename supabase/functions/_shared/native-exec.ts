@@ -232,14 +232,16 @@ export async function nativeOpenCycle(
   // Guard-rails de lotSize/minNotional ANTES de mandar pra Bybit — erro claro no feed
   // em vez de rejeição críptica.
   if (parseFloat(qtyBase) < instr.minOrderQty) {
+    const sugerido = Math.max(1, Math.ceil((instr.minOrderQty * price / leverage) * 1.05 * 100) / 100);
     await pauseCoin(sb, portfolio, moeda,
-      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${baseNotionalUsd.toFixed(2)} @ ${price} → qty ${qtyBase} < minOrderQty ${instr.minOrderQty}. Aumente first_order_usd desta moeda.`);
+      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${baseNotionalUsd.toFixed(2)} @ ${price} → qty ${qtyBase} < minOrderQty ${instr.minOrderQty}. Aumente para pelo menos $${sugerido.toFixed(2)}. [suggest_first_usd=${sugerido.toFixed(2)}]`);
     return false;
   }
   const notional = parseFloat(qtyBase) * price;
   if (notional < instr.minNotional) {
+    const sugerido = Math.max(1, Math.ceil((instr.minNotional / leverage) * 1.05 * 100) / 100);
     await pauseCoin(sb, portfolio, moeda,
-      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${notional.toFixed(2)} < minNotional $${instr.minNotional}. Aumente first_order_usd desta moeda.`);
+      `1ª ordem margem $${first_usd} × ${leverage}x = notional $${notional.toFixed(2)} < minNotional $${instr.minNotional}. Aumente para pelo menos $${sugerido.toFixed(2)}. [suggest_first_usd=${sugerido.toFixed(2)}]`);
     return false;
   }
 
