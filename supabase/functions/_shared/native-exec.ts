@@ -28,10 +28,8 @@ type GradeLevel = {
   order_link_id?: string; price?: number;
 };
 
-const HOSTS: Record<BybitEnv, string> = {
-  testnet: "https://api-testnet.bybit.com",
-  mainnet: "https://api.bybit.com",
-};
+// (constante HOSTS foi removida na migração pra Bitget — o adapter em bybit-client.ts
+// resolve o host internamente. Mantido este comentário para não perder o marcador.)
 
 // Cache: portfolio_id → { creds, env }. TTL curto (por tick do engine é ok).
 const credsCache = new Map<string, { creds: BybitCreds; ts: number }>();
@@ -42,24 +40,45 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb
     .from("exchange_credentials")
-    .select("api_key,api_secret,env")
+    .select("api_key,api_secret,api_passphrase,env,exchange")
     .eq("id", portfolio.credential_id)
     .maybeSingle();
   if (error || !data) return null;
-  // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
-  // manda o portfólio de volta para dry_run.
-  if ((data as any).env !== portfolio.execucao_modo) {
+  const d = data as any;
+  // Bitget é a exchange suportada. Se alguém salvou algo diferente (ex.: bybit legado),
+  // derruba o portfólio pro dry_run com mensagem clara.
+  if (d.exchange && d.exchange !== "bitget") {
     await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${(data as any).env}). Voltando para simulação.`,
+      mensagem: `credencial exchange=${d.exchange} não é suportada (só Bitget). Voltando para simulação.`,
+    });
+    return null;
+  }
+  // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
+  // manda o portfólio de volta para dry_run.
+  if (d.env !== portfolio.execucao_modo) {
+    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${d.env}). Voltando para simulação.`,
+    });
+    return null;
+  }
+  // Bitget exige passphrase; sem ela toda assinatura falha.
+  if (!d.api_passphrase) {
+    await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `credencial Bitget sem passphrase. Recadastre pela tela de Credenciais. Voltando para simulação.`,
     });
     return null;
   }
   const creds: BybitCreds = {
-    api_key: (data as any).api_key,
-    api_secret: (data as any).api_secret,
-    env: (data as any).env as BybitEnv,
+    api_key: d.api_key,
+    api_secret: d.api_secret,
+    api_passphrase: d.api_passphrase,
+    env: d.env as BybitEnv,
   };
   credsCache.set(portfolio.id, { creds, ts: Date.now() });
   return creds;
@@ -147,23 +166,8 @@ function pIdxFor(portfolio: any, side: "long" | "short"): 0 | 1 | 2 {
 }
 
 async function getPositionByIdx(creds: BybitCreds, symbol: string, positionIdx: 0 | 1 | 2) {
-  const ts = Date.now().toString();
-  const recvWindow = "5000";
-  const query = new URLSearchParams({ category: "linear", symbol }).toString();
-  const preSign = ts + creds.api_key + recvWindow + query;
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", enc.encode(creds.api_secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(preSign));
-  const sign = Array.from(new Uint8Array(sig)).map((b) => b.toString(16).padStart(2, "0")).join("");
-  const res = await bybitFetch(creds.env, `/v5/position/list?${query}`, {
-    headers: {
-      "X-BAPI-API-KEY": creds.api_key,
-      "X-BAPI-TIMESTAMP": ts,
-      "X-BAPI-RECV-WINDOW": recvWindow,
-      "X-BAPI-SIGN": sign,
-    },
-  });
-  const j = await safeJson(res, `position/list ${creds.env} ${symbol}`);
+  // Usa o client (shim Bitget) — devolve list em shape Bybit v5.
+  const j = await getPositionList(creds, symbol);
   const list: any[] = j?.result?.list ?? [];
   return list.find((p) => Number(p.positionIdx) === positionIdx) ?? list[0] ?? null;
 }

@@ -673,6 +673,7 @@ export type Database = {
           created_at: string
           env: string
           exchange: string
+          has_passphrase: boolean
           id: string
           label: string
         }[]

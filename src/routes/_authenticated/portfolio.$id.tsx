@@ -71,9 +71,10 @@ function PortfolioPage() {
       const out: Record<string, number> = {};
       await Promise.all(symbols.map(async (s) => {
         try {
-          const r = await fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${s}`);
+          const r = await fetch(`https://api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=${s}`);
           const j = await r.json();
-          const px = parseFloat(j?.result?.list?.[0]?.lastPrice);
+          const row = Array.isArray(j?.data) ? j.data[0] : j?.data;
+          const px = parseFloat(row?.lastPr ?? "");
           if (Number.isFinite(px)) out[s] = px;
         } catch { /* noop */ }
       }));
