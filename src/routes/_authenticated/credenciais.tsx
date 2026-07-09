@@ -9,8 +9,8 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Credenciais Bybit · SaviCoin" },
-      { name: "description", content: "Gerencie chaves de API da Bybit por ambiente (testnet obrigatório para começar)." },
+      { title: "Credenciais Bitget · SaviCoin" },
+      { name: "description", content: "Gerencie chaves de API da Bitget por ambiente (demo obrigatório para começar)." },
     ],
   }),
   component: CredsPage,
@@ -21,7 +21,6 @@ type Cred = { id: string; label: string; exchange: string; env: string; api_key_
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
   const [label, setLabel] = useState("");
-  const [exchange, setExchange] = useState<"bybit" | "bitget">("bitget");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
@@ -37,8 +36,8 @@ function CredsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !key.trim() || !secret.trim()) return;
-    if (exchange === "bitget" && !passphrase.trim()) {
-      toast.error("Bitget exige passphrase (a mesma que você definiu ao criar a chave).");
+    if (!passphrase.trim()) {
+      toast.error("Passphrase obrigatória (a mesma que você definiu ao criar a chave na Bitget).");
       return;
     }
     setSaving(true);
@@ -47,12 +46,12 @@ function CredsPage() {
     const payload: Record<string, unknown> = {
       user_id: u.user.id,
       label: label.trim(),
-      exchange,
-      env: "testnet", // Fase 2A · testnet/demo obrigatório para novas credenciais.
+      exchange: "bitget",
+      env: "testnet", // toda nova credencial começa em demo/testnet
       api_key: key.trim(),
       api_secret: secret.trim(),
+      api_passphrase: passphrase.trim(),
     };
-    if (exchange === "bitget") payload.api_passphrase = passphrase.trim();
     const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
@@ -64,7 +63,7 @@ function CredsPage() {
   async function remove(id: string) {
     if (!(await confirm({
       title: "Remover essa credencial?",
-      description: "Se houver portfólios com posições REAIS abertas na Bybit, o app vai tentar fechá-las agora (best-effort) antes de apagar.",
+      description: "Se houver portfólios com posições REAIS abertas na Bitget, o app vai tentar fechá-las agora (best-effort) antes de apagar.",
       confirmText: "Remover",
       tone: "danger",
     }))) return;
@@ -83,7 +82,7 @@ function CredsPage() {
       }
       if (impacted.length) toast.info(`Fechado ${impacted.length} portfólio(s) native antes de remover.`);
     } catch (e: any) {
-      toast.error(`Pré-fechamento falhou: ${e.message ?? e}. Verifique posições abertas na Bybit manualmente.`);
+      toast.error(`Pré-fechamento falhou: ${e.message ?? e}. Verifique posições abertas na Bitget manualmente.`);
     }
 
     const { error } = await (supabase as any).from("exchange_credentials").delete().eq("id", id);
