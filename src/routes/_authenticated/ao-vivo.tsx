@@ -167,17 +167,17 @@ function AoVivo() {
   );
 
   return (
-    <div className="pb-6">
-      <header className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="relative flex h-2.5 w-2.5">
+    <div className="pb-6 space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative flex h-2.5 w-2.5 shrink-0">
             <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[color:var(--accent-gold)] opacity-60" />
             <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[color:var(--accent-gold)]" />
           </div>
-          <h1 className="caps text-sm" style={{ letterSpacing: "0.15em" }}>ao vivo</h1>
-          <Radar size={14} className="text-[color:var(--fg-secondary)]" />
+          <h1 className="caps text-sm truncate" style={{ letterSpacing: "0.15em" }}>ao vivo</h1>
+          <Radar size={14} className="text-[color:var(--fg-secondary)] shrink-0" />
         </div>
-        <div className="tabular text-[10px] text-[color:var(--fg-secondary)]">
+        <div className="tabular text-[10px] text-[color:var(--fg-secondary)] shrink-0">
           {mostRecent ? `pulso · há ${fmtAgo(mostRecent)}` : "aguardando primeiro tick…"}
           <span className="hidden">{tick}</span>
         </div>
@@ -194,8 +194,20 @@ function AoVivo() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 md:grid-cols-[1fr_320px]">
-        <div className="space-y-6">
+      {/* 1. POSIÇÕES ABERTAS — o mais importante primeiro */}
+      <PositionsPanel
+        portfolios={portfolios}
+        moedas={moedas}
+        cfgs={cfgs}
+        bases={bases}
+        snaps={snaps}
+        estMap={estMap}
+      />
+
+      {/* 2. SNAPSHOTS + FEED */}
+      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6 min-w-0">
+          <SectionDivider label="sinais em tempo real" />
           {portfolios.map((p) => {
             const rows = groups.get(p.id) ?? [];
             return (
@@ -209,7 +221,7 @@ function AoVivo() {
                     Aguardando primeiro tick para as moedas deste portfólio…
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {rows.map((s) => (
                       <SnapCard key={`${s.portfolio_id}:${s.symbol}`} s={s} portfolio={p} />
                     ))}
@@ -220,15 +232,16 @@ function AoVivo() {
           })}
         </div>
 
-        <aside>
+        <aside className="min-w-0">
+          <SectionDivider label="feed · últimos 20" />
           <button
             type="button"
             onClick={() => setFeedOpen((v) => !v)}
             className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
             aria-expanded={feedOpen}
           >
-            <span>feed · últimos 20 {eventos.length > 0 && `(${eventos.length})`}</span>
-            <span className="tabular text-[10px]">{feedOpen ? "▾" : "▸"}</span>
+            <span>{eventos.length > 0 ? `${eventos.length} evento${eventos.length === 1 ? "" : "s"}` : "sem eventos"}</span>
+            <span className="tabular text-[10px]">{feedOpen ? "▾ ocultar" : "▸ mostrar"}</span>
           </button>
           {feedOpen && (
             <div className="space-y-1.5">
@@ -249,12 +262,12 @@ function AoVivo() {
                     className={`animate-in fade-in slide-in-from-top-1 rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="caps text-[9px] text-[color:var(--fg-secondary)]">
+                      <span className="caps text-[9px] text-[color:var(--fg-secondary)] truncate">
                         {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
                       </span>
-                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">há {fmtAgo(e.created_at)}</span>
+                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)] shrink-0">há {fmtAgo(e.created_at)}</span>
                     </div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug">{e.mensagem}</div>
+                    <div className="mt-0.5 text-[11.5px] leading-snug break-words">{e.mensagem}</div>
                   </div>
                 );
               })}
@@ -262,15 +275,15 @@ function AoVivo() {
           )}
         </aside>
       </div>
+    </div>
+  );
+}
 
-      <PositionsPanel
-        portfolios={portfolios}
-        moedas={moedas}
-        cfgs={cfgs}
-        bases={bases}
-        snaps={snaps}
-        estMap={estMap}
-      />
+function SectionDivider({ label }: { label: string }) {
+  return (
+    <div className="flex items-center gap-2 mb-3">
+      <div className="caps text-[10px] text-[color:var(--fg-secondary)] shrink-0" style={{ letterSpacing: "0.15em" }}>{label}</div>
+      <div className="h-px flex-1 bg-[color:var(--hairline)]" />
     </div>
   );
 }
@@ -300,10 +313,11 @@ function PositionsPanel({
   snaps: Snap[];
   estMap: Map<string, Estrategia>;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     if (typeof window === "undefined") return;
-    setOpen(localStorage.getItem("aovivo.positionsOpen") === "1");
+    const v = localStorage.getItem("aovivo.positionsOpen");
+    if (v !== null) setOpen(v === "1");
   }, []);
   useEffect(() => {
     if (typeof window !== "undefined") localStorage.setItem("aovivo.positionsOpen", open ? "1" : "0");
@@ -342,19 +356,23 @@ function PositionsPanel({
   }, [moedas, cfgs, bases, snaps, estMap, portfolios]);
 
   return (
-    <section className="mt-6">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
-        aria-expanded={open}
-      >
-        <div className="flex items-center gap-2">
-          <span style={{ letterSpacing: "0.15em" }}>posições</span>
-          <span className="tabular text-[9px] text-[color:var(--fg-secondary)]">{rows.length} aberta{rows.length === 1 ? "" : "s"}</span>
-        </div>
-        <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
-      </button>
+    <section>
+      <div className="flex items-center gap-2 mb-3">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors shrink-0"
+          aria-expanded={open}
+          style={{ letterSpacing: "0.15em" }}
+        >
+          <span>posições abertas</span>
+          <span className="tabular text-[9px] rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[color:var(--fg-primary)]">
+            {rows.length}
+          </span>
+          <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
+        </button>
+        <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+      </div>
 
       {rows.length === 0 && (
         <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-6 text-center text-[12px] text-[color:var(--fg-secondary)]">
@@ -363,27 +381,34 @@ function PositionsPanel({
       )}
 
       {open && rows.length > 0 && (
-        <div className="overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
-          <table className="min-w-[980px] w-full text-[11.5px]">
-            <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
-              <tr className="text-left">
-                <Th>Moeda</Th>
-                <Th className="text-right">Tamanho</Th>
-                <Th className="text-right">Entrada</Th>
-                <Th className="text-right">Preço médio</Th>
-                <Th className="text-right">TP</Th>
-                <Th className="text-right">SL</Th>
-                <Th className="text-center">Camadas</Th>
-                <Th className="text-right">PnL flutuante</Th>
-                <Th className="text-center">Bybit</Th>
-                <Th>Portfólio</Th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => <PositionRow key={r.key} row={r} />)}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {/* Desktop: tabela */}
+          <div className="hidden md:block overflow-x-auto rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/40">
+            <table className="min-w-[980px] w-full text-[11.5px]">
+              <thead className="bg-[color:var(--background)]/60 text-[color:var(--fg-secondary)]">
+                <tr className="text-left">
+                  <Th>Moeda</Th>
+                  <Th className="text-right">Tamanho</Th>
+                  <Th className="text-right">Entrada</Th>
+                  <Th className="text-right">Preço médio</Th>
+                  <Th className="text-right">TP</Th>
+                  <Th className="text-right">SL</Th>
+                  <Th className="text-center">Camadas</Th>
+                  <Th className="text-right">PnL flutuante</Th>
+                  <Th className="text-center">Bybit</Th>
+                  <Th>Portfólio</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => <PositionRow key={r.key} row={r} />)}
+              </tbody>
+            </table>
+          </div>
+          {/* Mobile: cards */}
+          <div className="md:hidden grid gap-2">
+            {rows.map((r) => <PositionCardMobile key={r.key} row={r} />)}
+          </div>
+        </>
       )}
     </section>
   );
@@ -507,6 +532,73 @@ function PositionRow({ row }: { row: Row }) {
         </div>
       </Td>
     </tr>
+  );
+}
+
+// Card mobile equivalente ao PositionRow — mesma info, layout empilhado
+function PositionCardMobile({ row }: { row: Row }) {
+  const { portfolio, moeda, cfg, est, basePrice, livePrice } = row;
+  const isShort = moeda.lado === "short";
+  const avg = Number(moeda.preco_medio ?? 0);
+  const qty = Number(moeda.qtd_total ?? 0);
+  const notional = livePrice && qty ? livePrice * qty : null;
+  const tpPct = portfolio.tp_pct_override != null ? Number(portfolio.tp_pct_override) : (est ? Number(est.tp_pct) : null);
+  const tpPrice = tpPct != null && avg > 0 ? (isShort ? avg * (1 - tpPct / 100) : avg * (1 + tpPct / 100)) : null;
+  const slUsd = cfg?.sl_usd != null ? Number(cfg.sl_usd) : null;
+  const slPrice = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
+    ? (isShort ? avg + slUsd / qty : avg - slUsd / qty) : null;
+  const totalCamadas = est ? camadasTotais(est, portfolio.max_so_override) : (Array.isArray(moeda.grade) ? moeda.grade.length + 1 : null);
+  const usadas = (moeda.so_usadas ?? 0) + 1;
+  const pnlUsd = livePrice != null && avg > 0 && qty > 0
+    ? (isShort ? (avg - livePrice) : (livePrice - avg)) * qty : null;
+  const pnlPct = livePrice != null && avg > 0
+    ? (isShort ? (avg - livePrice) / avg : (livePrice - avg) / avg) * 100 : null;
+  const pnlColor = pnlUsd == null ? "text-[color:var(--fg-secondary)]"
+    : pnlUsd > 0 ? "text-[color:var(--profit)]"
+    : pnlUsd < 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]";
+
+  return (
+    <div className="rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="caps text-[12px] truncate">{moeda.symbol}</span>
+          <span className={`shrink-0 inline-flex items-center rounded-sm border px-1 py-[1px] caps text-[8.5px] leading-none ${
+            isShort ? "border-[color:var(--loss)]/40 text-[color:var(--loss)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"
+          }`}>{isShort ? "short" : "long"}</span>
+        </div>
+        <div className={`text-right font-mono tabular ${pnlColor} shrink-0`}>
+          <div className="text-[13px] leading-none">{fmtUsd(pnlUsd)}</div>
+          <div className="text-[9.5px] opacity-80 mt-0.5">
+            {pnlPct != null ? `${pnlPct > 0 ? "+" : pnlPct < 0 ? "−" : ""}${Math.abs(pnlPct).toFixed(2)}%` : "—"}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+        <MobileStat label="Entrada" value={basePrice != null ? fmtPrice(basePrice) : "—"} />
+        <MobileStat label="Preço médio" value={avg > 0 ? fmtPrice(avg) : "—"} />
+        <MobileStat label="TP" value={tpPrice != null ? fmtPrice(tpPrice) : "—"} className="text-[color:var(--profit)]/90" />
+        <MobileStat label="SL" value={slPrice != null ? fmtPrice(slPrice) : "—"} className="text-[color:var(--loss)]/90" />
+        <MobileStat label="Tamanho" value={qty > 0 ? `${qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}${notional != null ? ` · $${notional.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : ""}` : "—"} />
+        <MobileStat label="Camadas" value={totalCamadas != null ? `${usadas}/${totalCamadas}` : "—"} />
+      </div>
+
+      <div className="mt-2 pt-2 border-t border-[color:var(--hairline)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="text-[10.5px] text-[color:var(--fg-secondary)] truncate">{portfolio.nome}</span>
+          {!isReal(portfolio.execucao_modo) && <FakeChip modo={portfolio.execucao_modo} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MobileStat({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)]">{label}</div>
+      <div className={`font-mono tabular text-[11.5px] truncate ${className}`}>{value}</div>
+    </div>
   );
 }
 
