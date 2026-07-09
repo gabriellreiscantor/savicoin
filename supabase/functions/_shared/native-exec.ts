@@ -28,10 +28,8 @@ type GradeLevel = {
   order_link_id?: string; price?: number;
 };
 
-const HOSTS: Record<BybitEnv, string> = {
-  testnet: "https://api-testnet.bybit.com",
-  mainnet: "https://api.bybit.com",
-};
+// (constante HOSTS foi removida na migração pra Bitget — o adapter em bybit-client.ts
+// resolve o host internamente. Mantido este comentário para não perder o marcador.)
 
 // Cache: portfolio_id → { creds, env }. TTL curto (por tick do engine é ok).
 const credsCache = new Map<string, { creds: BybitCreds; ts: number }>();
