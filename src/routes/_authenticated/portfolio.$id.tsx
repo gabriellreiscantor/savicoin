@@ -893,8 +893,17 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
         <div className="mt-3 space-y-2">
           <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold-soft)] p-2 text-[11px] text-[color:var(--accent-gold)]">
             <div>{humanizeErro(m.erro)}</div>
-            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro}</div>}
+            {m.erro && <div className="mt-1 text-[10px] opacity-70 mono">{m.erro.replace(/\s*\[suggest_first_usd=[\d.]+\]/, "")}</div>}
           </div>
+          {(() => {
+            const sug = parseSuggestFirstUsd(m.erro);
+            return sug ? (
+              <button onClick={() => ajustarFirstEReiniciar(sug)} disabled={busy}
+                className="w-full rounded-[8px] border border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold-soft)] py-1.5 caps text-[10px] text-[color:var(--accent-gold)] transition hover:bg-[color:var(--accent-gold)]/10 disabled:opacity-50">
+                ajustar 1ª ordem para ${sug.toFixed(2)} e reiniciar
+              </button>
+            ) : null;
+          })()}
           <button onClick={restart} disabled={busy} className="w-full rounded-[8px] border border-[color:var(--border)] py-1.5 caps text-[10px] text-[color:var(--foreground)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">reiniciar</button>
         </div>
       ) : (
