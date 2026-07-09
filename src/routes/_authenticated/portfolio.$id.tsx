@@ -347,6 +347,7 @@ function PortfolioPage() {
             <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
           </div>
         </div>
+        <AddCoinInline portfolio={p} existing={moedas.map((m: any) => m.symbol)} defaultEstrategia={Object.keys(estrategias)[0] ?? "ai"} onAdded={load} />
         <div className="grid gap-2">
           {visibleMoedas.map((m, i) => (
             <MoedaCard key={m.id} m={m} portfolioId={id} livePrice={prices[m.symbol]} index={i}
