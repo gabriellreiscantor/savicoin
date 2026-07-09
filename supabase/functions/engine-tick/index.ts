@@ -503,8 +503,21 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
       if (refreshed) moedas.splice(0, moedas.length, ...refreshed);
     }
 
+    const AUTO_RETRY_MIN = 10;
     for (const m of moedas) {
       try {
+        // Auto-restart: se estava pausada há >10min por erro transiente, destrava e tenta de novo.
+        if (m.pausada && m.erro && !String(m.erro).startsWith("TP_BELOW_FLOOR")) {
+          const desde = m.pausada_desde ? new Date(m.pausada_desde).getTime() : 0;
+          if (Date.now() - desde >= AUTO_RETRY_MIN * 60_000) {
+            await sb.from("moedas_estado").update({ pausada: false, erro: null, pausada_desde: null }).eq("id", m.id);
+            await sb.from("eventos_log").insert({
+              portfolio_id: portfolio.id, nivel: "info",
+              mensagem: `${m.symbol}[${m.lado_hint}]: auto-restart após ${AUTO_RETRY_MIN}min pausada · tentando operar novamente`,
+            });
+            m.pausada = false; m.erro = null;
+          }
+        }
         const cfg = cfgBySym.get(m.symbol);
         if (!cfg) continue;
         const est = estMap.get(cfg.estrategia);
@@ -515,8 +528,9 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
           portfolio_id: portfolio.id, nivel: "error",
           mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
         });
-        await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300) }).eq("id", m.id);
+        await sb.from("moedas_estado").update({ pausada: true, erro: String(err).slice(0, 300), pausada_desde: new Date().toISOString() }).eq("id", m.id);
       }
+
       // Escrita ADICIONAL — snapshot ao vivo. Nunca altera decisão.
       await writeSnapshot(sb, portfolio, m);
     }
