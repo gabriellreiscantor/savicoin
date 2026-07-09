@@ -133,21 +133,25 @@ export async function getInstrumentInfo(env: BybitEnv, symbol: string): Promise<
   const key = `${env}:${symbol}`;
   const cached = instrCache.get(key);
   if (cached && Date.now() - cached.ts < 6 * 3600_000) return cached.info;
-  try {
-    const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
-    const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
-    const row = j?.result?.list?.[0];
-    if (!row) return null;
-    const info: InstrInfo = {
-      qtyStep: parseFloat(row?.lotSizeFilter?.qtyStep ?? "0.001") || 0.001,
-      minOrderQty: parseFloat(row?.lotSizeFilter?.minOrderQty ?? "0") || 0,
-      minNotional: parseFloat(row?.lotSizeFilter?.minNotionalValue ?? "5") || 5,
-    };
-    instrCache.set(key, { info, ts: Date.now() });
-    return info;
-  } catch {
-    return null;
+  // Não engole erro de rede/HTTP aqui: se o proxy voltar 400/timeout, deixamos
+  // o chamador tratar como falha transitória (skip do tick) em vez de pausar
+  // a moeda como "símbolo não existe". Só devolvemos null quando a API
+  // respondeu com sucesso e a lista veio vazia de verdade.
+  const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
+  if (!r.ok) throw new Error(`instruments-info ${env} ${symbol} HTTP ${r.status}`);
+  const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
+  if (j?.retCode !== undefined && j.retCode !== 0) {
+    throw new Error(`instruments-info ${env} ${symbol} retCode=${j.retCode} ${j?.retMsg ?? ""}`);
   }
+  const row = j?.result?.list?.[0];
+  if (!row) return null;
+  const info: InstrInfo = {
+    qtyStep: parseFloat(row?.lotSizeFilter?.qtyStep ?? "0.001") || 0.001,
+    minOrderQty: parseFloat(row?.lotSizeFilter?.minOrderQty ?? "0") || 0,
+    minNotional: parseFloat(row?.lotSizeFilter?.minNotionalValue ?? "5") || 5,
+  };
+  instrCache.set(key, { info, ts: Date.now() });
+  return info;
 }
 
 // Arredonda qty PARA BAIXO no step do símbolo. Formata com precisão suficiente
