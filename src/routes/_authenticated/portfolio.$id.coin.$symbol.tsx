@@ -40,24 +40,27 @@ function CoinConfigPage() {
         alavancagem: 2, sl_usd: null, dobrar_long: false, dobrar_short: false,
       });
 
-      // minOrderQty via Bybit + preço atual
+      // minOrderQty via Bitget + preço atual (mainnet como referência pública).
       try {
         const [ii, tk] = await Promise.all([
-          fetch(`https://api.bybit.com/v5/market/instruments-info?category=linear&symbol=${symbol}`).then((r) => r.json()),
-          fetch(`https://api.bybit.com/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => r.json()),
+          fetch(`https://api.bitget.com/api/v2/mix/market/contracts?productType=USDT-FUTURES&symbol=${symbol}`).then((r) => r.json()),
+          fetch(`https://api.bitget.com/api/v2/mix/market/ticker?productType=USDT-FUTURES&symbol=${symbol}`).then((r) => r.json()),
         ]);
-        const minQty = parseFloat(ii?.result?.list?.[0]?.lotSizeFilter?.minOrderQty);
-        const px = parseFloat(tk?.result?.list?.[0]?.lastPrice);
+        const contract = (ii?.data ?? []).find((x: any) => x?.symbol === symbol) ?? ii?.data?.[0];
+        const minQty = parseFloat(contract?.minTradeNum ?? "");
+        const tickerRow = Array.isArray(tk?.data) ? tk.data[0] : tk?.data;
+        const px = parseFloat(tickerRow?.lastPr ?? "");
         if (Number.isFinite(minQty) && Number.isFinite(px)) setMinOrderUsd(minQty * px);
       } catch { /* noop */ }
 
       // V3 · item 7 — ATR% 1h para exibir espaçamento adaptativo.
       try {
-        const kr = await fetch(`https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=60&limit=30`).then((r) => r.json());
-        const list: string[][] = kr?.result?.list ?? [];
+        const kr = await fetch(`https://api.bitget.com/api/v2/mix/market/candles?productType=USDT-FUTURES&symbol=${symbol}&granularity=1H&limit=30`).then((r) => r.json());
+        const list: string[][] = kr?.data ?? [];
+        // Bitget devolve ASC (mais antigo primeiro), diferente do Bybit v5 (DESC).
         const candles = list.map((c) => ({
           high: parseFloat(c[2]), low: parseFloat(c[3]), close: parseFloat(c[4]),
-        })).reverse();
+        }));
         if (candles.length >= 15) {
           const trs: number[] = [];
           for (let i = 1; i < candles.length; i++) {
