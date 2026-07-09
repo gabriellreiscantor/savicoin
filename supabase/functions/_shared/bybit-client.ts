@@ -444,7 +444,7 @@ export async function walletBalance(creds: BybitCreds): Promise<number | null> {
 // getPositionList: shape Bybit — {result:{list:[{positionIdx,size,avgPrice,curRealisedPnl,side,...}]}}
 export async function getPositionList(creds: BybitCreds, symbol: string) {
   const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/position/single-position", {
-    symbol,
+    symbol: toBg(creds.env, symbol),
     productType: productType(creds.env),
     marginCoin: marginCoin(creds.env),
   });
