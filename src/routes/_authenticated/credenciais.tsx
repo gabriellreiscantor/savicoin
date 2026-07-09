@@ -86,6 +86,26 @@ function CredsPage() {
     setSelected({});
   }
 
+  async function promoteToTestnet(ids: string[]) {
+    if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
+    const targets = ids
+      .map((id) => ports.find((p) => p.id === id))
+      .filter((p): p is Port => !!p && p.execucao_modo === "dry_run" && !!p.credential_id);
+    if (targets.length === 0) { toast.error("Nada pra promover (só portfólios em dry_run com credencial atrelada)."); return; }
+    if (!(await confirm({
+      title: "Promover pra testnet?",
+      description: `Vou mudar ${targets.length} portfólio(s) de dry_run pra testnet. Passa a mandar ordens de verdade na conta demo da Bitget.`,
+      confirmText: "Promover",
+    }))) return;
+    const { error } = await (supabase as any).from("portfolios").update({ execucao_modo: "testnet" }).in("id", targets.map((t) => t.id));
+    if (error) { toast.error(error.message); return; }
+    toast.success(`${targets.length} portfólio(s) promovido(s) pra testnet.`);
+    setSelected({});
+    load();
+  }
+
+
+
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -293,6 +313,33 @@ function CredsPage() {
           </div>
         </section>
       )}
+
+      {ports.some((p) => p.execucao_modo === "dry_run" && p.credential_id) && (
+        <section className="rounded-[14px] border border-emerald-400/30 bg-emerald-400/5 p-4">
+          <div className="mb-2 flex items-center gap-2 text-[13px] text-emerald-300"><Repeat2 size={15} /> Promover pra testnet em massa</div>
+          <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
+            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b> e começam a mandar ordens de verdade na conta demo da Bitget. Mainnet continua manual, um por um.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => promoteToTestnet(Object.keys(selected).filter((k) => selected[k]))}
+              className="rounded-[8px] border border-emerald-400/40 px-3 py-2 text-[12px] text-emerald-300"
+            >
+              Promover selecionados
+            </button>
+            <button
+              type="button"
+              onClick={() => promoteToTestnet(ports.map((p) => p.id))}
+              className="rounded-[8px] bg-emerald-400 px-3 py-2 text-[12px] font-medium text-black"
+            >
+              Promover todos (dry_run → testnet)
+            </button>
+          </div>
+        </section>
+      )}
+
+
 
 
 
