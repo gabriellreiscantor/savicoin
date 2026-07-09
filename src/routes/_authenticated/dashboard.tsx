@@ -268,9 +268,42 @@ function DashboardPage() {
 
       </section>
 
+      {/* HERO fake — total testnet + simulação */}
+      {fakeItems.length > 0 && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
+                lucro / prejuízo — dinheiro fake (testnet + simulação)
+                <InfoTip text="Soma dos resultados fechados de todos os portfólios em testnet e simulação local. Serve para validar estratégia antes de arriscar dinheiro real." />
+              </div>
+              <div className="mt-1 flex items-baseline gap-3">
+                <CountUpNumber
+                  value={pnlTestnet + pnlDryRun}
+                  format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
+                  className={`font-mono text-[32px] font-medium leading-none ${pnlColor(pnlTestnet + pnlDryRun)}`}
+                />
+                <span className={`font-mono text-xs ${pnlColor(pnlTestnet + pnlDryRun)}`}>
+                  {(pnlTestnet + pnlDryRun) >= 0 ? "▲" : "▼"} acumulado fake
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[color:var(--fg-muted)]">
+                <span>capital simulado {formatUsd(capitalTestnet + capitalDryRun)}</span>
+                <span>·</span>
+                <span className={pnlColor(dayPnlTestnet + dayPnlDryRun)}>
+                  hoje {(dayPnlTestnet + dayPnlDryRun) >= 0 ? "+" : ""}{formatUsd(dayPnlTestnet + dayPnlDryRun)}
+                </span>
+                <span>·</span>
+                <span>equity {formatUsd(capitalTestnet + capitalDryRun + pnlTestnet + pnlDryRun)}</span>
+                <span>·</span>
+                <span>{fakeItems.length} portfólio(s)</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
 
-      {/* Mini calendário 14 dias — real quando há mainnet, senão fake com chip */}
       {(realItems.length > 0 || fakeItems.length > 0) && (
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
           <div className="flex items-center justify-between mb-1">
