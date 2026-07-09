@@ -107,6 +107,17 @@ function PortfolioPage() {
     try { await callEdge("close-all", { portfolio_id: id }); toast.success("Todas as posições fechadas · portfólio parado"); }
     catch (e: any) { toast.error(e.message); }
   }
+  async function doRestartAll() {
+    const paused = visibleMoedas.filter((m: any) => m.pausada);
+    if (paused.length === 0) { toast.info("Nenhuma moeda pausada para reiniciar"); return; }
+    if (!(await confirm({
+      title: "Reiniciar todas as moedas pausadas?",
+      description: `Isso vai limpar o erro de ${paused.length} moeda(s) e rearmar o ponto de entrada. Não fecha posições abertas.`,
+      confirmText: "Reiniciar todas",
+    }))) return;
+    try { await callEdge("comando", { action: "restart_all_moedas", portfolio_id: id }); toast.success(`${paused.length} moeda(s) reiniciadas`); }
+    catch (e: any) { toast.error(e.message); }
+  }
   async function doRetomar() {
     if (!(await confirm({
       title: "Retomar o portfólio?",
