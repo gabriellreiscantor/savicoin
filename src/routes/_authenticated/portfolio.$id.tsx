@@ -1178,15 +1178,26 @@ function CoinSlIndicator({ tone, slUsd, orc }: { tone: "safe" | "warn" | "danger
   );
 }
 
+function parseSuggestFirstUsd(err?: string | null): number | null {
+  if (!err) return null;
+  const m = err.match(/\[suggest_first_usd=([\d.]+)\]/);
+  return m ? Number(m[1]) : null;
+}
+
 function humanizeErro(err?: string | null): string {
   if (!err) return "Moeda pausada.";
   const s = err.toLowerCase();
+  const sugerido = parseSuggestFirstUsd(err);
   if (s.includes("tp_below_floor")) return "TP abaixo do piso de custos (0.15% = 2× taker+maker ida/volta). Aumente o TP da estratégia e reinicie.";
   if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
-  if (s.includes("min") && s.includes("order")) return "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT.";
+  if ((s.includes("min") && s.includes("order")) || s.includes("minnotional") || s.includes("minorderqty")) {
+    return sugerido
+      ? `A 1ª ordem atual ficou abaixo do mínimo da Bitget para esta moeda. Aumente para ao menos $${sugerido.toFixed(2)} e reinicie.`
+      : "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT.";
+  }
   if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";
   if (s.includes("timeout") || s.includes("network")) return "A exchange demorou para responder. Tente Reiniciar em alguns segundos.";
-  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bybit e atualize aqui.";
+  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bitget e atualize aqui.";
   return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
 }
 
