@@ -9,9 +9,10 @@ import { ExecBadge, FakeChip } from "@/components/ExecBadge";
 import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
 import { gradeTotalUsd, orcamentoMoeda, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { minOrderFor } from "@/lib/validators";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw } from "lucide-react";
+import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw, Plus } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
