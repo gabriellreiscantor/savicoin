@@ -120,6 +120,19 @@ function DashboardPage() {
     };
   }, [ordensReal]);
 
+  // Atividade de hoje (todos os portfólios: real + testnet + dry_run)
+  const activityToday = useMemo(() => {
+    const today = ordens.filter((o) => o.created_at.slice(0, 10) === todayIso);
+    return {
+      aberturas: today.filter((o) => o.tipo === "base" || o.tipo === "so").length,
+      tps: today.filter((o) => o.tipo === "tp").length,
+      stops: today.filter((o) => o.tipo === "stop").length,
+      total: today.length,
+    };
+  }, [ordens, todayIso]);
+
+
+
 
 
   const utilBanners = useMemo(() => {
@@ -240,10 +253,19 @@ function DashboardPage() {
           />
         </div>
 
-        <div className="mt-4 flex items-center justify-between">
+        <div className="mt-4 flex items-center justify-between gap-3 flex-wrap">
           <EnginePulse lastTickAt={lastTickAt} />
-          <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
+          <div className="flex items-center gap-3 font-mono text-[11px] text-[color:var(--fg-muted)]">
+            <span className="caps text-[9px]">hoje</span>
+            <span><span className="text-[color:var(--fg-secondary)]">{activityToday.aberturas}</span> aberturas</span>
+            <span>·</span>
+            <span className="text-[color:var(--profit)]">{activityToday.tps} TPs</span>
+            <span>·</span>
+            <span className="text-[color:var(--loss)]">{activityToday.stops} stops</span>
+            <InfoTip text="Contagem de todas as ordens executadas hoje (real + testnet + simulação). Atualiza em tempo real." />
+          </div>
         </div>
+
       </section>
 
 
