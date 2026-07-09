@@ -16,6 +16,7 @@ import {
   getOpenOrders,
   getOrderHistory,
   getPositionList,
+  getLastClosedPnl,
   placeOrder,
   safeJson,
   setTradingStop,
