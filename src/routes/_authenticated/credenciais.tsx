@@ -86,6 +86,26 @@ function CredsPage() {
     setSelected({});
   }
 
+  async function promoteToTestnet(ids: string[]) {
+    if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
+    const targets = ids
+      .map((id) => ports.find((p) => p.id === id))
+      .filter((p): p is Port => !!p && p.execucao_modo === "dry_run" && !!p.credential_id);
+    if (targets.length === 0) { toast.error("Nada pra promover (só portfólios em dry_run com credencial atrelada)."); return; }
+    if (!(await confirm({
+      title: "Promover pra testnet?",
+      description: `Vou mudar ${targets.length} portfólio(s) de dry_run pra testnet. Passa a mandar ordens de verdade na conta demo da Bitget.`,
+      confirmText: "Promover",
+    }))) return;
+    const { error } = await (supabase as any).from("portfolios").update({ execucao_modo: "testnet" }).in("id", targets.map((t) => t.id));
+    if (error) { toast.error(error.message); return; }
+    toast.success(`${targets.length} portfólio(s) promovido(s) pra testnet.`);
+    setSelected({});
+    load();
+  }
+
+
+
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
