@@ -26,6 +26,7 @@ function CredsPage() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [targetCred, setTargetCred] = useState<string>("");
   const [applying, setApplying] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const [label, setLabel] = useState("");
   const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
   const [key, setKey] = useState("");
