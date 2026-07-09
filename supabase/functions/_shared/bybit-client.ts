@@ -70,11 +70,17 @@ function fromBg(env: BybitEnv, symbol: string): string {
   return symbol;
 }
 
-// ── HTTP core (não assinado) ─────────────────────────────────────────────
-async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}): Promise<Response> {
+// ── HTTP core ────────────────────────────────────────────────────────────
+// IMPORTANTE: o header `paptrading: 1` só se aplica a endpoints assinados
+// (order/place, positions, account, tpsl…). Nos endpoints PÚBLICOS de mercado
+// (`/api/v2/mix/market/*`) a Bitget rejeita a consulta quando o header vem —
+// retorna 200 com corpo vazio na listagem e `40034 Parameter … does not exist`
+// ao filtrar por símbolo (mesmo com SBTCSUSDT válido). Por isso o header é
+// opt-in via `signed`: só signedRequestRaw manda paptrading.
+async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}, opts: { signed?: boolean } = {}): Promise<Response> {
   logRouteOnce();
   const headers = new Headers(init.headers);
-  if (env === "testnet") headers.set("paptrading", "1");
+  if (env === "testnet" && opts.signed) headers.set("paptrading", "1");
   if (PROXY_URL) {
     headers.set("X-Exchange-Name", "bitget");
     headers.set("X-Exchange-Env", env);
