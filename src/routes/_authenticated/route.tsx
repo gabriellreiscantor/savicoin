@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect, Link, useRouter } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy } from "lucide-react";
+import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy, FileBarChart2 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -65,6 +65,14 @@ function AuthedLayout() {
           >
             <Trophy size={19} />
             <span className="caps text-[10px]">comparar</span>
+          </Link>
+          <Link
+            to="/relatorios"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
+            activeProps={{ className: "active" }}
+          >
+            <FileBarChart2 size={19} />
+            <span className="caps text-[10px]">relatórios</span>
           </Link>
           <Link
             to="/new"

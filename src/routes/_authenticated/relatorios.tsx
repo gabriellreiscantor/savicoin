@@ -1,0 +1,255 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { formatUsd, pnlColor } from "@/lib/modos";
+import { orcamentoMoeda } from "@/lib/estrategias";
+import { InfoTip } from "@/lib/glossary";
+import { ExecBadge } from "@/components/ExecBadge";
+import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight } from "lucide-react";
+
+export const Route = createFileRoute("/_authenticated/relatorios")({
+  ssr: false,
+  component: RelatoriosPage,
+});
+
+type Portfolio = {
+  id: string; nome: string; modo: string; capital_usd: number;
+  execucao_modo?: string | null; ativo: boolean; parado: boolean;
+  lucro_acumulado: number; perda_dia: number; hedge_mode?: boolean;
+  max_so_override?: number | null; filtro_tendencia_ativo?: boolean;
+  created_at: string;
+};
+type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string };
+type Estado = { portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean };
+
+type Rec = { level: "critico" | "atencao" | "otimizar" | "ok"; texto: string };
+
+function RelatoriosPage() {
+  const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
+  const [ordens, setOrdens] = useState<Ordem[]>([]);
+  const [estados, setEstados] = useState<Estado[]>([]);
+  const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
+  const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    (async () => {
+      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }] = await Promise.all([
+        supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
+        supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
+        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
+        supabase.from("config_estrategias").select("*"),
+      ]);
+      setPortfolios((pd ?? []) as Portfolio[]);
+      setOrdens((od ?? []) as Ordem[]);
+      setEstados((sd ?? []) as Estado[]);
+      const grouped: Record<string, any[]> = {};
+      for (const c of (cd ?? []) as any[]) (grouped[c.portfolio_id] ||= []).push(c);
+      setCfgs(grouped);
+      const em: Record<string, any> = {};
+      for (const e of (st ?? []) as any[]) em[e.estrategia] = e;
+      setEstrategias(em);
+      setLoading(false);
+    })();
+  }, []);
+
+  const globalStats = useMemo(() => {
+    const closed = ordens.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+    const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
+    const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
+    const grossWin = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
+    const grossLoss = Math.abs(losses.reduce((a, o) => a + Number(o.pnl_usd), 0));
+    const now = Date.now();
+    const last7d = ordens.filter((o) => o.pnl_usd != null && now - new Date(o.created_at).getTime() < 7 * 86400000);
+    const pnl7d = last7d.reduce((a, o) => a + Number(o.pnl_usd), 0);
+    const dailyAvg = pnl7d / 7;
+    return {
+      total: closed.length,
+      wins: wins.length,
+      losses: losses.length,
+      winRate: closed.length ? (wins.length / closed.length) * 100 : 0,
+      grossWin, grossLoss,
+      profitFactor: grossLoss > 0 ? grossWin / grossLoss : grossWin > 0 ? Infinity : 0,
+      dailyAvg,
+      proj30: dailyAvg * 30,
+      proj365: dailyAvg * 365,
+    };
+  }, [ordens]);
+
+  const perPortfolio = useMemo(() => {
+    return portfolios.map((p) => {
+      const os = ordens.filter((o) => o.portfolio_id === p.id);
+      const closed = os.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+      const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
+      const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
+      const grossW = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
+      const grossL = Math.abs(losses.reduce((a, o) => a + Number(o.pnl_usd), 0));
+      const winRate = closed.length ? (wins.length / closed.length) * 100 : 0;
+      const pf = grossL > 0 ? grossW / grossL : grossW > 0 ? Infinity : 0;
+      const ests = estados.filter((e) => e.portfolio_id === p.id);
+      const pausadas = ests.filter((e) => e.pausada);
+      const abertas = ests.filter((e) => e.ciclo_ativo).length;
+      const cfgList = cfgs[p.id] ?? [];
+      const pior = cfgList.reduce((a, c) => {
+        const est = estrategias[c.estrategia];
+        return est ? a + orcamentoMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
+      }, 0);
+      const util = (pior / Math.max(1, Number(p.capital_usd))) * 100;
+      const now = Date.now();
+      const days = Math.max(1, (now - new Date(p.created_at).getTime()) / 86400000);
+      const dailyAvg = Number(p.lucro_acumulado) / days;
+      const roi = (Number(p.lucro_acumulado) / Math.max(1, Number(p.capital_usd))) * 100;
+      const roiAnual = roi * (365 / days);
+
+      const recs: Rec[] = [];
+      if (p.parado) recs.push({ level: "critico", texto: "Portfólio parado (guardas dispararam). Investigue no dashboard antes de reativar." });
+      if (pausadas.length > 0) {
+        const grupos = new Set(pausadas.map((x) => x.erro || "erro"));
+        recs.push({ level: "atencao", texto: `${pausadas.length} moeda(s) pausada(s): ${[...grupos].join(", ")}. Auto-restart tenta a cada 10min.` });
+      }
+      if (util > 85) recs.push({ level: "atencao", texto: `Super-alocação: pior caso usa ${util.toFixed(0)}% do capital. Reduza max_so ou first_order.` });
+      if (util < 30 && cfgList.length > 0) recs.push({ level: "otimizar", texto: `Sub-utilizado: pior caso usa só ${util.toFixed(0)}% do capital. Cabe mais moeda ou first_order maior.` });
+      if (closed.length >= 5 && winRate < 55) recs.push({ level: "otimizar", texto: `Taxa de acerto baixa (${winRate.toFixed(0)}%). Considere TP mais próximo ou estratégia menos agressiva.` });
+      if (closed.length >= 5 && pf < 1 && pf > 0) recs.push({ level: "critico", texto: `Profit factor < 1 (${pf.toFixed(2)}): perdas > ganhos. Revise estratégia.` });
+      if (closed.length >= 10 && pf >= 2) recs.push({ level: "ok", texto: `Excelente: PF ${pf.toFixed(2)}, WR ${winRate.toFixed(0)}%. Considere aumentar capital.` });
+      if (os.length === 0 && days > 1) recs.push({ level: "atencao", texto: "Nenhuma ordem em >24h. Filtro de tendência pode estar bloqueando ou config sem sinal." });
+      if (p.filtro_tendencia_ativo === false && p.hedge_mode) recs.push({ level: "otimizar", texto: "Hedge (long+short) sem filtro de tendência: opera nos dois lados sempre. OK, mas dobra consumo de capital." });
+      if (recs.length === 0) recs.push({ level: "ok", texto: "Configuração equilibrada. Sem alertas." });
+
+      return {
+        p, total: closed.length, wins: wins.length, losses: losses.length, winRate, pf,
+        grossW, grossL, util, dailyAvg, roi, roiAnual, abertas, pausadas: pausadas.length,
+        moedas: cfgList.length, recs,
+      };
+    });
+  }, [portfolios, ordens, estados, cfgs, estrategias]);
+
+  if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
+
+  return (
+    <div className="space-y-5 pb-6">
+      <header>
+        <h1 className="font-display text-[26px] font-medium">Relatórios</h1>
+        <p className="mt-1 text-xs text-[color:var(--fg-muted)]">Análise detalhada, projeções e recomendações automáticas por portfólio.</p>
+      </header>
+
+      {/* Panorama global */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+        <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
+          <Activity size={12} /> panorama geral
+          <InfoTip text="Todas as operações fechadas somadas (real + testnet + simulação). Projeções baseadas no ritmo dos últimos 7 dias." />
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <Stat label="operações" value={globalStats.total} />
+          <Stat label="taxa de acerto" value={`${globalStats.winRate.toFixed(0)}%`} />
+          <Stat label="profit factor" value={globalStats.profitFactor === Infinity ? "∞" : globalStats.profitFactor.toFixed(2)}
+            hint="Ganhos ÷ perdas. >1.5 é bom, >2 é excelente." />
+          <Stat label="média diária (7d)" value={`${globalStats.dailyAvg >= 0 ? "+" : ""}${formatUsd(globalStats.dailyAvg)}`}
+            color={pnlColor(globalStats.dailyAvg)} />
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3 sm:grid-cols-2">
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">
+              <Target size={11} /> projeção 30 dias
+            </div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalStats.proj30)}`}>
+              {globalStats.proj30 >= 0 ? "+" : ""}{formatUsd(globalStats.proj30)}
+            </div>
+          </div>
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">
+              <TrendingUp size={11} /> projeção 12 meses
+            </div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalStats.proj365)}`}>
+              {globalStats.proj365 >= 0 ? "+" : ""}{formatUsd(globalStats.proj365)}
+            </div>
+          </div>
+        </div>
+        <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+          Projeção linear pelo ritmo de 7d. Não é garantia — mercado é volátil e o ritmo real pode variar bastante.
+        </p>
+      </section>
+
+      {/* Por portfólio */}
+      <section className="space-y-3">
+        <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
+          <Sparkles size={12} /> análise por portfólio
+        </div>
+        {perPortfolio.map((r) => (
+          <PortfolioReport key={r.p.id} r={r} />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function Stat({ label, value, hint, color }: { label: string; value: string | number; hint?: string; color?: string }) {
+  return (
+    <div>
+      <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">
+        {label}
+        {hint && <InfoTip text={hint} />}
+      </div>
+      <div className={`mono mt-0.5 text-[17px] font-medium ${color ?? ""}`}>{value}</div>
+    </div>
+  );
+}
+
+function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
+  const p = r.p;
+  return (
+    <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[15px] font-medium hover:underline">
+              {p.nome}
+            </Link>
+            <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
+          </div>
+          <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
+            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo}
+          </div>
+        </div>
+        <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
+          <ChevronRight size={18} />
+        </Link>
+      </div>
+
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+        <Stat label="pnl total" value={`${Number(p.lucro_acumulado) >= 0 ? "+" : ""}${formatUsd(Number(p.lucro_acumulado))}`} color={pnlColor(Number(p.lucro_acumulado))} />
+        <Stat label="roi anual" value={`${r.roiAnual >= 0 ? "+" : ""}${r.roiAnual.toFixed(1)}%`} color={pnlColor(r.roiAnual)} />
+        <Stat label="wr" value={`${r.winRate.toFixed(0)}%`} />
+        <Stat label="pf" value={r.pf === Infinity ? "∞" : r.pf.toFixed(2)} />
+        <Stat label="w/l" value={`${r.wins}/${r.losses}`} />
+        <Stat label="risco" value={`${r.util.toFixed(0)}%`} color={r.util > 85 ? "text-[color:var(--loss)]" : r.util < 30 ? "text-[color:var(--fg-muted)]" : ""} />
+      </div>
+
+      <div className="mt-3 space-y-1.5">
+        {r.recs.map((rec: Rec, i: number) => (
+          <RecItem key={i} rec={rec} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Type helper
+function buildRow() { return null as any; }
+
+function RecItem({ rec }: { rec: Rec }) {
+  const meta = {
+    critico: { icon: AlertTriangle, cls: "border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 text-[color:var(--loss)]" },
+    atencao: { icon: AlertTriangle, cls: "border-amber-500/40 bg-amber-500/5 text-amber-500" },
+    otimizar: { icon: TrendingUp, cls: "border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold)]/5 text-[color:var(--accent-gold)]" },
+    ok: { icon: TrendingUp, cls: "border-[color:var(--profit)]/30 bg-[color:var(--profit)]/5 text-[color:var(--profit)]" },
+  }[rec.level];
+  const Icon = meta.icon;
+  return (
+    <div className={`flex items-start gap-2 rounded-md border px-2.5 py-1.5 text-[11px] ${meta.cls}`}>
+      <Icon size={12} className="mt-0.5 shrink-0" />
+      <span className="text-[color:var(--foreground)]">{rec.texto}</span>
+    </div>
+  );
+}
