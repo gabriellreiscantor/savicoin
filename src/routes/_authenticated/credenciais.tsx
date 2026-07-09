@@ -21,6 +21,7 @@ type Cred = { id: string; label: string; exchange: string; env: string; api_key_
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
   const [label, setLabel] = useState("");
+  const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [passphrase, setPassphrase] = useState("");
