@@ -21,8 +21,10 @@ type Cred = { id: string; label: string; exchange: string; env: string; api_key_
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
   const [label, setLabel] = useState("");
+  const [exchange, setExchange] = useState<"bybit" | "bitget">("bitget");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
+  const [passphrase, setPassphrase] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function load() {
@@ -35,21 +37,27 @@ function CredsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !key.trim() || !secret.trim()) return;
+    if (exchange === "bitget" && !passphrase.trim()) {
+      toast.error("Bitget exige passphrase (a mesma que você definiu ao criar a chave).");
+      return;
+    }
     setSaving(true);
     const { data: u } = await supabase.auth.getUser();
     if (!u.user) { setSaving(false); return; }
-    const { error } = await (supabase as any).from("exchange_credentials").insert({
+    const payload: Record<string, unknown> = {
       user_id: u.user.id,
       label: label.trim(),
-      exchange: "bybit",
-      env: "testnet", // Fase 2A · testnet obrigatório para novas credenciais.
+      exchange,
+      env: "testnet", // Fase 2A · testnet/demo obrigatório para novas credenciais.
       api_key: key.trim(),
       api_secret: secret.trim(),
-    });
+    };
+    if (exchange === "bitget") payload.api_passphrase = passphrase.trim();
+    const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("Credencial salva. Chave e segredo ficam guardados e nunca voltam para o navegador.");
-    setLabel(""); setKey(""); setSecret("");
+    toast.success("Credencial salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.");
+    setLabel(""); setKey(""); setSecret(""); setPassphrase("");
     load();
   }
 
