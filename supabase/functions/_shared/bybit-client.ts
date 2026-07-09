@@ -480,7 +480,7 @@ export async function getLastClosedPnl(
 ): Promise<number | null> {
   try {
     const j = await signedRequestRaw(creds, "GET", "/api/v2/mix/position/history-position", {
-      symbol,
+      symbol: toBg(creds.env, symbol),
       productType: productType(creds.env),
       limit: "20",
     });
