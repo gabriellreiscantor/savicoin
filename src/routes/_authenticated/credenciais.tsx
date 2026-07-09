@@ -68,6 +68,25 @@ function CredsPage() {
     load();
   }
 
+  async function restartPorts(ids: string[]) {
+    if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
+    if (!(await confirm({
+      title: "Reiniciar moedas em massa?",
+      description: `Vou reiniciar todas as moedas pausadas de ${ids.length} portfólio(s) (limpa erro, tira do pausado e volta pra first_order).`,
+      confirmText: "Reiniciar",
+    }))) return;
+    setRestarting(true);
+    let ok = 0, fail = 0;
+    for (const id of ids) {
+      try { await callEdge("comando", { action: "restart_all_moedas", portfolio_id: id }); ok++; }
+      catch (e: any) { fail++; toast.error(`Portfolio ${id.slice(0, 8)}: ${e?.message ?? e}`); }
+    }
+    setRestarting(false);
+    if (ok) toast.success(`${ok} portfólio(s) reiniciado(s)${fail ? ` · ${fail} falha(s)` : ""}`);
+    setSelected({});
+  }
+
+
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !key.trim() || !secret.trim()) return;
