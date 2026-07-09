@@ -227,7 +227,7 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
       </div>
 
       <div className="mt-3 space-y-1.5">
-        {r.recs.map((rec, i) => (
+        {r.recs.map((rec: Rec, i: number) => (
           <RecItem key={i} rec={rec} />
         ))}
       </div>
