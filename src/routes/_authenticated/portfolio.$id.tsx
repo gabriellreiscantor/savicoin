@@ -1312,17 +1312,27 @@ function humanizeErro(err?: string | null): string {
   if (!err) return "Moeda pausada.";
   const s = err.toLowerCase();
   const sugerido = parseSuggestFirstUsd(err);
+  // AUTH primeiro — a mensagem da Bitget pode conter "leverage" mesmo sendo erro de credencial.
+  if (s.includes("auth_error") || s.includes("apikey") || s.includes("api key") || s.includes("api-key") ||
+      s.includes("password is incorrect") || s.includes("signature") || s.includes("permission denied") ||
+      s.includes("invalid api")) {
+    return "Credencial da Bitget rejeitada. Faça isto agora:\n" +
+      "1) Abra Configurações → Credenciais e confira que API Key, API Secret e Passphrase batem exatamente com as da Bitget (sem espaços);\n" +
+      "2) Na Bitget, confirme que a chave tem permissão de Trade em Futuros/USDT-M e que o IP não está restrito;\n" +
+      "3) Confira se o modo do portfólio (testnet/mainnet) bate com o ambiente da chave;\n" +
+      "4) Salve a credencial novamente e toque em Reiniciar aqui.";
+  }
   if (s.includes("tp_below_floor")) return "TP abaixo do piso de custos (0.15% = 2× taker+maker ida/volta). Aumente o TP da estratégia e reinicie.";
-  if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros. Deposite ou reduza a 1ª ordem, depois toque em Reiniciar.";
+  if (s.includes("insufficient") || s.includes("balance")) return "Saldo insuficiente na carteira de futuros da Bitget. Deposite USDT em Futuros (USDT-M) ou reduza a 1ª ordem no card, e depois toque em Reiniciar.";
   if ((s.includes("min") && s.includes("order")) || s.includes("minnotional") || s.includes("minorderqty")) {
     return sugerido
-      ? `A 1ª ordem atual ficou abaixo do mínimo da Bitget para esta moeda. Aumente para ao menos $${sugerido.toFixed(2)} e reinicie.`
-      : "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT.";
+      ? `A 1ª ordem atual ficou abaixo do mínimo da Bitget para esta moeda. Aumente para ao menos $${sugerido.toFixed(2)} e reinicie (use o botão dourado abaixo).`
+      : "Ordem abaixo do mínimo da Bitget para esta moeda. Aumente a 1ª ordem em USDT no card e reinicie.";
   }
-  if (s.includes("leverage")) return "Alavancagem rejeitada pela exchange. Reduza no card da moeda.";
-  if (s.includes("timeout") || s.includes("network")) return "A exchange demorou para responder. Tente Reiniciar em alguns segundos.";
-  if (s.includes("api key") || s.includes("permission")) return "Chave de API sem permissão ou expirada. Regere na Bitget e atualize aqui.";
-  return "Erro ao operar esta moeda — veja a mensagem técnica e ajuste antes de reiniciar.";
+  if (s.includes("leverage")) return "Alavancagem rejeitada pela Bitget. Reduza a alavancagem no card da moeda (tente metade do valor atual) e toque em Reiniciar.";
+  if (s.includes("timeout") || s.includes("network")) return "A Bitget demorou para responder (rede instável). Aguarde 10s e toque em Reiniciar. Se persistir, verifique sua conexão.";
+  if (s.includes("symbol") && s.includes("not") ) return "Este símbolo não está disponível no ambiente atual da Bitget (testnet/mainnet). Troque de moeda ou de ambiente.";
+  return "Erro ao operar esta moeda — veja a mensagem técnica abaixo e ajuste antes de reiniciar.";
 }
 
 function Toggle({ label, value, onChange, disabled, tip }: { label: string; value: boolean; onChange: (v: boolean) => void; disabled?: boolean; tip?: string }) {
