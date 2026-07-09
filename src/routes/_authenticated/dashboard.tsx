@@ -91,7 +91,7 @@ function DashboardPage() {
   const todayIso = new Date().toISOString().slice(0, 10);
   const dayPnlFor = (ids: Set<string>) =>
     ordens.filter((o) => ids.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
-      .reduce((a, o) => a + Number(o.pnl_usd), 0),
+      .reduce((a, o) => a + Number(o.pnl_usd), 0);
   const dayPnlReal = useMemo(() => dayPnlFor(realIds), [ordens, todayIso, realIds]);
   const dayPnlTestnet = useMemo(() => dayPnlFor(testnetIds), [ordens, todayIso, testnetIds]);
   const dayPnlDryRun = useMemo(() => dayPnlFor(dryRunIds), [ordens, todayIso, dryRunIds]);
@@ -279,6 +279,59 @@ function DashboardPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function MoneyColumn({
+  title,
+  subtitle,
+  count,
+  capital,
+  pnl,
+  today,
+  mode,
+}: {
+  title: string;
+  subtitle: string;
+  count: number;
+  capital: number;
+  pnl: number;
+  today: number;
+  mode: "mainnet" | "testnet" | "dry_run";
+}) {
+  const equity = capital + pnl;
+
+  return (
+    <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/35 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">{title}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[color:var(--fg-muted)]">
+            <span>{subtitle}</span>
+            <FakeChip modo={mode} />
+          </div>
+        </div>
+        <div className="inline-flex items-center gap-1 rounded-sm border border-[color:var(--hairline)] px-1.5 py-0.5 font-mono text-[10px] text-[color:var(--fg-secondary)]">
+          <Wallet size={11} /> {count}
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">capital</div>
+          <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--foreground)]">{formatUsd(capital)}</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">resultado</div>
+          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(pnl)}`}>{formatUsd(pnl)}</div>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[color:var(--hairline)] pt-2 font-mono text-[10px]">
+        <span className="text-[color:var(--fg-muted)]">equity {formatUsd(equity)}</span>
+        <span className={pnlColor(today)}>hoje {formatUsd(today)}</span>
+      </div>
     </div>
   );
 }
