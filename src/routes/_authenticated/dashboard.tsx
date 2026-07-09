@@ -7,7 +7,7 @@ import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
 import { PnlCalendarMini } from "@/components/PnlCalendar";
 import { orcamentoMoeda } from "@/lib/estrategias";
-import { ChevronRight, Plus, TrendingUp, AlertTriangle } from "lucide-react";
+import { ChevronRight, Plus, TrendingUp, AlertTriangle, Wallet } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
@@ -69,19 +69,32 @@ function DashboardPage() {
     return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
 
-  // Separação total: real (mainnet) × fake (testnet/dry_run). O card principal
-  // reflete APENAS dinheiro real; simulado aparece como subtítulo cinza.
+  // Separação total: real (mainnet) × testnet × simulação local.
   const realItems = useMemo(() => items.filter((p) => isReal(p.execucao_modo)), [items]);
-  const fakeItems = useMemo(() => items.filter((p) => !isReal(p.execucao_modo)), [items]);
+  const testnetItems = useMemo(() => items.filter((p) => p.execucao_modo === "testnet"), [items]);
+  const dryRunItems = useMemo(() => items.filter((p) => !isReal(p.execucao_modo) && p.execucao_modo !== "testnet"), [items]);
+  const fakeItems = useMemo(() => [...testnetItems, ...dryRunItems], [testnetItems, dryRunItems]);
   const realIds = useMemo(() => new Set(realItems.map((p) => p.id)), [realItems]);
+  const testnetIds = useMemo(() => new Set(testnetItems.map((p) => p.id)), [testnetItems]);
+  const dryRunIds = useMemo(() => new Set(dryRunItems.map((p) => p.id)), [dryRunItems]);
 
-  const equityReal = useMemo(() => realItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [realItems]);
-  const equityFake = useMemo(() => fakeItems.reduce((a, p) => a + Number(p.lucro_acumulado), 0), [fakeItems]);
+  const sumCapital = (list: Portfolio[]) => list.reduce((a, p) => a + Number(p.capital_usd), 0);
+  const sumPnl = (list: Portfolio[]) => list.reduce((a, p) => a + Number(p.lucro_acumulado), 0);
+  const capitalReal = useMemo(() => sumCapital(realItems), [realItems]);
+  const capitalTestnet = useMemo(() => sumCapital(testnetItems), [testnetItems]);
+  const capitalDryRun = useMemo(() => sumCapital(dryRunItems), [dryRunItems]);
+  const capitalTotal = capitalReal + capitalTestnet + capitalDryRun;
+  const pnlReal = useMemo(() => sumPnl(realItems), [realItems]);
+  const pnlTestnet = useMemo(() => sumPnl(testnetItems), [testnetItems]);
+  const pnlDryRun = useMemo(() => sumPnl(dryRunItems), [dryRunItems]);
+  const pnlTotal = pnlReal + pnlTestnet + pnlDryRun;
   const todayIso = new Date().toISOString().slice(0, 10);
-  const dayPnlReal = useMemo(() =>
-    ordens.filter((o) => realIds.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
-      .reduce((a, o) => a + Number(o.pnl_usd), 0),
-    [ordens, todayIso, realIds]);
+  const dayPnlFor = (ids: Set<string>) =>
+    ordens.filter((o) => ids.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
+      .reduce((a, o) => a + Number(o.pnl_usd), 0);
+  const dayPnlReal = useMemo(() => dayPnlFor(realIds), [ordens, todayIso, realIds]);
+  const dayPnlTestnet = useMemo(() => dayPnlFor(testnetIds), [ordens, todayIso, testnetIds]);
+  const dayPnlDryRun = useMemo(() => dayPnlFor(dryRunIds), [ordens, todayIso, dryRunIds]);
 
   const sparkPoints = useMemo(() => {
     const rev = [...ordens].filter((o) => o.pnl_usd != null && realIds.has(o.portfolio_id)).reverse();
@@ -116,30 +129,23 @@ function DashboardPage() {
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center">
-              equity acumulado <span className="ml-1 text-[color:var(--profit)]">real</span>
-              <InfoTip slug="equity" text="Soma do lucro acumulado apenas de portfólios em mainnet (dinheiro real). Simulado/testnet aparece abaixo em cinza." />
+              capital ativo total
+              <InfoTip slug="equity" text="Soma do capital configurado em todos os portfólios ativos. Abaixo fica separado em dinheiro real, testnet e simulação local." />
             </div>
             <div className="mt-1 flex items-baseline gap-3">
               <CountUpNumber
-                value={equityReal}
+                value={capitalTotal}
                 format={(v) => formatUsd(v)}
-                className={`font-mono text-[40px] font-medium leading-none ${realItems.length === 0 ? "text-[color:var(--fg-muted)]" : pnlColor(equityReal)}`}
+                className="font-mono text-[40px] font-medium leading-none text-[color:var(--foreground)]"
               />
             </div>
-            <div className={`mt-2 flex items-center gap-1 font-mono text-xs ${pnlColor(dayPnlReal)}`}>
-              <span>{dayPnlReal >= 0 ? "▲" : "▼"}</span>
-              <span>{formatUsd(dayPnlReal)}</span>
+            <div className={`mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs ${pnlColor(pnlTotal)}`}>
+              <span>{pnlTotal >= 0 ? "▲" : "▼"} {formatUsd(pnlTotal)}</span>
               <span className="text-[color:var(--fg-muted)] flex items-center">
-                hoje
-                <InfoTip slug="pnl" text="Ciclos fechados hoje em portfólios mainnet." />
+                lucro/prejuízo acumulado
+                <InfoTip slug="pnl" text="Resultado já fechado pelo robô. Posições ainda abertas só entram aqui quando fecharem." />
               </span>
             </div>
-            {fakeItems.length > 0 && (
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-[color:var(--fg-muted)]">
-                <span>simulado/testnet: {formatUsd(equityFake)}</span>
-                <FakeChip modo="testnet" />
-              </div>
-            )}
           </div>
           <div className="hidden sm:block">
             {sparkPoints.length >= 2 && (
@@ -147,7 +153,37 @@ function DashboardPage() {
             )}
           </div>
         </div>
-        <div className="mt-5 border-t border-[color:var(--hairline)] pt-4 flex items-center justify-between">
+        <div className="mt-5 grid gap-3 border-y border-[color:var(--hairline)] py-4 sm:grid-cols-3">
+          <MoneyColumn
+            title="dinheiro real"
+            subtitle="mainnet"
+            count={realItems.length}
+            capital={capitalReal}
+            pnl={pnlReal}
+            today={dayPnlReal}
+            mode="mainnet"
+          />
+          <MoneyColumn
+            title="testnet"
+            subtitle="dinheiro fake na exchange"
+            count={testnetItems.length}
+            capital={capitalTestnet}
+            pnl={pnlTestnet}
+            today={dayPnlTestnet}
+            mode="testnet"
+          />
+          <MoneyColumn
+            title="simulação local"
+            subtitle="fake sem enviar ordem"
+            count={dryRunItems.length}
+            capital={capitalDryRun}
+            pnl={pnlDryRun}
+            today={dayPnlDryRun}
+            mode="dry_run"
+          />
+        </div>
+
+        <div className="mt-4 flex items-center justify-between">
           <EnginePulse lastTickAt={lastTickAt} />
           <InfoTip text="O motor verifica o mercado a cada 1 minuto. O anel pulsa a cada verificação. Âmbar = sem sinal há 3+ min." />
         </div>
@@ -223,7 +259,7 @@ function DashboardPage() {
       {realItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real</div>
+            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real · {formatUsd(capitalReal)} capital · {formatUsd(pnlReal)} resultado</div>
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
@@ -235,7 +271,7 @@ function DashboardPage() {
       {fakeItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste <FakeChip modo="testnet" /></div>
+            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste e fake · {formatUsd(capitalTestnet + capitalDryRun)} capital · {formatUsd(pnlTestnet + pnlDryRun)} resultado <FakeChip modo="testnet" /></div>
             <div className="h-px flex-1 bg-[color:var(--hairline)]" />
           </div>
           <div className="grid gap-3">
@@ -243,6 +279,59 @@ function DashboardPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function MoneyColumn({
+  title,
+  subtitle,
+  count,
+  capital,
+  pnl,
+  today,
+  mode,
+}: {
+  title: string;
+  subtitle: string;
+  count: number;
+  capital: number;
+  pnl: number;
+  today: number;
+  mode: "mainnet" | "testnet" | "dry_run";
+}) {
+  const equity = capital + pnl;
+
+  return (
+    <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/35 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">{title}</div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-[color:var(--fg-muted)]">
+            <span>{subtitle}</span>
+            <FakeChip modo={mode} />
+          </div>
+        </div>
+        <div className="inline-flex items-center gap-1 rounded-sm border border-[color:var(--hairline)] px-1.5 py-0.5 font-mono text-[10px] text-[color:var(--fg-secondary)]">
+          <Wallet size={11} /> {count}
+        </div>
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-3">
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">capital</div>
+          <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--foreground)]">{formatUsd(capital)}</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">resultado</div>
+          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(pnl)}`}>{formatUsd(pnl)}</div>
+        </div>
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[color:var(--hairline)] pt-2 font-mono text-[10px]">
+        <span className="text-[color:var(--fg-muted)]">equity {formatUsd(equity)}</span>
+        <span className={pnlColor(today)}>hoje {formatUsd(today)}</span>
+      </div>
     </div>
   );
 }
