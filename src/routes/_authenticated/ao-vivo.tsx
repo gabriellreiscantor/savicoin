@@ -535,6 +535,73 @@ function PositionRow({ row }: { row: Row }) {
   );
 }
 
+// Card mobile equivalente ao PositionRow — mesma info, layout empilhado
+function PositionCardMobile({ row }: { row: Row }) {
+  const { portfolio, moeda, cfg, est, basePrice, livePrice } = row;
+  const isShort = moeda.lado === "short";
+  const avg = Number(moeda.preco_medio ?? 0);
+  const qty = Number(moeda.qtd_total ?? 0);
+  const notional = livePrice && qty ? livePrice * qty : null;
+  const tpPct = portfolio.tp_pct_override != null ? Number(portfolio.tp_pct_override) : (est ? Number(est.tp_pct) : null);
+  const tpPrice = tpPct != null && avg > 0 ? (isShort ? avg * (1 - tpPct / 100) : avg * (1 + tpPct / 100)) : null;
+  const slUsd = cfg?.sl_usd != null ? Number(cfg.sl_usd) : null;
+  const slPrice = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
+    ? (isShort ? avg + slUsd / qty : avg - slUsd / qty) : null;
+  const totalCamadas = est ? camadasTotais(est, portfolio.max_so_override) : (Array.isArray(moeda.grade) ? moeda.grade.length + 1 : null);
+  const usadas = (moeda.so_usadas ?? 0) + 1;
+  const pnlUsd = livePrice != null && avg > 0 && qty > 0
+    ? (isShort ? (avg - livePrice) : (livePrice - avg)) * qty : null;
+  const pnlPct = livePrice != null && avg > 0
+    ? (isShort ? (avg - livePrice) / avg : (livePrice - avg) / avg) * 100 : null;
+  const pnlColor = pnlUsd == null ? "text-[color:var(--fg-secondary)]"
+    : pnlUsd > 0 ? "text-[color:var(--profit)]"
+    : pnlUsd < 0 ? "text-[color:var(--loss)]" : "text-[color:var(--fg-secondary)]";
+
+  return (
+    <div className="rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)]/60 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="caps text-[12px] truncate">{moeda.symbol}</span>
+          <span className={`shrink-0 inline-flex items-center rounded-sm border px-1 py-[1px] caps text-[8.5px] leading-none ${
+            isShort ? "border-[color:var(--loss)]/40 text-[color:var(--loss)]" : "border-[color:var(--profit)]/40 text-[color:var(--profit)]"
+          }`}>{isShort ? "short" : "long"}</span>
+        </div>
+        <div className={`text-right font-mono tabular ${pnlColor} shrink-0`}>
+          <div className="text-[13px] leading-none">{fmtUsd(pnlUsd)}</div>
+          <div className="text-[9.5px] opacity-80 mt-0.5">
+            {pnlPct != null ? `${pnlPct > 0 ? "+" : pnlPct < 0 ? "−" : ""}${Math.abs(pnlPct).toFixed(2)}%` : "—"}
+          </div>
+        </div>
+      </div>
+
+      <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+        <MobileStat label="Entrada" value={basePrice != null ? fmtPrice(basePrice) : "—"} />
+        <MobileStat label="Preço médio" value={avg > 0 ? fmtPrice(avg) : "—"} />
+        <MobileStat label="TP" value={tpPrice != null ? fmtPrice(tpPrice) : "—"} className="text-[color:var(--profit)]/90" />
+        <MobileStat label="SL" value={slPrice != null ? fmtPrice(slPrice) : "—"} className="text-[color:var(--loss)]/90" />
+        <MobileStat label="Tamanho" value={qty > 0 ? `${qty.toLocaleString("en-US", { maximumFractionDigits: 4 })}${notional != null ? ` · $${notional.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : ""}` : "—"} />
+        <MobileStat label="Camadas" value={totalCamadas != null ? `${usadas}/${totalCamadas}` : "—"} />
+      </div>
+
+      <div className="mt-2 pt-2 border-t border-[color:var(--hairline)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1 min-w-0">
+          <span className="text-[10.5px] text-[color:var(--fg-secondary)] truncate">{portfolio.nome}</span>
+          {!isReal(portfolio.execucao_modo) && <FakeChip modo={portfolio.execucao_modo} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MobileStat({ label, value, className = "" }: { label: string; value: string; className?: string }) {
+  return (
+    <div className="min-w-0">
+      <div className="caps text-[9px] text-[color:var(--fg-secondary)]">{label}</div>
+      <div className={`font-mono tabular text-[11.5px] truncate ${className}`}>{value}</div>
+    </div>
+  );
+}
+
 function SnapCard({ s, portfolio }: { s: Snap; portfolio: Portfolio }) {
   const rsiLimit = Number(portfolio.rsi_entrada ?? 70);
   const rsi = s.rsi ?? 0;
