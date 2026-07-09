@@ -765,6 +765,21 @@ function MoedaCard({ m, portfolioId, livePrice, index, portfolio, cfg, est, estr
     catch (e: any) { toast.error(e.message); }
     finally { setBusy(false); }
   }
+  async function ajustarFirstEReiniciar(novo: number) {
+    setBusy(true);
+    try {
+      const lado = m.lado_hint === "short" ? "short" : "long";
+      const patch: any = lado === "short"
+        ? { first_order_short_usd: novo }
+        : { first_order_long_usd: novo };
+      const { error } = await supabase.from("moedas_config").update(patch)
+        .eq("portfolio_id", portfolioId).eq("symbol", m.symbol);
+      if (error) throw error;
+      await callEdge("comando", { action: "restart_moeda", portfolio_id: portfolioId, symbol: m.symbol });
+      toast.success(`1ª ordem ajustada para $${novo.toFixed(2)} e moeda reiniciada`);
+    } catch (e: any) { toast.error(e.message); }
+    finally { setBusy(false); }
+  }
 
   const price = livePrice ?? Number(m.preco_medio);
   let pnlPct: number | null = null;
