@@ -340,7 +340,7 @@ export async function setTradingStop(
   const base = {
     marginCoin: marginCoin(creds.env),
     productType: productType(creds.env),
-    symbol: args.symbol,
+    symbol: toBg(creds.env, args.symbol),
     holdSide,
   };
   const calls: Promise<any>[] = [];
