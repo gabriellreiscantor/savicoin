@@ -52,6 +52,24 @@ function marginCoin(env: BybitEnv): string {
   return env === "testnet" ? "SUSDT" : "USDT";
 }
 
+// ── Symbol translator (mainnet = passthrough; testnet/demo usa S<base>SUSDT)
+// Ex.: BTCUSDT → SBTCSUSDT, ETHUSDT → SETHSUSDT, 1000BONKUSDT → S1000BONKSUSDT.
+// O resto do código continua usando nomes limpos (BTCUSDT etc); só a saída
+// pra Bitget e a leitura das respostas passam por aqui.
+function toBg(env: BybitEnv, symbol: string): string {
+  if (env !== "testnet" || !symbol) return symbol;
+  if (symbol.startsWith("S") && symbol.endsWith("SUSDT")) return symbol; // já traduzido
+  if (symbol.endsWith("USDT")) return `S${symbol.slice(0, -4)}SUSDT`;
+  return symbol;
+}
+function fromBg(env: BybitEnv, symbol: string): string {
+  if (env !== "testnet" || !symbol) return symbol;
+  if (symbol.startsWith("S") && symbol.endsWith("SUSDT")) {
+    return `${symbol.slice(1, -5)}USDT`;
+  }
+  return symbol;
+}
+
 // ── HTTP core (não assinado) ─────────────────────────────────────────────
 async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}): Promise<Response> {
   logRouteOnce();
