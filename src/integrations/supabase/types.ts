@@ -267,6 +267,7 @@ export type Database = {
           lucro_moeda: number
           next_order: boolean
           pausada: boolean
+          pausada_desde: string | null
           portfolio_id: string
           preco_medio: number | null
           qtd_total: number | null
@@ -291,6 +292,7 @@ export type Database = {
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
+          pausada_desde?: string | null
           portfolio_id: string
           preco_medio?: number | null
           qtd_total?: number | null
@@ -315,6 +317,7 @@ export type Database = {
           lucro_moeda?: number
           next_order?: boolean
           pausada?: boolean
+          pausada_desde?: string | null
           portfolio_id?: string
           preco_medio?: number | null
           qtd_total?: number | null

@@ -1,0 +1,1 @@
+ALTER TABLE public.moedas_estado ADD COLUMN IF NOT EXISTS pausada_desde TIMESTAMPTZ;
