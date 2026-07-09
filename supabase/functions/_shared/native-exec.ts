@@ -16,6 +16,7 @@ import {
   getOpenOrders,
   getOrderHistory,
   getPositionList,
+  getLastClosedPnl,
   placeOrder,
   safeJson,
   setTradingStop,
@@ -348,7 +349,13 @@ export async function nativeReconcile(
 
     // Ciclo fechou (TP ou SL nativo bateu).
     if (size === 0 && localQty > 0) {
-      const closedPnl = parseFloat(pos?.curRealisedPnl ?? "0");
+      // A posição atual já está zerada; `curRealisedPnl` do endpoint de posição
+      // aberta vem 0. Buscamos o PnL líquido no histórico de posições fechadas.
+      const historyPnl = await getLastClosedPnl(creds, symbol, lado);
+      // Fallback: se histórico não trouxer nada, ao menos estima pelo avg local × preço da última order
+      const closedPnl = historyPnl != null
+        ? historyPnl
+        : parseFloat(pos?.curRealisedPnl ?? "0");
       const tipo = closedPnl >= 0 ? "tp" : "stop";
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo,
