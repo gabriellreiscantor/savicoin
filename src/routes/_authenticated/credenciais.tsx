@@ -48,7 +48,7 @@ function CredsPage() {
       user_id: u.user.id,
       label: label.trim(),
       exchange: "bitget",
-      env: "testnet", // toda nova credencial começa em demo/testnet
+      env, // testnet ou mainnet, escolhido no formulário
       api_key: key.trim(),
       api_secret: secret.trim(),
       api_passphrase: passphrase.trim(),
@@ -56,8 +56,8 @@ function CredsPage() {
     const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("Credencial salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.");
-    setLabel(""); setKey(""); setSecret(""); setPassphrase("");
+    toast.success(`Credencial ${env} salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.`);
+    setLabel(""); setKey(""); setSecret(""); setPassphrase(""); setEnv("testnet");
     load();
   }
 
