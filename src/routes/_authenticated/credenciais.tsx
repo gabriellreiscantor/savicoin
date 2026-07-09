@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
-import { Trash2, KeyRound, ShieldAlert, Repeat2 } from "lucide-react";
+import { Trash2, KeyRound, ShieldAlert, Repeat2, RefreshCw } from "lucide-react";
+import { callEdge } from "@/lib/edge";
 
 export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
@@ -25,6 +26,7 @@ function CredsPage() {
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [targetCred, setTargetCred] = useState<string>("");
   const [applying, setApplying] = useState(false);
+  const [restarting, setRestarting] = useState(false);
   const [label, setLabel] = useState("");
   const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
   const [key, setKey] = useState("");
@@ -65,6 +67,25 @@ function CredsPage() {
     setSelected({});
     load();
   }
+
+  async function restartPorts(ids: string[]) {
+    if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
+    if (!(await confirm({
+      title: "Reiniciar moedas em massa?",
+      description: `Vou reiniciar todas as moedas pausadas de ${ids.length} portfólio(s) (limpa erro, tira do pausado e volta pra first_order).`,
+      confirmText: "Reiniciar",
+    }))) return;
+    setRestarting(true);
+    let ok = 0, fail = 0;
+    for (const id of ids) {
+      try { await callEdge("comando", { action: "restart_all_moedas", portfolio_id: id }); ok++; }
+      catch (e: any) { fail++; toast.error(`Portfolio ${id.slice(0, 8)}: ${e?.message ?? e}`); }
+    }
+    setRestarting(false);
+    if (ok) toast.success(`${ok} portfólio(s) reiniciado(s)${fail ? ` · ${fail} falha(s)` : ""}`);
+    setSelected({});
+  }
+
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -245,6 +266,35 @@ function CredsPage() {
           </div>
         </section>
       )}
+
+      {ports.length > 0 && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="mb-2 flex items-center gap-2 text-[13px]"><RefreshCw size={15} /> Reiniciar moedas em massa</div>
+          <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
+            Reinicia todas as moedas pausadas dos portfólios escolhidos (limpa erro e volta pra first_order). Usa a mesma seleção da lista acima.
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={restarting}
+              onClick={() => restartPorts(Object.keys(selected).filter((k) => selected[k]))}
+              className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[12px] disabled:opacity-50"
+            >
+              Reiniciar selecionados
+            </button>
+            <button
+              type="button"
+              disabled={restarting}
+              onClick={() => restartPorts(ports.map((p) => p.id))}
+              className="rounded-[8px] bg-[color:var(--accent-gold)] px-3 py-2 text-[12px] font-medium text-black disabled:opacity-50"
+            >
+              Reiniciar todos
+            </button>
+          </div>
+        </section>
+      )}
+
+
 
 
 
