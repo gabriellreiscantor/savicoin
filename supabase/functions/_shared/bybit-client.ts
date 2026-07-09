@@ -81,18 +81,13 @@ async function bitgetHttp(env: BybitEnv, path: string, init: RequestInit = {}, o
   logRouteOnce();
   const headers = new Headers(init.headers);
   if (env === "testnet" && opts.signed) headers.set("paptrading", "1");
-  // Endpoints públicos de mercado NÃO passam pelo proxy: o proxy injeta
-  // `paptrading: 1` p/ todo request testnet, e o Bitget rejeita esse header
-  // nos endpoints /market/* (retorna 40034). Vamos direto no api.bitget.com,
-  // que retorna os dados públicos sem restrição de IP.
-  if (!opts.signed) {
-    const res = await fetch(HOST + path, { ...init, headers });
-    if (res.status >= 400) console.warn(`[bitget] direto ${env} ${init.method ?? "GET"} ${path.split("?")[0]} → ${res.status}`);
-    return res;
-  }
   if (PROXY_URL) {
     headers.set("X-Exchange-Name", "bitget");
-    headers.set("X-Exchange-Env", env);
+    // Endpoints públicos vão SEMPRE como "mainnet" no proxy — o proxy usa esse
+    // header para decidir se injeta `paptrading: 1`, e endpoints /market/*
+    // rejeitam esse header (retornam 40034). A distinção demo vs. real nos
+    // públicos já está embutida no productType/símbolo (SUSDT-FUTURES/SBTCSUSDT).
+    headers.set("X-Exchange-Env", opts.signed ? env : "mainnet");
     if (PROXY_AUTH) headers.set("X-Proxy-Auth", PROXY_AUTH);
     const res = await fetch(PROXY_URL + path, { ...init, headers });
     if (res.status >= 400) console.warn(`[bitget] proxy ${env} ${init.method ?? "GET"} ${path.split("?")[0]} → ${res.status}`);
