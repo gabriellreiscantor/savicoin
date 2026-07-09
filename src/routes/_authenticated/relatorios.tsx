@@ -37,7 +37,7 @@ function RelatoriosPage() {
       const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }] = await Promise.all([
         supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
         supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(1000),
-        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, posicao_aberta"),
+        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
         supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
         supabase.from("config_estrategias").select("*"),
       ]);
