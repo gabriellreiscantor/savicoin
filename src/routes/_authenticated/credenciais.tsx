@@ -190,6 +190,64 @@ function CredsPage() {
         </div>
       </form>
 
+      {items.length > 0 && ports.length > 0 && (
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="mb-2 flex items-center gap-2 text-[13px]"><Repeat2 size={15} /> Trocar credencial em massa</div>
+          <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
+            Escolha a credencial de destino (teste ou real) e aplique em todos ou só nos selecionados. Portfólios em <b>dry_run</b> permanecem em dry_run — a promoção para mainnet continua sendo feita manualmente na página do portfólio.
+          </p>
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
+            <select value={targetCred} onChange={(e) => setTargetCred(e.target.value)}
+              className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]">
+              <option value="">— escolha a credencial de destino —</option>
+              {items.map((c) => (
+                <option key={c.id} value={c.id}>{c.label} · {c.env} · {c.api_key_masked}</option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={applying || !targetCred}
+              onClick={() => applyCredTo(Object.keys(selected).filter((k) => selected[k]))}
+              className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[12px] disabled:opacity-50"
+            >
+              Aplicar nos selecionados
+            </button>
+            <button
+              type="button"
+              disabled={applying || !targetCred}
+              onClick={() => applyCredTo(ports.map((p) => p.id))}
+              className="rounded-[8px] bg-[color:var(--accent-gold)] px-3 py-2 text-[12px] font-medium text-black disabled:opacity-50"
+            >
+              Aplicar em todos
+            </button>
+          </div>
+          <div className="mb-2 flex items-center justify-between text-[11px] text-[color:var(--fg-secondary)]">
+            <span>{ports.length} portfólio(s) · {Object.values(selected).filter(Boolean).length} selecionado(s)</span>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setSelected(Object.fromEntries(ports.map((p) => [p.id, true])))} className="underline">todos</button>
+              <button type="button" onClick={() => setSelected({})} className="underline">nenhum</button>
+            </div>
+          </div>
+          <div className="grid gap-1.5 max-h-[280px] overflow-auto">
+            {ports.map((p) => {
+              const cur = items.find((c) => c.id === p.credential_id);
+              return (
+                <label key={p.id} className="flex items-center gap-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[12px]">
+                  <input type="checkbox" checked={!!selected[p.id]} onChange={(e) => setSelected((s) => ({ ...s, [p.id]: e.target.checked }))} />
+                  <span className="flex-1 truncate">{p.nome}</span>
+                  <span className={p.execucao_modo === "mainnet" ? "text-amber-400" : "text-emerald-400"}>{p.execucao_modo}</span>
+                  <span className="text-[color:var(--fg-secondary)] truncate max-w-[180px]">
+                    {cur ? `${cur.label} · ${cur.env}` : "sem credencial"}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+
+
       <section>
         <div className="mb-2 caps text-[11px] text-[color:var(--fg-secondary)]">Credenciais salvas</div>
         {items.length === 0 && (
