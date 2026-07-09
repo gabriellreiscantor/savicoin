@@ -111,12 +111,25 @@ async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
 }
 
 async function panic(sb: SB, portfolio: any, symbol: string, err: unknown) {
+  // NÃO rebaixa mais o portfólio pra dry_run em erro de auth pontual.
+  // Motivo: portfólios sem filtro (ex.: "Sem Freio") tentavam abrir ordem a cada tick,
+  // e qualquer erro transitório da Bitget forçava o usuário a re-ativar a API toda hora.
+  // Agora: só pausa a moeda que deu o erro. O modo (testnet/mainnet) fica preservado.
   const msg = String(err instanceof Error ? err.message : err).slice(0, 300);
   credsCache.delete(portfolio.id);
-  await sb.from("portfolios").update({ execucao_modo: "dry_run" }).eq("id", portfolio.id);
+  // Encontra a moeda pelo symbol para pausar
+  const { data: moeda } = await sb.from("moedas_estado")
+    .select("id").eq("portfolio_id", portfolio.id).eq("symbol", symbol).limit(1).maybeSingle();
+  if (moeda?.id) {
+    await sb.from("moedas_estado").update({
+      pausada: true,
+      erro: `AUTH_ERROR: ${msg}`,
+      pausada_desde: new Date().toISOString(),
+    }).eq("id", moeda.id);
+  }
   await sb.from("eventos_log").insert({
     portfolio_id: portfolio.id, nivel: "error",
-    mensagem: `[NATIVE ${symbol}] falha de credencial → portfólio inteiro voltou para simulação. ${msg}`,
+    mensagem: `[NATIVE ${symbol}] erro de credencial pausou a moeda (portfólio segue em ${portfolio.execucao_modo}): ${msg}`,
   });
 }
 
