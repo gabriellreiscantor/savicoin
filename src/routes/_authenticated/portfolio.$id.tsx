@@ -611,6 +611,21 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
           Sem credencial → dry-run local. Ao anexar, cai automático em testnet.{" "}
           <Link to="/credenciais" className="text-[color:var(--accent-gold)] underline">Gerenciar chaves</Link>.
         </p>
+        {linked && modo === "dry_run" && (
+          <button
+            onClick={async () => {
+              try {
+                await patch({ execucao_modo: "testnet" }, { execucao_modo: "testnet" });
+                toast.success("API ativada — portfólio em testnet");
+              } catch (e: any) {
+                toast.error(e.message ?? "Falha ao ativar");
+              }
+            }}
+            className="mt-2 rounded-[8px] border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 text-[12px] text-emerald-400 hover:bg-emerald-400/20"
+          >
+            Forçar ativação da API (ir para testnet)
+          </button>
+        )}
       </div>
 
       <div className="mt-4 flex items-center justify-between gap-3 border-t border-[color:var(--hairline)] pt-3">
