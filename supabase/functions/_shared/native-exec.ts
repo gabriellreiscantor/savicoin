@@ -352,6 +352,7 @@ export async function nativeReconcile(
     const pos = await getPositionByIdx(creds, symbol, positionIdx);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
+    const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
     const localQty = Number(moeda.qtd_total ?? 0);
     const localAvg = Number(moeda.preco_medio ?? 0);
 
@@ -474,7 +475,8 @@ export async function nativeReconcile(
         // caso contrário, reposta como PostOnly no preço original.
         const passou = lastPrice > 0 &&
           (isShort ? lastPrice > g.price! : lastPrice < g.price!);
-        const qty = (g.valor_usd / g.price!).toFixed(3);
+        const instr = await getInstrumentInfo(creds.env, symbol);
+        const qty = roundQtyToStep((g.valor_usd * leverage) / g.price!, instr?.qtyStep ?? 0.001);
         const newLink = `sav-${moeda.id}-s${g.idx}-r${Date.now()}`;
 
         const args = passou
