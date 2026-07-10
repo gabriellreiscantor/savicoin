@@ -135,33 +135,44 @@ function CredsPage() {
   }
 
   async function remove(id: string) {
+    // Descobre portfólios que usam essa credencial (para avisar o usuário).
+    const { data: linkedPorts } = await (supabase as any)
+      .from("portfolios")
+      .select("id, nome, execucao_modo")
+      .eq("credential_id", id);
+    const linked = (linkedPorts ?? []) as { id: string; nome: string; execucao_modo: string }[];
+    const realOnes = linked.filter((p) => p.execucao_modo !== "dry_run");
+
+    const desc = linked.length === 0
+      ? "Ninguém está usando essa credencial. Vou apagar direto."
+      : realOnes.length > 0
+        ? `Atenção: ${realOnes.length} portfólio(s) operam REAL com essa chave (${realOnes.map((p) => p.nome).join(", ")}). Vou desatachar (viram dry_run) e apagar. Posições abertas na Bitget NÃO serão fechadas — se precisar fechar, use "Fechar tudo" no portfólio ANTES.`
+        : `${linked.length} portfólio(s) usam essa credencial em dry_run. Vou desatachar e apagar.`;
+
     if (!(await confirm({
       title: "Remover essa credencial?",
-      description: "Se houver portfólios com posições REAIS abertas na Bitget, o app vai tentar fechá-las agora (best-effort) antes de apagar.",
+      description: desc,
       confirmText: "Remover",
-      tone: "danger",
+      tone: realOnes.length > 0 ? "danger" : "default",
     }))) return;
 
-    // V4 · A5 — best-effort: fecha posições nativas ANTES de deletar a credencial.
-    try {
-      const { data: ports } = await (supabase as any)
+    // 1) Desatacha dos portfólios (torna a delete previsível e leva execucao_modo pra dry_run via trigger).
+    if (linked.length > 0) {
+      const { error: upErr } = await (supabase as any)
         .from("portfolios")
-        .select("id, execucao_modo, credential_id")
-        .eq("credential_id", id)
-        .neq("execucao_modo", "dry_run");
-      const impacted = (ports ?? []) as { id: string }[];
-      for (const p of impacted) {
-        const { error } = await (supabase as any).functions.invoke("close-all", { body: { portfolio_id: p.id } });
-        if (error) toast.error(`Falha ao fechar portfolio ${p.id.slice(0, 8)}: ${error.message}`);
-      }
-      if (impacted.length) toast.info(`Fechado ${impacted.length} portfólio(s) native antes de remover.`);
-    } catch (e: any) {
-      toast.error(`Pré-fechamento falhou: ${e.message ?? e}. Verifique posições abertas na Bitget manualmente.`);
+        .update({ credential_id: null })
+        .eq("credential_id", id);
+      if (upErr) { toast.error(`Falha ao desatachar portfólios: ${upErr.message}`); return; }
     }
 
-    const { error } = await (supabase as any).from("exchange_credentials").delete().eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success("Credencial removida");
+    // 2) Apaga a credencial.
+    const { error, count } = await (supabase as any)
+      .from("exchange_credentials")
+      .delete({ count: "exact" })
+      .eq("id", id);
+    if (error) { toast.error(`Falha ao apagar: ${error.message}`); return; }
+    if (count === 0) { toast.error("Nada foi apagado (RLS ou id inexistente). Recarregue a página."); return; }
+    toast.success("Credencial removida.");
     load();
   }
 
