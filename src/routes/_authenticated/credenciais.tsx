@@ -165,13 +165,13 @@ function CredsPage() {
       if (upErr) { toast.error(`Falha ao desatachar portfólios: ${upErr.message}`); return; }
     }
 
-    // 2) Apaga a credencial.
-    const { error, count } = await (supabase as any)
+    // 2) Apaga a credencial. (Não usamos count: "exact" porque a tabela não tem policy de SELECT
+    //    — o DELETE funciona mas o count volta 0 e daria falso negativo.)
+    const { error } = await (supabase as any)
       .from("exchange_credentials")
-      .delete({ count: "exact" })
+      .delete()
       .eq("id", id);
     if (error) { toast.error(`Falha ao apagar: ${error.message}`); return; }
-    if (count === 0) { toast.error("Nada foi apagado (RLS ou id inexistente). Recarregue a página."); return; }
     toast.success("Credencial removida.");
     load();
   }
