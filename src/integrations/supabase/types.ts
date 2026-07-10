@@ -669,6 +669,7 @@ export type Database = {
         }
         Returns: string
       }
+      delete_my_credential: { Args: { p_id: string }; Returns: boolean }
       list_my_credentials: {
         Args: never
         Returns: {
