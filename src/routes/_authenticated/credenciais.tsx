@@ -156,22 +156,12 @@ function CredsPage() {
       tone: realOnes.length > 0 ? "danger" : "default",
     }))) return;
 
-    // 1) Desatacha dos portfólios (torna a delete previsível e leva execucao_modo pra dry_run via trigger).
-    if (linked.length > 0) {
-      const { error: upErr } = await (supabase as any)
-        .from("portfolios")
-        .update({ credential_id: null })
-        .eq("credential_id", id);
-      if (upErr) { toast.error(`Falha ao desatachar portfólios: ${upErr.message}`); return; }
-    }
-
-    // 2) Apaga a credencial. (Não usamos count: "exact" porque a tabela não tem policy de SELECT
-    //    — o DELETE funciona mas o count volta 0 e daria falso negativo.)
-    const { error } = await (supabase as any)
-      .from("exchange_credentials")
-      .delete()
-      .eq("id", id);
+    // Apaga via RPC SECURITY DEFINER (a tabela não tem policy de SELECT,
+    // então o DELETE do PostgREST silenciosamente afeta 0 linhas).
+    // A função também desatacha `credential_id` dos portfólios do usuário.
+    const { data: ok, error } = await (supabase as any).rpc("delete_my_credential", { p_id: id });
     if (error) { toast.error(`Falha ao apagar: ${error.message}`); return; }
+    if (!ok) { toast.error("Nada foi apagado (id inexistente ou não é sua)."); return; }
     toast.success("Credencial removida.");
     load();
   }
