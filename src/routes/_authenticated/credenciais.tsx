@@ -322,7 +322,7 @@ function CredsPage() {
         <section className="rounded-[14px] border border-emerald-400/30 bg-emerald-400/5 p-4">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-emerald-300"><Repeat2 size={15} /> Promover pra testnet em massa</div>
           <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
-            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b> e começam a mandar ordens de verdade na conta demo da Bitget. Mainnet continua manual, um por um.
+            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b>. Enquanto a fase 2 da migração dYdX não estiver pronta, ordens on-chain ficam bloqueadas — moedas pausam com NATIVE_UNIMPLEMENTED. Mainnet continua manual, um por um.
           </p>
           <div className="flex gap-2">
             <button
