@@ -364,6 +364,7 @@ function CredsPage() {
                 <div className="text-[11px] text-[color:var(--fg-secondary)]">
                   {c.exchange} · <span className={c.env === "testnet" ? "text-emerald-400" : "text-amber-400"}>{c.env}</span>
                   {" · "}<span className="font-mono">{c.api_key_masked}</span>
+                  {c.dydx_address_masked ? <> · <span className="font-mono">{c.dydx_address_masked}</span></> : null}
                 </div>
               </div>
               <button onClick={() => remove(c.id)} className="rounded-[8px] border border-[color:var(--border)] p-2 text-[color:var(--fg-secondary)] hover:text-red-400">
