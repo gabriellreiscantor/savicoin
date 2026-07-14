@@ -618,6 +618,52 @@ async function processPortfolio(
       }
     }
 
+    // Tier 1 · B — Trailing equity guard (dry-run).
+    // Atualiza o pico observado; se equity cair mais que trailing_dd_pct do pico,
+    // fecha tudo e ativa kill_switch (protege lucro acumulado, não só piso fixo).
+    if (!creds) {
+      const trailPct = Number(portfolio.trailing_dd_pct ?? 15);
+      const prevPeak = Number(portfolio.equity_peak_usd ?? capital);
+      const peak = Math.max(prevPeak, equityDry, capital);
+      if (peak > prevPeak) {
+        await sb.from("portfolios").update({ equity_peak_usd: peak }).eq("id", portfolio.id);
+        portfolio.equity_peak_usd = peak;
+      }
+      // Só dispara se o pico já subiu acima do capital inicial — evita trip por
+      // ruído do primeiro tick quando ainda não houve lucro nenhum.
+      const drawdown = peak > 0 ? ((peak - equityDry) / peak) * 100 : 0;
+      if (peak > capital && trailPct > 0 && !portfolio.kill_switch && drawdown >= trailPct) {
+        let totalPnl = 0;
+        const nowIso = new Date().toISOString();
+        for (const leg of openLegs) {
+          const avg = Number(leg.m.preco_medio);
+          const qty = Number(leg.m.qtd_total);
+          const notional = avg * qty;
+          const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
+          totalPnl += pnlNet;
+          await sb.from("ordens_log").insert({
+            portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
+            lado: leg.m.lado, qtd: qty, preco: leg.price, pnl_usd: pnlNet, dry_run: true,
+          });
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null, stops: (leg.m.stops ?? 0) + 1,
+            lucro_moeda: Number(leg.m.lucro_moeda ?? 0) + pnlNet, last_tick_at: nowIso,
+            stale_alerted: false,
+          }).eq("id", leg.m.id);
+        }
+        await sb.from("portfolios").update({
+          kill_switch: true,
+          lucro_acumulado: realized + totalPnl,
+        }).eq("id", portfolio.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[TRAILING GUARD] drawdown ${drawdown.toFixed(2)}% do pico $${peak.toFixed(2)} (limite ${trailPct}%). Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
+        });
+        return;
+      }
+    }
+
     // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar).
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
     if (meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
@@ -633,6 +679,24 @@ async function processPortfolio(
       portfolio.profit_guard_hit_at = new Date().toISOString();
       portfolio.lucro_protegido_usd = protegido;
     }
+
+    // Tier 1 · D — Alerta de posição parada há muito tempo (sem TP).
+    // Loga UMA vez por ciclo (via stale_alerted) — não fecha nada automaticamente.
+    for (const leg of openLegs) {
+      if (leg.m.stale_alerted) continue;
+      const startedRaw = leg.m.ciclo_iniciado_em;
+      if (!startedRaw) continue;
+      const ageMs = Date.now() - new Date(startedRaw).getTime();
+      const ageH = ageMs / 3_600_000;
+      if (ageH >= POSITION_STALE_HOURS) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[POSIÇÃO PARADA] ${leg.m.symbol}[${leg.m.lado}] aberta há ${ageH.toFixed(1)}h sem bater TP (pnl ${leg.pnl.toFixed(2)}). Revise no dashboard.`,
+        });
+        await sb.from("moedas_estado").update({ stale_alerted: true }).eq("id", leg.m.id);
+      }
+    }
+
 
 
     const AUTO_RETRY_MIN = 10;
