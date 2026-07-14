@@ -345,7 +345,7 @@ function DashboardPage() {
       {/* HERO fake — total testnet + simulação */}
       {fakeItems.length > 0 && (
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
               <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
                 lucro / prejuízo — dinheiro fake (testnet + simulação)
