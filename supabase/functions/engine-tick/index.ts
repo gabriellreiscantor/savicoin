@@ -595,6 +595,31 @@ async function processPortfolio(
     }
     const equityDry = capital + realized + unrealized;
 
+    // Tier 1 · E — Monitor de desequilíbrio de hedge.
+    // Se a exposição líquida (|long − short|) passar de 40% do capital, o "hedge"
+    // virou aposta direcional — alerta pra revisão. Não fecha automaticamente:
+    // trailing guard/equity guard já cobrem o corte quando vira prejuízo.
+    {
+      let notionalLong = 0, notionalShort = 0;
+      for (const leg of openLegs) {
+        const notional = Number(leg.m.preco_medio) * Number(leg.m.qtd_total) * Number(leg.cfg.alavancagem ?? 1);
+        if (leg.m.lado === "short") notionalShort += notional; else notionalLong += notional;
+      }
+      const imbalance = Math.abs(notionalLong - notionalShort);
+      const imbPct = capital > 0 ? (imbalance / capital) * 100 : 0;
+      const THRESH = Number(portfolio.hedge_imbalance_pct ?? 40);
+      const nowMs = Date.now();
+      const lastMs = portfolio.hedge_imbalance_alerted_at ? new Date(portfolio.hedge_imbalance_alerted_at).getTime() : 0;
+      if (THRESH > 0 && imbPct >= THRESH && (nowMs - lastMs) > 30 * 60_000) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[HEDGE DESEQUILIBRADO] exposição líquida ${imbPct.toFixed(1)}% do capital (long $${notionalLong.toFixed(0)} vs short $${notionalShort.toFixed(0)}, limite ${THRESH}%). Revise antes de novo choque de mercado.`,
+        });
+        await sb.from("portfolios").update({ hedge_imbalance_alerted_at: new Date().toISOString() }).eq("id", portfolio.id);
+        portfolio.hedge_imbalance_alerted_at = new Date().toISOString();
+      }
+    }
+
     // EQUITY GUARD dry-run (native já tratado acima via walletBalance).
     if (!creds) {
       const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
