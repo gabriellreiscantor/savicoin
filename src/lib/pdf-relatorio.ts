@@ -421,7 +421,7 @@ export function gerarPdfRelatorio(input: PdfInput) {
 
     if (unr < 0 && Math.abs(unr) > Math.max(0, r.realizado)) {
       doc.setFillColor(255, 235, 235);
-      doc.rect(M, y, contentW, 22, "F");
+      doc.rect(M, y, W - M * 2, 22, "F");
       doc.setTextColor(170, 40, 40);
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9.5);
