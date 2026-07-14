@@ -10,14 +10,14 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Credenciais Bitget · SaviCoin" },
-      { name: "description", content: "Gerencie chaves de API da Bitget por ambiente (demo obrigatório para começar)." },
+      { title: "Credenciais dYdX · SaviCoin" },
+      { name: "description", content: "Gerencie API Trading Keys da dYdX v4 por ambiente (testnet obrigatório para começar)." },
     ],
   }),
   component: CredsPage,
 });
 
-type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; created_at: string };
+type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; dydx_address_masked: string | null; created_at: string };
 type Port = { id: string; nome: string; execucao_modo: string; credential_id: string | null };
 
 function CredsPage() {
@@ -29,9 +29,8 @@ function CredsPage() {
   const [restarting, setRestarting] = useState(false);
   const [label, setLabel] = useState("");
   const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
-  const [key, setKey] = useState("");
-  const [secret, setSecret] = useState("");
-  const [passphrase, setPassphrase] = useState("");
+  const [address, setAddress] = useState("");
+  const [privKey, setPrivKey] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function load() {
