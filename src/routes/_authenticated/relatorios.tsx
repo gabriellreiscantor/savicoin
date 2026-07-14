@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
@@ -31,17 +31,21 @@ function RelatoriosPage() {
   const [estados, setEstados] = useState<Estado[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     (async () => {
-      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }] = await Promise.all([
+      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { count: oc }] = await Promise.all([
         supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
-        supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(2000),
         supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
         supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
         supabase.from("config_estrategias").select("*"),
+        supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop'),
       ]);
+      setClosedOrdersCount(oc ?? 0);
       setPortfolios((pd ?? []) as Portfolio[]);
       setOrdens((od ?? []) as Ordem[]);
       setEstados((sd ?? []) as Estado[]);
