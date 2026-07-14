@@ -512,12 +512,26 @@ async function processPortfolio(
     const totalCoins = moedas.length;
     const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
     const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
-    const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
-    if (blockNewCycles) {
+    const correlationBlock = totalCoins >= 2 && stressedPct >= 0.6;
+    // Tier 1 · A — Circuit breaker de mercado bloqueia abertura em TODOS os portfólios.
+    const blockNewCycles = correlationBlock || marketCircuit.open;
+    if (correlationBlock) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
         mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
       });
+    }
+    if (marketCircuit.open) {
+      // Log só quando a paused_at ficou obsoleta (>1min) — evita spam.
+      const prev = portfolio.market_circuit_paused_at ? new Date(portfolio.market_circuit_paused_at).getTime() : 0;
+      if (Date.now() - prev > 60_000) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Novas ordens pausadas neste tick.`,
+        });
+      }
+      await sb.from("portfolios").update({ market_circuit_paused_at: new Date().toISOString() }).eq("id", portfolio.id);
+      portfolio.market_circuit_paused_at = new Date().toISOString();
     }
 
     // Credenciais nativas — carregadas 1x por tick.
