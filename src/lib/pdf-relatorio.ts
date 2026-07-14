@@ -18,7 +18,10 @@ export type PdfInput = {
     roi: number; roiAnual: number; abertas: number; pausadas: number;
     moedas: number; recs: Rec[];
     ajustado: number; realizado: number; dias: number;
+    unrealized?: number; pnlTotal?: number;
+    openLegs?: Array<{ symbol: string; lado: string | null; avg: number; qty: number; price: number | null; alav: number; pnl: number; so_usadas: number }>;
   }>;
+
   statsPorEstrategia: Array<{
     key: string; label: string; pnl: number; winRate: number; 
     expectancy: number; avgRisk: number; ciclos: number;
