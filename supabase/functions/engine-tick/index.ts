@@ -18,6 +18,13 @@ const corsHeaders = {
 // Engine público: sempre mainnet p/ preços/klines de referência.
 const ENV_PUB = "mainnet" as const;
 
+// ── Tier 1 · Defesas do bot ───────────────────────────────────────────
+// A. Circuit breaker de mercado — pausa abertura de novos ciclos se BTC despencar.
+const CIRCUIT_5M_DROP_PCT = 3;   // queda em 5min → circuit abre
+const CIRCUIT_15M_DROP_PCT = 5;  // queda em 15min → circuit abre
+// D. Idade máxima de posição — alerta se ciclo aberto sem TP há mais que isso.
+const POSITION_STALE_HOURS = 72;
+
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
   desvio_pct: number; tp_pct: number; lados: string;
