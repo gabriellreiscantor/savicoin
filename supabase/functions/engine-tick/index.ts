@@ -379,6 +379,14 @@ async function processLado(
     });
     return;
   }
+  // Tier 1 · A (v2) — Circuit breaker side-aware: bloqueia só o lado desfavorecido.
+  if ((blockLongOnly && !isShort) || (blockShortOnly && isShort)) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `${symbol}[${lado}]: abertura bloqueada · ${circuitReason ?? "circuit breaker por lado"}`,
+    });
+    return;
+  }
 
   // V3 · Fase 2B — funding aware. Bloqueia abertura se |funding| desfavorável
   // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
