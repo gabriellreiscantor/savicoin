@@ -480,8 +480,6 @@ async function processPortfolio(
   estMap: Map<string, Estrategia>,
   marketCircuit: { open: boolean; reason: string | null },
 ) {
-
-async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, estMap: Map<string, Estrategia>) {
   // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
   const lockRes = await (sb as any).rpc("try_lock_portfolio", { p_id: portfolio.id });
   if (lockRes?.data !== true) {
