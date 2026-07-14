@@ -177,6 +177,7 @@ function RelatoriosPage() {
     gerarPdfRelatorio({
       global: globalStats,
       perPortfolio,
+      statsPorEstrategia,
       ordens,
       estados,
       cfgs,
