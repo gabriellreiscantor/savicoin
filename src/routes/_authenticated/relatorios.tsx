@@ -411,10 +411,11 @@ function Stat({ label, value, hint, color }: { label: string; value: string | nu
   );
 }
 
-function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
+function PortfolioReport({ r }: { r: any }) {
   const p = r.p;
+  const alertaPapel = r.unrealized < 0 && Math.abs(r.unrealized) > Math.max(0, r.realizado);
   return (
-    <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+    <div className={`rounded-[14px] border p-4 ${alertaPapel ? "border-[color:var(--loss)]/50 bg-[color:var(--loss)]/5" : "border-[color:var(--border)] bg-[color:var(--card)]"}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -422,25 +423,37 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
               {p.nome}
             </Link>
             <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
+            {p.kill_switch && <span className="text-[9px] px-1.5 py-0.5 rounded border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/10 text-[color:var(--loss)]">KILL SWITCH</span>}
           </div>
           <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
-            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
+            {r.moedas} moeda(s) · <b>{r.abertas}</b> aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
-            <ChevronRight size={18} />
-          </Link>
-          <div className="flex gap-1">
-            <span className={`text-[9px] px-1.5 py-0.5 rounded border ${Number(p.lucro_acumulado) >= 0 ? 'bg-[color:var(--profit)]/5 border-[color:var(--profit)]/20 text-[color:var(--profit)]' : 'bg-[color:var(--loss)]/5 border-[color:var(--loss)]/20 text-[color:var(--loss)]'}`}>
-              Rel: {formatUsd(r.realizado)}
-            </span>
-          </div>
+        <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
+          <ChevronRight size={18} />
+        </Link>
+      </div>
+
+      {/* PnL breakdown: realizado / não-realizado / total */}
+      <div className="mt-3 grid grid-cols-3 gap-2 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">realizado</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.realizado)}`}>{r.realizado >= 0 ? "+" : ""}{formatUsd(r.realizado)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">{r.wins}W / {r.losses}L fechadas</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">não-realizado</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.unrealized)}`}>{r.unrealized >= 0 ? "+" : ""}{formatUsd(r.unrealized)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">{r.abertas} aberta(s) · a mercado</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.pnlTotal)}`}>{r.pnlTotal >= 0 ? "+" : ""}{formatUsd(r.pnlTotal)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">se fechasse agora</div>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-7">
-        <Stat label="pnl total" value={`${Number(p.lucro_acumulado) >= 0 ? "+" : ""}${formatUsd(Number(p.lucro_acumulado))}`} color={pnlColor(Number(p.lucro_acumulado))} />
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
         <Stat label="ajustado" value={r.ajustado.toFixed(2)} hint="PnL ÷ % de risco. Eficiência por unidade de risco." color="text-[color:var(--accent-gold)]" />
         <Stat label="roi anual" value={`${r.roiAnual >= 0 ? "+" : ""}${r.roiAnual.toFixed(1)}%`} color={pnlColor(r.roiAnual)} />
         <Stat label="wr" value={`${r.winRate.toFixed(0)}%`} />
@@ -448,6 +461,39 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
         <Stat label="w/l" value={`${r.wins}/${r.losses}`} />
         <Stat label="risco" value={`${r.util.toFixed(0)}%`} color={r.util > 85 ? "text-[color:var(--loss)]" : r.util < 30 ? "text-[color:var(--fg-muted)]" : ""} />
       </div>
+
+      {/* Posições abertas — raio-X */}
+      {r.openLegs.length > 0 && (
+        <div className="mt-3 rounded-[10px] border border-[color:var(--hairline)] p-2">
+          <div className="caps text-[9px] text-[color:var(--fg-muted)] mb-1.5">posições abertas · mark-to-market</div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[10.5px]">
+              <thead>
+                <tr className="text-[9px] caps text-[color:var(--fg-muted)] border-b border-[color:var(--hairline)]">
+                  <th className="py-1 text-left">moeda</th>
+                  <th className="py-1 text-left">lado</th>
+                  <th className="py-1 text-right">avg</th>
+                  <th className="py-1 text-right">preço</th>
+                  <th className="py-1 text-right">SO</th>
+                  <th className="py-1 text-right">pnl não-realizado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.openLegs.map((l: any) => (
+                  <tr key={`${l.symbol}-${l.lado}`} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-1 mono">{l.symbol.replace(/USDT$/, "")}</td>
+                    <td className="py-1 mono">{l.lado ?? "—"}</td>
+                    <td className="py-1 text-right mono">{l.avg.toFixed(6)}</td>
+                    <td className="py-1 text-right mono">{l.price != null ? l.price.toFixed(6) : "—"}</td>
+                    <td className="py-1 text-right mono">{l.so_usadas}</td>
+                    <td className={`py-1 text-right mono ${pnlColor(l.pnl)}`}>{l.pnl >= 0 ? "+" : ""}{formatUsd(l.pnl)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 space-y-1.5">
         {r.recs.map((rec: Rec, i: number) => (
@@ -458,8 +504,6 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
   );
 }
 
-// Type helper
-function buildRow() { return null as any; }
 
 function RecItem({ rec }: { rec: Rec }) {
   const meta = {
