@@ -329,6 +329,7 @@ export async function nativeOpenCycle(
     await sb.from("moedas_estado").update({
       ciclo_ativo: true, lado: side, preco_medio: price,
       qtd_total: parseFloat(qtyBase), so_usadas: 0, grade,
+      ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
     }).eq("id", moeda.id);
     return true;
   } catch (err) {
