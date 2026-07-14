@@ -231,8 +231,31 @@ function DashboardPage() {
               <span>·</span>
               <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
               <span>·</span>
-              <span>equity {formatUsd(capitalReal + pnlReal)}</span>
+              <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
             </div>
+            {/* Realizado × Não-realizado (real) */}
+            <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
+              </div>
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
+                <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
+              </div>
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
+              </div>
+            </div>
+            {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 px-2.5 py-1.5 text-[11px] text-[color:var(--loss)]">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                <span>ATENÇÃO: lucro no papel — posições abertas somam {formatUsd(unrealReal)}, maior que o realizado ({formatUsd(pnlReal)}).</span>
+              </div>
+            )}
+
           </div>
           <div className="hidden sm:block">
             {sparkPoints.length >= 2 && (
