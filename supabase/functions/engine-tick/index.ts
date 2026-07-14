@@ -757,7 +757,7 @@ async function processPortfolio(
         if (!cfg) continue;
         const est = estMap.get(cfg.estrategia);
         if (!est) continue;
-        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds);
       } catch (err) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
