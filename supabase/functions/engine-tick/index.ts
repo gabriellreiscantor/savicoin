@@ -470,8 +470,16 @@ async function processLado(
   await sb.from("moedas_estado").update({
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
     last_tick_at: new Date().toISOString(),
+    ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false, // Tier 1 · D
   }).eq("id", moeda.id);
 }
+
+async function processPortfolio(
+  sb: ReturnType<typeof createClient>,
+  portfolio: any,
+  estMap: Map<string, Estrategia>,
+  marketCircuit: { open: boolean; reason: string | null },
+) {
 
 async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, estMap: Map<string, Estrategia>) {
   // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
