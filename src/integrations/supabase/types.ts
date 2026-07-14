@@ -410,6 +410,8 @@ export type Database = {
           execucao_modo: string
           filtro_tendencia_ativo: boolean
           funding_aware: boolean
+          hedge_imbalance_alerted_at: string | null
+          hedge_imbalance_pct: number
           hedge_mode: boolean
           id: string
           kill_switch: boolean
@@ -448,6 +450,8 @@ export type Database = {
           execucao_modo?: string
           filtro_tendencia_ativo?: boolean
           funding_aware?: boolean
+          hedge_imbalance_alerted_at?: string | null
+          hedge_imbalance_pct?: number
           hedge_mode?: boolean
           id?: string
           kill_switch?: boolean
@@ -486,6 +490,8 @@ export type Database = {
           execucao_modo?: string
           filtro_tendencia_ativo?: boolean
           funding_aware?: boolean
+          hedge_imbalance_alerted_at?: string | null
+          hedge_imbalance_pct?: number
           hedge_mode?: boolean
           id?: string
           kill_switch?: boolean

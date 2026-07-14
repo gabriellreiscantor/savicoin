@@ -49,29 +49,32 @@ async function getKlines(symbol: string, interval: string, limit: number) {
   })).reverse();
 }
 
-// Tier 1 · A — Circuit breaker de mercado.
-// Lê 16 candles de 1m do BTC e compara o close atual com o de 5min e 15min atrás.
-// Se qualquer um cair além do limiar, o circuito ABRE e novos ciclos são pausados
-// nesta rodada em TODOS os portfólios ativos. Não fecha posições existentes.
-async function computeMarketCircuit(): Promise<{ open: boolean; reason: string | null }> {
+// Tier 1 · A — Circuit breaker de mercado (side-aware).
+// Lê 16 candles de 1m do BTC. Se BTC despenca → bloqueia apenas abertura de LONG
+// (o short ganha na queda, então continua livre pra abrir). Se BTC dispara pra
+// cima → bloqueia apenas abertura de SHORT. Assim a estratégia de hedge não
+// perde a perna que estaria lucrando no movimento.
+type MarketCircuit = { blockLong: boolean; blockShort: boolean; reason: string | null };
+async function computeMarketCircuit(): Promise<MarketCircuit> {
+  const none: MarketCircuit = { blockLong: false, blockShort: false, reason: null };
   try {
     const candles = await getKlines("BTCUSDT", "1", 20);
-    if (candles.length < 16) return { open: false, reason: null };
+    if (candles.length < 16) return none;
     const last = candles[candles.length - 1].close;
-    const t5   = candles[candles.length - 6].close;   // 5min atrás
-    const t15  = candles[candles.length - 16].close;  // 15min atrás
-    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return { open: false, reason: null };
-    const drop5  = ((t5  - last) / t5)  * 100;
-    const drop15 = ((t15 - last) / t15) * 100;
-    if (drop5 >= CIRCUIT_5M_DROP_PCT) {
-      return { open: true, reason: `BTC caiu ${drop5.toFixed(2)}% em 5min (limite ${CIRCUIT_5M_DROP_PCT}%)` };
-    }
-    if (drop15 >= CIRCUIT_15M_DROP_PCT) {
-      return { open: true, reason: `BTC caiu ${drop15.toFixed(2)}% em 15min (limite ${CIRCUIT_15M_DROP_PCT}%)` };
-    }
-    return { open: false, reason: null };
+    const t5   = candles[candles.length - 6].close;
+    const t15  = candles[candles.length - 16].close;
+    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return none;
+    const chg5  = ((last - t5)  / t5)  * 100;   // + = pump, − = crash
+    const chg15 = ((last - t15) / t15) * 100;
+    // Crash → bloqueia LONG
+    if (-chg5 >= CIRCUIT_5M_DROP_PCT)  return { blockLong: true, blockShort: false, reason: `BTC caiu ${(-chg5).toFixed(2)}% em 5min → LONG pausado (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    if (-chg15 >= CIRCUIT_15M_DROP_PCT) return { blockLong: true, blockShort: false, reason: `BTC caiu ${(-chg15).toFixed(2)}% em 15min → LONG pausado (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    // Pump → bloqueia SHORT (mesmos limiares, simétricos)
+    if (chg5 >= CIRCUIT_5M_DROP_PCT)   return { blockLong: false, blockShort: true, reason: `BTC subiu ${chg5.toFixed(2)}% em 5min → SHORT pausado (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    if (chg15 >= CIRCUIT_15M_DROP_PCT) return { blockLong: false, blockShort: true, reason: `BTC subiu ${chg15.toFixed(2)}% em 15min → SHORT pausado (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    return none;
   } catch {
-    return { open: false, reason: null };
+    return none;
   }
 }
 
@@ -170,6 +173,9 @@ async function processLado(
   cfg: any,
   est: Estrategia,
   blockNewCycles: boolean,
+  blockLongOnly: boolean,
+  blockShortOnly: boolean,
+  circuitReason: string | null,
   creds: BybitCreds | null,
 ) {
   const symbol: string = moeda.symbol;
@@ -373,6 +379,14 @@ async function processLado(
     });
     return;
   }
+  // Tier 1 · A (v2) — Circuit breaker side-aware: bloqueia só o lado desfavorecido.
+  if ((blockLongOnly && !isShort) || (blockShortOnly && isShort)) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: `${symbol}[${lado}]: abertura bloqueada · ${circuitReason ?? "circuit breaker por lado"}`,
+    });
+    return;
+  }
 
   // V3 · Fase 2B — funding aware. Bloqueia abertura se |funding| desfavorável
   // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
@@ -513,21 +527,21 @@ async function processPortfolio(
     const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
     const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
     const correlationBlock = totalCoins >= 2 && stressedPct >= 0.6;
-    // Tier 1 · A — Circuit breaker de mercado bloqueia abertura em TODOS os portfólios.
-    const blockNewCycles = correlationBlock || marketCircuit.open;
+    // Tier 1 · A (v2) — Circuit breaker é side-aware; correlationBlock ainda pausa ambos.
+    const circuitAny = marketCircuit.blockLong || marketCircuit.blockShort;
+    const blockNewCycles = correlationBlock;
     if (correlationBlock) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
         mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
       });
     }
-    if (marketCircuit.open) {
-      // Log só quando a paused_at ficou obsoleta (>1min) — evita spam.
+    if (circuitAny) {
       const prev = portfolio.market_circuit_paused_at ? new Date(portfolio.market_circuit_paused_at).getTime() : 0;
       if (Date.now() - prev > 60_000) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Novas ordens pausadas neste tick.`,
+          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Lado oposto continua livre pra abrir (hedge preservado).`,
         });
       }
       await sb.from("portfolios").update({ market_circuit_paused_at: new Date().toISOString() }).eq("id", portfolio.id);
@@ -580,6 +594,31 @@ async function processPortfolio(
       openLegs.push({ m, cfg, price, pnl });
     }
     const equityDry = capital + realized + unrealized;
+
+    // Tier 1 · E — Monitor de desequilíbrio de hedge.
+    // Se a exposição líquida (|long − short|) passar de 40% do capital, o "hedge"
+    // virou aposta direcional — alerta pra revisão. Não fecha automaticamente:
+    // trailing guard/equity guard já cobrem o corte quando vira prejuízo.
+    {
+      let notionalLong = 0, notionalShort = 0;
+      for (const leg of openLegs) {
+        const notional = Number(leg.m.preco_medio) * Number(leg.m.qtd_total) * Number(leg.cfg.alavancagem ?? 1);
+        if (leg.m.lado === "short") notionalShort += notional; else notionalLong += notional;
+      }
+      const imbalance = Math.abs(notionalLong - notionalShort);
+      const imbPct = capital > 0 ? (imbalance / capital) * 100 : 0;
+      const THRESH = Number(portfolio.hedge_imbalance_pct ?? 40);
+      const nowMs = Date.now();
+      const lastMs = portfolio.hedge_imbalance_alerted_at ? new Date(portfolio.hedge_imbalance_alerted_at).getTime() : 0;
+      if (THRESH > 0 && imbPct >= THRESH && (nowMs - lastMs) > 30 * 60_000) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[HEDGE DESEQUILIBRADO] exposição líquida ${imbPct.toFixed(1)}% do capital (long $${notionalLong.toFixed(0)} vs short $${notionalShort.toFixed(0)}, limite ${THRESH}%). Revise antes de novo choque de mercado.`,
+        });
+        await sb.from("portfolios").update({ hedge_imbalance_alerted_at: new Date().toISOString() }).eq("id", portfolio.id);
+        portfolio.hedge_imbalance_alerted_at = new Date().toISOString();
+      }
+    }
 
     // EQUITY GUARD dry-run (native já tratado acima via walletBalance).
     if (!creds) {
@@ -718,7 +757,7 @@ async function processPortfolio(
         if (!cfg) continue;
         const est = estMap.get(cfg.estrategia);
         if (!est) continue;
-        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, creds);
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds);
       } catch (err) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
