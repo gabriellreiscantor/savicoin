@@ -140,8 +140,9 @@ export type Database = {
         Row: {
           api_key: string
           api_passphrase: string | null
-          api_secret: string
+          api_secret: string | null
           created_at: string
+          dydx_address: string | null
           env: string
           exchange: string
           id: string
@@ -151,8 +152,9 @@ export type Database = {
         Insert: {
           api_key: string
           api_passphrase?: string | null
-          api_secret: string
+          api_secret?: string | null
           created_at?: string
+          dydx_address?: string | null
           env?: string
           exchange?: string
           id?: string
@@ -162,8 +164,9 @@ export type Database = {
         Update: {
           api_key?: string
           api_passphrase?: string | null
-          api_secret?: string
+          api_secret?: string | null
           created_at?: string
+          dydx_address?: string | null
           env?: string
           exchange?: string
           id?: string
@@ -675,6 +678,7 @@ export type Database = {
         Returns: {
           api_key_masked: string
           created_at: string
+          dydx_address_masked: string
           env: string
           exchange: string
           has_passphrase: boolean
