@@ -1,0 +1,2 @@
+ALTER TABLE public.exchange_credentials DROP CONSTRAINT IF EXISTS exchange_credentials_exchange_check;
+ALTER TABLE public.exchange_credentials ADD CONSTRAINT exchange_credentials_exchange_check CHECK (exchange = ANY (ARRAY['bybit'::text, 'bitget'::text, 'dydx'::text]));
