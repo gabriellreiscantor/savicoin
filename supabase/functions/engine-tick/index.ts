@@ -275,17 +275,28 @@ async function processLado(
         portfolio_id: portfolio.id, symbol, tipo: "stop",
         lado, qtd: qtd, preco: first.price, pnl_usd: pnlNet, dry_run: true,
       });
-      const novaPerdaDia = Number(portfolio.perda_dia) + Math.abs(pnlNet);
+      // Perda diária só conta perdas reais (pnl negativo). Ganhos não reduzem o balde.
+      const novaPerdaDia = Number(portfolio.perda_dia) + (pnlNet < 0 ? Math.abs(pnlNet) : 0);
+      const novoLucroAcum = Number(portfolio.lucro_acumulado) + pnlNet;
+      const novasTaxas = Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut;
       const patch: any = {
         perda_dia: novaPerdaDia,
-        lucro_acumulado: Number(portfolio.lucro_acumulado) + pnlNet,
-        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut,
+        lucro_acumulado: novoLucroAcum,
+        taxas_acumuladas_usd: novasTaxas,
       };
+      // Mutação local: próximas moedas neste mesmo tick já enxergam perda_dia atualizada
+      // e o pausado_ate abaixo — sem isso o balde de perda só é relido no próximo tick,
+      // e uma cascata de stops no mesmo tick fura o limite (bug do evento 23:29 UTC).
+      portfolio.perda_dia = novaPerdaDia;
+      portfolio.lucro_acumulado = novoLucroAcum;
+      portfolio.taxas_acumuladas_usd = novasTaxas;
       if (portfolio.perda_maxima_dia_usd && novaPerdaDia >= Number(portfolio.perda_maxima_dia_usd)) {
-        patch.pausado_ate = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+        const ate = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+        patch.pausado_ate = ate;
+        portfolio.pausado_ate = ate;
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `Circuit breaker: perda diária ${novaPerdaDia.toFixed(2)} atingiu limite`,
+          mensagem: `Circuit breaker: perda diária ${novaPerdaDia.toFixed(2)} atingiu limite ${Number(portfolio.perda_maxima_dia_usd).toFixed(2)} — portfólio pausado por 24h`,
         });
       }
       await sb.from("portfolios").update(patch).eq("id", portfolio.id);
