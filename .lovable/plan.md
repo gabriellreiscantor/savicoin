@@ -1,93 +1,85 @@
 
-# Migração Bitget → dYdX v4
+# Migração dYdX → Hyperliquid
 
-## Realidade da API dYdX (diferente do que a screenshot sugere)
+Baseado nas suas respostas: **testnet + mainnet**, **sem hedge** (força `hedge_mode=false`), **mapper de símbolos no cliente** (`BTCUSDT` → `BTC`), **apagar código dYdX**.
 
-dYdX v4 é uma **appchain Cosmos**, não uma CEX com REST autenticado. A tela "API Trading Keys" gera um par (endereço de wallet + chave privada) que atua como *authenticator* on-chain — permite trade em nome do dono da conta, sem poder sacar.
+## Por que Hyperliquid é mais simples que dYdX
 
-Consequências:
-
-| O que | Como funciona no dYdX v4 |
-|---|---|
-| Ler preço/candles/posições/ordens | REST público — `https://indexer.dydx.trade/v4/*` (mainnet) e `https://indexer.v4testnet.dydx.exchange/v4/*` (testnet). Sem auth. |
-| **Abrir/fechar ordem** | Construir mensagem protobuf `MsgPlaceOrder`, assinar com a chave privada da API key, e **broadcast pra um validator via gRPC/tendermint RPC**. **Não é POST JSON.** |
-| Sem SDK | Precisaria replicar sig Cosmos SDK (SECP256k1 + protobuf tx encoding) no Deno — meses de trabalho, alto risco. |
-| Com SDK | `@dydxprotocol/v4-client-js` (npm, Node). No Deno edge function via `npm:@dydxprotocol/v4-client-js` — funciona mas puxa muitas deps (protobufjs, long, @cosmjs/*). |
-
-## Escolha técnica
-
-Vou usar `npm:@dydxprotocol/v4-client-js` nas edge functions. Alternativa (reescrever sig do zero) é inviável no prazo desse projeto.
+- API REST pura JSON. Ordens são `POST /exchange` com payload assinado via EIP-712 (secp256k1 + keccak256 — libs padrão, funciona em Deno sem SDK pesado).
+- Sem gRPC, sem Cosmos SDK, sem protobuf. Sem SDK npm obrigatório.
+- Leituras (mercado, posições, ordens) em `POST /info` com `{"type": "..."}` — também sem auth.
 
 ## Escopo
 
-### 1. Schema (migração DB)
-- `exchange_credentials`: adicionar `dydx_address text` (endereço `dydx1...` do dono da conta) e reaproveitar `api_key` para guardar a **chave privada da API Trading Key** (hex `0x...`). Remover/deixar `api_secret` e `api_passphrase` como legado (nullable).
-- Renomear valores `'bitget'` → `'dydx'` na coluna `exchange`, ou apagar credenciais antigas (testnet-only até agora).
-- Enum de `env` continua `testnet | mainnet`.
+### 1. Migração DB
+- `exchange_credentials.exchange` CHECK: trocar `('bybit','bitget','dydx')` → `('hyperliquid')` (apaga registros dYdX/Bitget/Bybit legados — testnet-only até agora).
+- Renomear coluna `dydx_address` → `wallet_address` (endereço EVM `0x...` do dono da conta na Hyperliquid).
+- `api_key` continua guardando a **private key da API Wallet** (hex `0x...` de 64 chars).
+- `api_secret` e `api_passphrase` continuam nullable/legado.
 
-### 2. Novo shared client `dydx-client.ts`
-Substitui `bybit-client.ts` (que ainda tá aí). Funções:
-- `getIndexerBase(env)` → URL do indexer
-- `getCandles(env, ticker, resolution)` — REST público
-- `getMarket(env, ticker)` — meta (tickSize, stepSize, minOrder)
-- `getSubaccount(env, address, subaccountNumber=0)` — posições e ordens abertas
-- `placeOrder(creds, env, { ticker, side, size, price, type, reduceOnly, tif })` — usa SDK
-- `cancelOrder(creds, env, clientId, ticker)`
-- `closePosition(creds, env, ticker)` — market reduce-only
+### 2. Novo shared client `hyperliquid-client.ts`
+Substitui `bybit-client.ts` e (o não-criado) `dydx-client.ts`. Funções:
+- `getInfoBase(env)` / `getExchangeBase(env)` — URLs testnet vs mainnet
+- `getMeta(env)` — tickSize/szDecimals de cada asset (cache 1h)
+- `getCandles(env, coin, interval, startMs)` — POST `/info` `{type:"candleSnapshot", req:{coin,interval,startTime,endTime}}`
+- `getMarkPrice(env, coin)` — POST `/info` `{type:"allMids"}`
+- `getUserState(env, address)` — POST `/info` `{type:"clearinghouseState", user:address}` → margem, posições
+- `getOpenOrders(env, address)` — POST `/info` `{type:"openOrders", user:address}`
+- `placeOrder(creds, env, { coin, isBuy, sz, limitPx, orderType, reduceOnly })` — assina action com EIP-712, POST `/exchange`
+- `cancelOrder(creds, env, coin, oid)`
+- `closePosition(creds, env, coin)` — market reduce-only
 
-O client encapsula: criar `CompositeClient` do SDK, `LocalWallet.fromPrivateKey(hexPrivKey)`, escolher `Network.mainnet()` / `Network.testnet()`.
+O client encapsula assinatura EIP-712 usando `@noble/curves` (secp256k1) + `@noble/hashes` (keccak256) via `npm:` — libs pequenas, funcionam liso em Deno.
 
-### 3. Reescrever `native-exec.ts`
-Adaptações principais em relação ao Bitget:
-- Símbolo: dYdX usa `BTC-USD` (não `BTCUSDT`). Precisa map estático ou config por moeda.
-- Preço/qty step: vem do `perpetualMarkets` endpoint (`tickSize`, `stepBaseQuantums`, `stepPrice`).
-- Hedge: dYdX é **cross-margin nativo, sem hedge mode**. Long e short simultâneos no mesmo símbolo **não existem** — abrir short num símbolo com long aberto fecha/net-off o long. Isso quebra a estratégia de hedge do projeto. **Precisa decisão do usuário** (ver Perguntas em aberto abaixo).
-- TP/SL: dYdX v4 tem ordens condicionais nativas (`STOP_LIMIT`, `TAKE_PROFIT`). Vira 2 ordens separadas reduce-only pós-abertura.
-- Reconcile: parsing de `getSubaccount` (positions[], openPerpetualOrders).
+### 3. Reescrever `simfill.ts`
+`getKlines1m` vira POST `/info` com `candleSnapshot`. Ajustar taxas (`taker: 0.00045, maker: 0.00015`).
 
-### 4. Reescrever `simfill.ts`
-Só o `getKlines1m` — endpoint indexer é `/v4/candles/perpetualMarkets/{ticker}?resolution=1MIN`, retorna `{candles: [{startedAt, low, high, open, close, baseTokenVolume, ...}]}`. Muito mais simples que Bitget.
+### 4. Reescrever `native-exec.ts`
+- Símbolo mapper: `BTCUSDT` → `BTC`, `ETHUSDT` → `ETH`, etc. (strip `USDT`).
+- Preço/qty step: vem do `meta` endpoint (`szDecimals`, tickSize inferido).
+- Sem hedge nativo: fecha posição contrária antes de abrir nova (net-off implícito da Hyperliquid).
+- TP/SL: ordens condicionais `trigger` (`tpsl: "tp"` / `"sl"`).
+- Reconcile: parse `clearinghouseState.assetPositions[]`.
 
 ### 5. Edge functions
-`engine-tick`, `close-coin`, `close-all`, `backfill-pnl`: trocar imports `bybit-client` → `dydx-client`, `BybitCreds` → `DydxCreds`. Deletar `bybit-client.ts`.
+`engine-tick`, `close-coin`, `close-all`, `backfill-pnl`: swap imports `bybit-client` → `hyperliquid-client`, tipo `BybitCreds` → `HyperliquidCreds`.
 
 ### 6. Frontend
-- `credenciais.tsx`: form ganha `dydx_address` + `api_private_key` (obrigatórios), remove `api_secret`/`api_passphrase`. Toast explicando "cole a chave privada gerada em More → API Trading Keys". Link pros docs.
-- `portfolio.$id.tsx` e `portfolio.$id.coin.$symbol.tsx`: labels "Bitget" → "dYdX", símbolos formatados como `BTC-USD`.
-- `new.tsx`: lista de moedas — se decidirmos manter portfolios só-long ou só-short (por causa da falta de hedge), a UI precisa refletir isso.
+- `credenciais.tsx`:
+  - Form campos: `label`, `env` (testnet/mainnet), `wallet_address` (0x… EVM), `api_private_key` (0x… 64 chars).
+  - Remove `api_secret`, `api_passphrase`, `dydx_address`.
+  - Instruções: "gere em https://app.hyperliquid.xyz/API (ou testnet: https://app.hyperliquid-testnet.xyz/API)".
+- `portfolio.$id.tsx` / `portfolio.$id.coin.$symbol.tsx`: labels "dYdX" → "Hyperliquid". Display de símbolo continua `BTCUSDT` internamente (mapper só na hora de chamar API).
+- `new.tsx`: se `portfolio.credential.exchange === 'hyperliquid'`, força `hedge_mode = false` no form (checkbox desabilitado + tooltip explicando).
 
-### 7. Proxy VPS (`worker.js`)
-Adicionar rota `bitget` → não, `dydx`: mas o indexer é público e sem CORS problems da nossa perspectiva (chamada é server-side de edge function). O SDK fala direto com validator via gRPC-web sobre HTTPS. **Provavelmente não precisa passar por proxy.** Se der bloqueio regional, adicionamos depois.
+### 7. Deletar código dYdX
+- `.lovable/plan.md` — reescreve como Hyperliquid.
+- Remove qualquer arquivo/import `dydx-client.ts` (não chegou a existir).
+- `bybit-client.ts` — deletar após migrar imports.
 
-### 8. Secrets
-Mantém `BYBIT_PROXY_URL`/`AUTH` (não usados, mas evita churn). Adicionar nada — a chave privada da wallet fica no banco (criptografada? hoje o `api_secret` do Bitget está plain no `exchange_credentials` — se você quiser, criptografo antes de salvar, mas isso é escopo extra).
+### 8. Proxy
+Hyperliquid não bloqueia por região no meu conhecimento. Chamada server-side (edge function), sem CORS problem. **Não vou passar por proxy inicialmente** — se der bloqueio, adiciono rota `hyperliquid` no worker/vps depois.
 
-## Perguntas em aberto (respondo depois se preferir)
+### 9. Secrets
+Nenhum novo secret. `BYBIT_PROXY_*` fica no ambiente sem uso (evita churn de config).
 
-1. **Hedge mode**: dYdX v4 não suporta long+short simultâneo no mesmo símbolo. Opções:
-   - (a) Forçar `hedge_mode = false` no schema pros portfolios dYdX. Portfolios existentes com hedge viram `long-only`.
-   - (b) Usar subaccounts separadas — dYdX suporta múltiplas subaccounts por endereço. Uma pra longs, outra pra shorts. Mais complexo (precisa transfer USDC entre subaccounts, gerenciar 2x posições).
-   - Minha recomendação: **(a)**. Simples e cobre 90% dos casos.
-
-2. **Símbolos**: hoje o projeto usa `BTCUSDT`, `ETHUSDT` etc. dYdX quer `BTC-USD`. Faço um mapper estático (`BTCUSDT` → `BTC-USD`) no cliente, ou muda o banco pra guardar `BTC-USD` diretamente?
-   - Minha recomendação: **mapper no cliente**. Sem migração de dados.
-
-3. **Criptografar chave privada no banco**? Hoje o `api_secret` do Bitget está em plaintext. Chave privada da wallet tem mesma criticidade (permite trade, não withdraw). Faço encrypt-at-rest com `pgcrypto` ou deixa igual ao padrão atual?
+## Fase 2 (só quando o ciclo end-to-end estiver funcionando em testnet)
+Já estava no plano anterior: refinamento de TP/SL condicional, ordens escalonadas, otimizador de grade, dashboard de fills. **Não faz parte desta migração.**
 
 ## Ordem de execução
 
-1. Responder as 3 perguntas acima (ou eu assumo os defaults recomendados e sigo).
-2. Migração DB (schema).
-3. Escrever `dydx-client.ts` + adaptar `native-exec.ts` + `simfill.ts`.
+1. Migração DB (schema + CHECK + rename column).
+2. Escrever `hyperliquid-client.ts` (com assinatura EIP-712 testada em unit local).
+3. Adaptar `native-exec.ts` + `simfill.ts`.
 4. Trocar imports em `engine-tick`/`close-coin`/`close-all`/`backfill-pnl`, deletar `bybit-client.ts`.
 5. Atualizar telas `credenciais.tsx` / `portfolio.*` / `new.tsx`.
-6. Você: gerar API Trading Key no dYdX testnet, cadastrar, testar 1 ciclo end-to-end.
-7. Mainnet.
+6. Você: gerar API Wallet no Hyperliquid **testnet**, pegar faucet USDC, cadastrar credencial, testar 1 ciclo end-to-end.
+7. Cadastrar credencial mainnet, testar com valor pequeno.
 
 ## Riscos
 
-- SDK `@dydxprotocol/v4-client-js` em Deno edge function: nunca testei nesse runtime. Se bater incompatibilidade de dependência Node-only, fallback é escrever a assinatura à mão (semanas) ou rodar num backend Node dedicado (Cloudflare Worker com nodejs_compat, VPS).
-- Testnet do dYdX às vezes tem pouca liquidez em pares que não são BTC/ETH/SOL. Estratégias de shitcoin não vão executar bem lá.
-- dYdX cobra maker rebate / taker fee diferente de CEX (~0.05% taker mainnet). Ajustar `feeUsd` do `simfill.ts`.
+- Assinatura EIP-712 da Hyperliquid tem um formato específico (`{action, nonce, vaultAddress}` + hash com prefixo `\x19\x01`). Vou seguir a documentação oficial (https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/signing).
+- Testnet às vezes tem downtime; se der, testamos direto na mainnet com valor mínimo.
+- Taxa taker 0.045% é maior que Bybit (0.055%) mas menor que dYdX v4 (0.05% aprox) — ajustar `feeUsd` no `simfill.ts`.
 
-## Confirma pra eu começar pelo passo 2, com os defaults (a/mapper/plaintext)?
+## Confirma pra eu começar pelo passo 1 (migração DB)?

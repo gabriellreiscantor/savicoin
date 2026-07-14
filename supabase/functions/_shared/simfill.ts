@@ -67,9 +67,9 @@ export function simulateFills(
   return { fired, lastClose };
 }
 
-// Taxas dYdX v4 perpetual (VIP0 aprox): maker 0.02%, taker 0.05%.
+// Taxas Hyperliquid perpetual (VIP0): maker 0.015%, taker 0.045%.
 // Base/close a mercado (taker), TP/safety como Limit (maker).
-export const FEE = { maker: 0.0002, taker: 0.0005 };
+export const FEE = { maker: 0.00015, taker: 0.00045 };
 
 export function feeUsd(notional: number, kind: "taker" | "maker"): number {
   return notional * (kind === "taker" ? FEE.taker : FEE.maker);

@@ -42,16 +42,16 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb
     .from("exchange_credentials")
-    .select("api_key,api_secret,api_passphrase,env,exchange,dydx_address")
+    .select("api_key,api_secret,api_passphrase,env,exchange,wallet_address")
     .eq("id", portfolio.credential_id)
     .maybeSingle();
   if (error || !data) return null;
   const d = data as any;
-  // dYdX é a exchange suportada. Legados (bybit/bitget) rodam em simulação.
-  if (d.exchange && d.exchange !== "dydx") {
+  // Hyperliquid é a exchange suportada. Qualquer coisa diferente cai em simulação.
+  if (d.exchange && d.exchange !== "hyperliquid") {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial exchange=${d.exchange} não é suportada (só dYdX). Este tick roda em simulação; recadastre a credencial.`,
+      mensagem: `credencial exchange=${d.exchange} não é suportada (só Hyperliquid). Este tick roda em simulação; recadastre a credencial.`,
     });
     return null;
   }
@@ -62,11 +62,11 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
     });
     return null;
   }
-  // dYdX exige endereço da wallet dono (dydx1...) e chave privada da API Trading Key.
-  if (!d.dydx_address || !d.api_key) {
+  // Hyperliquid exige endereço EVM (dono da conta 0x…) e chave privada da API Wallet.
+  if (!d.wallet_address || !d.api_key) {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial dYdX incompleta (falta endereço dydx1... ou chave privada). Recadastre. Este tick roda em simulação.`,
+      mensagem: `credencial Hyperliquid incompleta (falta endereço 0x… ou chave privada). Recadastre. Este tick roda em simulação.`,
     });
     return null;
   }
@@ -75,11 +75,12 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
     api_secret: d.api_secret ?? "",
     api_passphrase: d.api_passphrase ?? "",
     env: d.env as BybitEnv,
-    dydx_address: d.dydx_address,
+    wallet_address: d.wallet_address,
   };
   credsCache.set(portfolio.id, { creds, ts: Date.now() });
   return creds;
 }
+
 
 // Auth/creds errors da Bybit → derrubam o portfólio pro dry_run (defeito global).
 // Qualquer outro erro (símbolo delistado, geo-restrição, lotSize inválido, saldo
