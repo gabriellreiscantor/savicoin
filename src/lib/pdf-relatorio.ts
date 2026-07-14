@@ -400,7 +400,56 @@ export function gerarPdfRelatorio(input: PdfInput) {
         pct(r.util),
       ]],
     });
-    y = (doc as any).lastAutoTable.finalY + 10;
+    y = (doc as any).lastAutoTable.finalY + 8;
+
+    // PnL Realizado × Não-Realizado
+    const unr = r.unrealized ?? 0;
+    const totalMtm = r.realizado + unr;
+    autoTable(doc, {
+      startY: y,
+      theme: "grid",
+      styles: { fontSize: 9, cellPadding: 5 },
+      headStyles: { fillColor: [40, 90, 60], textColor: 255 },
+      head: [["Realizado (fechadas)", "Não-realizado (abertas)", "Total (mark-to-market)"]],
+      body: [[
+        `${fmt(r.realizado)}  (${r.wins}W / ${r.losses}L)`,
+        `${fmt(unr)}  (${r.abertas} aberta(s))`,
+        fmt(totalMtm),
+      ]],
+    });
+    y = (doc as any).lastAutoTable.finalY + 6;
+
+    if (unr < 0 && Math.abs(unr) > Math.max(0, r.realizado)) {
+      doc.setFillColor(255, 235, 235);
+      doc.rect(M, y, contentW, 22, "F");
+      doc.setTextColor(170, 40, 40);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9.5);
+      doc.text(`ATENÇÃO: lucro no papel — posições abertas somam ${fmt(unr)}, maior (em módulo) que o realizado (${fmt(r.realizado)}).`, M + 6, y + 14);
+      doc.setTextColor(20, 20, 30);
+      doc.setFont("helvetica", "normal");
+      y += 28;
+    }
+
+    if (r.openLegs && r.openLegs.length > 0) {
+      autoTable(doc, {
+        startY: y,
+        theme: "striped",
+        styles: { fontSize: 8, cellPadding: 3 },
+        headStyles: { fillColor: [80, 80, 100], textColor: 255 },
+        head: [["Moeda", "Lado", "Avg", "Preço", "SO", "PnL não-realizado"]],
+        body: r.openLegs.map((l) => [
+          l.symbol.replace(/USDT$/, ""),
+          l.lado ?? "-",
+          l.avg.toFixed(6),
+          l.price != null ? l.price.toFixed(6) : "-",
+          String(l.so_usadas),
+          fmt(l.pnl),
+        ]),
+      });
+      y = (doc as any).lastAutoTable.finalY + 8;
+    }
+
 
     // Análise deste portfólio
     const closedP = input.ordens.filter((o) => o.portfolio_id === p.id && o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
