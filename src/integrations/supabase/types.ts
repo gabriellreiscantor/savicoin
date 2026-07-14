@@ -407,6 +407,7 @@ export type Database = {
           id: string
           kill_switch: boolean
           lucro_acumulado: number
+          lucro_protegido_usd: number
           max_so_override: number | null
           modo: string
           nome: string
@@ -415,6 +416,7 @@ export type Database = {
           perda_dia: number
           perda_maxima_dia_usd: number | null
           preset_key: string | null
+          profit_guard_hit_at: string | null
           profit_guard_transfer_at_usd: number | null
           stop_loss_pct: number
           taxas_acumuladas_usd: number
@@ -439,6 +441,7 @@ export type Database = {
           id?: string
           kill_switch?: boolean
           lucro_acumulado?: number
+          lucro_protegido_usd?: number
           max_so_override?: number | null
           modo: string
           nome: string
@@ -447,6 +450,7 @@ export type Database = {
           perda_dia?: number
           perda_maxima_dia_usd?: number | null
           preset_key?: string | null
+          profit_guard_hit_at?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
           taxas_acumuladas_usd?: number
@@ -471,6 +475,7 @@ export type Database = {
           id?: string
           kill_switch?: boolean
           lucro_acumulado?: number
+          lucro_protegido_usd?: number
           max_so_override?: number | null
           modo?: string
           nome?: string
@@ -479,6 +484,7 @@ export type Database = {
           perda_dia?: number
           perda_maxima_dia_usd?: number | null
           preset_key?: string | null
+          profit_guard_hit_at?: string | null
           profit_guard_transfer_at_usd?: number | null
           stop_loss_pct?: number
           taxas_acumuladas_usd?: number

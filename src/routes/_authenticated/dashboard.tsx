@@ -30,19 +30,25 @@ function DashboardPage() {
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [estados, setEstados] = useState<any[]>([]);
+  const [snaps, setSnaps] = useState<any[]>([]);
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }] = await Promise.all([
+    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
-      supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short"),
+      supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
       supabase.from("config_estrategias").select("*"),
+      supabase.from("moedas_estado").select("portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total"),
+      supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
+    setEstados(es ?? []);
+    setSnaps(tk ?? []);
     const grouped: Record<string, any[]> = {};
     for (const c of (cd ?? []) as any[]) {
       (grouped[c.portfolio_id] ||= []).push(c);
@@ -69,6 +75,32 @@ function DashboardPage() {
     return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
 
+  // Unrealized PnL (mark-to-market) por portfólio a partir de estados + tick_snapshot + cfgs.
+  const unrealizedByPortfolio = useMemo(() => {
+    const cfgIdx = new Map<string, any>();
+    for (const [pid, list] of Object.entries(cfgs)) for (const c of list) cfgIdx.set(`${pid}|${c.symbol}`, c);
+    const snapIdx = new Map<string, any>();
+    for (const s of snaps) snapIdx.set(`${s.portfolio_id}|${s.symbol}`, s);
+    const out: Record<string, { pnl: number; abertas: number }> = {};
+    for (const e of estados) {
+      if (!e.ciclo_ativo || !e.preco_medio || !e.qtd_total) continue;
+      const cfg = cfgIdx.get(`${e.portfolio_id}|${e.symbol}`);
+      const snap = snapIdx.get(`${e.portfolio_id}|${e.symbol}`);
+      const price = snap?.price != null ? Number(snap.price) : null;
+      if (price == null) continue;
+      const avg = Number(e.preco_medio);
+      const qty = Number(e.qtd_total);
+      const alav = Number(cfg?.alavancagem ?? 1);
+      const isShort = e.lado === "short";
+      const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
+      const rec = (out[e.portfolio_id] ||= { pnl: 0, abertas: 0 });
+      rec.pnl += pnl;
+      rec.abertas += 1;
+    }
+    return out;
+  }, [estados, snaps, cfgs]);
+
+
   // Separação total: real (mainnet) × testnet × simulação local.
   const realItems = useMemo(() => items.filter((p) => isReal(p.execucao_modo)), [items]);
   const testnetItems = useMemo(() => items.filter((p) => p.execucao_modo === "testnet"), [items]);
@@ -88,6 +120,19 @@ function DashboardPage() {
   const pnlTestnet = useMemo(() => sumPnl(testnetItems), [testnetItems]);
   const pnlDryRun = useMemo(() => sumPnl(dryRunItems), [dryRunItems]);
   const pnlTotal = pnlReal + pnlTestnet + pnlDryRun;
+  // Unrealized (mark-to-market) somado por bucket.
+  const sumUnr = (ids: Set<string>) => Object.entries(unrealizedByPortfolio)
+    .filter(([id]) => ids.has(id))
+    .reduce((a, [, v]) => a + v.pnl, 0);
+  const abertasFor = (ids: Set<string>) => Object.entries(unrealizedByPortfolio)
+    .filter(([id]) => ids.has(id))
+    .reduce((a, [, v]) => a + v.abertas, 0);
+  const unrealReal = useMemo(() => sumUnr(realIds), [unrealizedByPortfolio, realIds]);
+  const unrealTestnet = useMemo(() => sumUnr(testnetIds), [unrealizedByPortfolio, testnetIds]);
+  const unrealDryRun = useMemo(() => sumUnr(dryRunIds), [unrealizedByPortfolio, dryRunIds]);
+  const abertasReal = useMemo(() => abertasFor(realIds), [unrealizedByPortfolio, realIds]);
+  const abertasFake = useMemo(() => abertasFor(testnetIds) + abertasFor(dryRunIds), [unrealizedByPortfolio, testnetIds, dryRunIds]);
+
   const todayIso = new Date().toISOString().slice(0, 10);
   const dayPnlFor = (ids: Set<string>) =>
     ordens.filter((o) => ids.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
@@ -186,8 +231,31 @@ function DashboardPage() {
               <span>·</span>
               <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
               <span>·</span>
-              <span>equity {formatUsd(capitalReal + pnlReal)}</span>
+              <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
             </div>
+            {/* Realizado × Não-realizado (real) */}
+            <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
+              </div>
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
+                <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
+              </div>
+              <div>
+                <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
+              </div>
+            </div>
+            {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
+              <div className="mt-2 flex items-start gap-2 rounded-md border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 px-2.5 py-1.5 text-[11px] text-[color:var(--loss)]">
+                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                <span>ATENÇÃO: lucro no papel — posições abertas somam {formatUsd(unrealReal)}, maior que o realizado ({formatUsd(pnlReal)}).</span>
+              </div>
+            )}
+
           </div>
           <div className="hidden sm:block">
             {sparkPoints.length >= 2 && (

@@ -5,7 +5,7 @@ import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge } from "@/components/ExecBadge";
-import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy } from "lucide-react";
+import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
 import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
@@ -18,10 +18,20 @@ type Portfolio = {
   execucao_modo?: string | null; ativo: boolean; parado: boolean;
   lucro_acumulado: number; perda_dia: number; hedge_mode?: boolean;
   max_so_override?: number | null; filtro_tendencia_ativo?: boolean;
+  equity_guard_cut_loss_usd?: number | null;
+  profit_guard_transfer_at_usd?: number | null;
+  profit_guard_hit_at?: string | null;
+  lucro_protegido_usd?: number | null;
+  kill_switch?: boolean;
   created_at: string;
 };
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string };
-type Estado = { portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean };
+type Estado = {
+  portfolio_id: string; symbol: string; pausada: boolean; erro: string | null;
+  ciclo_ativo: boolean; lado: string | null; preco_medio: number | null; qtd_total: number | null;
+  so_usadas: number | null;
+};
+type Snap = { portfolio_id: string; symbol: string; price: number | null };
 
 type Rec = { level: "critico" | "atencao" | "otimizar" | "ok"; texto: string };
 
@@ -29,6 +39,7 @@ function RelatoriosPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [estados, setEstados] = useState<Estado[]>([]);
+  const [snaps, setSnaps] = useState<Snap[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
@@ -37,18 +48,20 @@ function RelatoriosPage() {
 
   useEffect(() => {
     (async () => {
-      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { count: oc }] = await Promise.all([
+      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { data: tk }, { count: oc }] = await Promise.all([
         supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
         supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(2000),
-        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
-        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
+        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo, lado, preco_medio, qtd_total, so_usadas"),
+        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao, alavancagem"),
         supabase.from("config_estrategias").select("*"),
+        supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
         supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop'),
       ]);
       setClosedOrdersCount(oc ?? 0);
       setPortfolios((pd ?? []) as Portfolio[]);
       setOrdens((od ?? []) as Ordem[]);
       setEstados((sd ?? []) as Estado[]);
+      setSnaps((tk ?? []) as Snap[]);
       const grouped: Record<string, any[]> = {};
       for (const c of (cd ?? []) as any[]) (grouped[c.portfolio_id] ||= []).push(c);
       setCfgs(grouped);
@@ -58,6 +71,7 @@ function RelatoriosPage() {
       setLoading(false);
     })();
   }, []);
+
 
   const globalStats = useMemo(() => {
     const closed = ordens.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
@@ -94,8 +108,29 @@ function RelatoriosPage() {
       const pf = grossL > 0 ? grossW / grossL : grossW > 0 ? Infinity : 0;
       const ests = estados.filter((e) => e.portfolio_id === p.id);
       const pausadas = ests.filter((e) => e.pausada);
-      const abertas = ests.filter((e) => e.ciclo_ativo).length;
       const cfgList = cfgs[p.id] ?? [];
+      const cfgBySym = new Map(cfgList.map((c) => [c.symbol, c]));
+      const snapBySym = new Map(
+        snaps.filter((s) => s.portfolio_id === p.id).map((s) => [s.symbol, s]),
+      );
+
+      // Posições abertas + mark-to-market
+      const openLegs = ests.filter((e) => e.ciclo_ativo && e.preco_medio && e.qtd_total).map((e) => {
+        const cfg = cfgBySym.get(e.symbol);
+        const snap = snapBySym.get(e.symbol);
+        const price = snap?.price != null ? Number(snap.price) : null;
+        const avg = Number(e.preco_medio);
+        const qty = Number(e.qtd_total);
+        const alav = Number(cfg?.alavancagem ?? 1);
+        const isShort = e.lado === "short";
+        const pnl = price != null
+          ? ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav
+          : 0;
+        return { symbol: e.symbol, lado: e.lado, avg, qty, price, alav, pnl, so_usadas: e.so_usadas ?? 0 };
+      });
+      const unrealized = openLegs.reduce((a, l) => a + l.pnl, 0);
+      const abertas = openLegs.length;
+
       const pior = cfgList.reduce((a, c) => {
         const est = estrategias[c.estrategia];
         return est ? a + orcamentoMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
@@ -106,9 +141,20 @@ function RelatoriosPage() {
       const dailyAvg = Number(p.lucro_acumulado) / days;
       const roi = (Number(p.lucro_acumulado) / Math.max(1, Number(p.capital_usd))) * 100;
       const roiAnual = roi * (365 / days);
+      const realizado = closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
+      const pnlTotal = realizado + unrealized;
 
       const recs: Rec[] = [];
       if (p.parado) recs.push({ level: "critico", texto: "Portfólio parado (guardas dispararam). Investigue no dashboard antes de reativar." });
+      if (p.kill_switch) recs.push({ level: "critico", texto: "Kill switch ATIVO — nenhuma nova posição abre. Retomar manualmente após revisar." });
+      if (unrealized < 0 && Math.abs(unrealized) > Math.max(0, realizado)) {
+        recs.push({ level: "critico", texto: `ATENÇÃO: lucro no papel — ${abertas} posição(ões) aberta(s) somam ${formatUsd(unrealized)} não-realizado, maior (em módulo) que o realizado (${formatUsd(realizado)}). O resultado atual pode virar prejuízo se fechar agora.` });
+      } else if (unrealized < 0 && abertas > 0) {
+        recs.push({ level: "atencao", texto: `${abertas} posição(ões) aberta(s) no vermelho: ${formatUsd(unrealized)} não-realizado. Realizado ainda cobre (${formatUsd(realizado)}).` });
+      }
+      if (p.profit_guard_hit_at) {
+        recs.push({ level: "ok", texto: `PROFIT GUARD atingido em ${new Date(p.profit_guard_hit_at).toLocaleDateString()}. Lucro protegido: ${formatUsd(Number(p.lucro_protegido_usd ?? 0))}. Considere sacar.` });
+      }
       if (pausadas.length > 0) {
         const grupos = new Set(pausadas.map((x) => x.erro || "erro"));
         recs.push({ level: "atencao", texto: `${pausadas.length} moeda(s) pausada(s): ${[...grupos].join(", ")}. Auto-restart tenta a cada 10min.` });
@@ -117,7 +163,7 @@ function RelatoriosPage() {
       if (util < 30 && cfgList.length > 0) recs.push({ level: "otimizar", texto: `Sub-utilizado: pior caso usa só ${util.toFixed(0)}% do capital. Cabe mais moeda ou first_order maior.` });
       if (closed.length >= 5 && winRate < 55) recs.push({ level: "otimizar", texto: `Taxa de acerto baixa (${winRate.toFixed(0)}%). Considere TP mais próximo ou estratégia menos agressiva.` });
       if (closed.length >= 5 && pf < 1 && pf > 0) recs.push({ level: "critico", texto: `Profit factor < 1 (${pf.toFixed(2)}): perdas > ganhos. Revise estratégia.` });
-      if (closed.length >= 10 && pf >= 2) recs.push({ level: "ok", texto: `Excelente: PF ${pf.toFixed(2)}, WR ${winRate.toFixed(0)}%. Considere aumentar capital.` });
+      if (closed.length >= 10 && pf >= 2 && unrealized >= 0) recs.push({ level: "ok", texto: `Excelente: PF ${pf.toFixed(2)}, WR ${winRate.toFixed(0)}%. Considere aumentar capital.` });
       if (os.length === 0 && days > 1) recs.push({ level: "atencao", texto: "Nenhuma ordem em >24h. Filtro de tendência pode estar bloqueando ou config sem sinal." });
       if (p.filtro_tendencia_ativo === false && p.hedge_mode) recs.push({ level: "otimizar", texto: "Hedge (long+short) sem filtro de tendência: opera nos dois lados sempre. OK, mas dobra consumo de capital." });
       if (recs.length === 0) recs.push({ level: "ok", texto: "Configuração equilibrada. Sem alertas." });
@@ -127,11 +173,15 @@ function RelatoriosPage() {
         grossW, grossL, util, dailyAvg, roi, roiAnual, abertas, pausadas: pausadas.length,
         moedas: cfgList.length, recs, pior,
         ajustado: pior > 0 ? Number(p.lucro_acumulado) / (pior / Number(p.capital_usd)) : 0,
-        realizado: closed.reduce((a, o) => a + Number(o.pnl_usd), 0),
+        realizado, unrealized, pnlTotal, openLegs,
         dias: days,
       };
     }).sort((a, b) => b.ajustado - a.ajustado);
-  }, [portfolios, ordens, estados, cfgs, estrategias]);
+  }, [portfolios, ordens, estados, snaps, cfgs, estrategias]);
+
+  const globalUnrealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.unrealized, 0), [perPortfolio]);
+  const globalRealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.realizado, 0), [perPortfolio]);
+
 
   const statsPorEstrategia = useMemo(() => {
     const map: Record<string, any> = {};
@@ -265,21 +315,39 @@ function RelatoriosPage() {
         </section>
       </div>
 
+      {/* Realizado × Não-realizado — Global */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+        <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
+          <Wallet size={12} /> realizado × não-realizado (global)
+          <InfoTip text="Realizado = posições fechadas (dinheiro no bolso). Não-realizado = mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo." />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">realizado</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalRealized)}`}>{globalRealized >= 0 ? "+" : ""}{formatUsd(globalRealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">no bolso</div>
+          </div>
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">não-realizado</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalUnrealized)}`}>{globalUnrealized >= 0 ? "+" : ""}{formatUsd(globalUnrealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">no papel · posições abertas</div>
+          </div>
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalRealized + globalUnrealized)}`}>{(globalRealized + globalUnrealized) >= 0 ? "+" : ""}{formatUsd(globalRealized + globalUnrealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">se fechasse tudo agora</div>
+          </div>
+        </div>
+      </section>
+
       {/* Meta info e status de dados */}
       <section className="rounded-[14px] border border-dashed border-[color:var(--border)] p-3 flex flex-wrap gap-4 items-center justify-between">
         <div className="text-[10px] text-[color:var(--fg-muted)] flex items-center gap-2">
           <Activity size={12} /> 
-          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações analisadas em média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
-        </div>
-        <div className="flex gap-2">
-          <div className="flex items-center gap-1 text-[9px] text-[color:var(--profit)] bg-[color:var(--profit)]/5 px-2 py-0.5 rounded-full border border-[color:var(--profit)]/20">
-            Realizado: {formatUsd(perPortfolio.reduce((a, b) => a + b.realizado, 0))}
-          </div>
-          <div className="flex items-center gap-1 text-[9px] text-[color:var(--fg-muted)] bg-[color:var(--surface-muted)] px-2 py-0.5 rounded-full border border-[color:var(--border)]">
-            Amostra: {perPortfolio[0]?.dias > 30 ? "Mercado variado" : "Mercado recente"}
-          </div>
+          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações fechadas (realizadas) · <b>{perPortfolio.reduce((a,r)=>a+r.abertas,0)}</b> posições abertas · média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
         </div>
       </section>
+
 
       {/* Panorama global */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
@@ -343,10 +411,11 @@ function Stat({ label, value, hint, color }: { label: string; value: string | nu
   );
 }
 
-function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
+function PortfolioReport({ r }: { r: any }) {
   const p = r.p;
+  const alertaPapel = r.unrealized < 0 && Math.abs(r.unrealized) > Math.max(0, r.realizado);
   return (
-    <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+    <div className={`rounded-[14px] border p-4 ${alertaPapel ? "border-[color:var(--loss)]/50 bg-[color:var(--loss)]/5" : "border-[color:var(--border)] bg-[color:var(--card)]"}`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -354,25 +423,37 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
               {p.nome}
             </Link>
             <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
+            {p.kill_switch && <span className="text-[9px] px-1.5 py-0.5 rounded border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/10 text-[color:var(--loss)]">KILL SWITCH</span>}
           </div>
           <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
-            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
+            {r.moedas} moeda(s) · <b>{r.abertas}</b> aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
           </div>
         </div>
-        <div className="flex flex-col items-end gap-1">
-          <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
-            <ChevronRight size={18} />
-          </Link>
-          <div className="flex gap-1">
-            <span className={`text-[9px] px-1.5 py-0.5 rounded border ${Number(p.lucro_acumulado) >= 0 ? 'bg-[color:var(--profit)]/5 border-[color:var(--profit)]/20 text-[color:var(--profit)]' : 'bg-[color:var(--loss)]/5 border-[color:var(--loss)]/20 text-[color:var(--loss)]'}`}>
-              Rel: {formatUsd(r.realizado)}
-            </span>
-          </div>
+        <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
+          <ChevronRight size={18} />
+        </Link>
+      </div>
+
+      {/* PnL breakdown: realizado / não-realizado / total */}
+      <div className="mt-3 grid grid-cols-3 gap-2 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">realizado</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.realizado)}`}>{r.realizado >= 0 ? "+" : ""}{formatUsd(r.realizado)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">{r.wins}W / {r.losses}L fechadas</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">não-realizado</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.unrealized)}`}>{r.unrealized >= 0 ? "+" : ""}{formatUsd(r.unrealized)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">{r.abertas} aberta(s) · a mercado</div>
+        </div>
+        <div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+          <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(r.pnlTotal)}`}>{r.pnlTotal >= 0 ? "+" : ""}{formatUsd(r.pnlTotal)}</div>
+          <div className="text-[9px] text-[color:var(--fg-muted)]">se fechasse agora</div>
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-7">
-        <Stat label="pnl total" value={`${Number(p.lucro_acumulado) >= 0 ? "+" : ""}${formatUsd(Number(p.lucro_acumulado))}`} color={pnlColor(Number(p.lucro_acumulado))} />
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
         <Stat label="ajustado" value={r.ajustado.toFixed(2)} hint="PnL ÷ % de risco. Eficiência por unidade de risco." color="text-[color:var(--accent-gold)]" />
         <Stat label="roi anual" value={`${r.roiAnual >= 0 ? "+" : ""}${r.roiAnual.toFixed(1)}%`} color={pnlColor(r.roiAnual)} />
         <Stat label="wr" value={`${r.winRate.toFixed(0)}%`} />
@@ -380,6 +461,39 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
         <Stat label="w/l" value={`${r.wins}/${r.losses}`} />
         <Stat label="risco" value={`${r.util.toFixed(0)}%`} color={r.util > 85 ? "text-[color:var(--loss)]" : r.util < 30 ? "text-[color:var(--fg-muted)]" : ""} />
       </div>
+
+      {/* Posições abertas — raio-X */}
+      {r.openLegs.length > 0 && (
+        <div className="mt-3 rounded-[10px] border border-[color:var(--hairline)] p-2">
+          <div className="caps text-[9px] text-[color:var(--fg-muted)] mb-1.5">posições abertas · mark-to-market</div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[10.5px]">
+              <thead>
+                <tr className="text-[9px] caps text-[color:var(--fg-muted)] border-b border-[color:var(--hairline)]">
+                  <th className="py-1 text-left">moeda</th>
+                  <th className="py-1 text-left">lado</th>
+                  <th className="py-1 text-right">avg</th>
+                  <th className="py-1 text-right">preço</th>
+                  <th className="py-1 text-right">SO</th>
+                  <th className="py-1 text-right">pnl não-realizado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {r.openLegs.map((l: any) => (
+                  <tr key={`${l.symbol}-${l.lado}`} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-1 mono">{l.symbol.replace(/USDT$/, "")}</td>
+                    <td className="py-1 mono">{l.lado ?? "—"}</td>
+                    <td className="py-1 text-right mono">{l.avg.toFixed(6)}</td>
+                    <td className="py-1 text-right mono">{l.price != null ? l.price.toFixed(6) : "—"}</td>
+                    <td className="py-1 text-right mono">{l.so_usadas}</td>
+                    <td className={`py-1 text-right mono ${pnlColor(l.pnl)}`}>{l.pnl >= 0 ? "+" : ""}{formatUsd(l.pnl)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3 space-y-1.5">
         {r.recs.map((rec: Rec, i: number) => (
@@ -390,8 +504,6 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
   );
 }
 
-// Type helper
-function buildRow() { return null as any; }
 
 function RecItem({ rec }: { rec: Rec }) {
   const meta = {
