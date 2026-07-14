@@ -199,6 +199,87 @@ function RelatoriosPage() {
       </header>
 
 
+      {/* Rankings customizados */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Ranking por Estratégia */}
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center justify-between">
+            <div className="flex items-center gap-1.5"><Activity size={12} /> ranking por estratégia</div>
+            <InfoTip text="Performance agregada de cada estratégia considerando todos os portfólios que a utilizam." />
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="border-b border-[color:var(--hairline)] text-[9px] caps text-[color:var(--fg-muted)]">
+                  <th className="py-2 text-left">estratégia</th>
+                  <th className="py-2 text-right">pnl total</th>
+                  <th className="py-2 text-right">wr</th>
+                  <th className="py-2 text-right">expectativa</th>
+                  <th className="py-2 text-right">risco médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statsPorEstrategia.map(s => (
+                  <tr key={s.key} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-2 font-medium">{s.label}</td>
+                    <td className={`py-2 text-right mono ${pnlColor(s.pnl)}`}>{formatUsd(s.pnl)}</td>
+                    <td className="py-2 text-right mono">{s.winRate.toFixed(0)}%</td>
+                    <td className={`py-2 text-right mono ${pnlColor(s.expectancy)}`}>{formatUsd(s.expectancy)}</td>
+                    <td className="py-2 text-right mono text-[color:var(--loss)]">{s.avgRisk.toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Ranking por Portfólio (Ajustado) */}
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center justify-between">
+            <div className="flex items-center gap-1.5"><Trophy size={12} /> retorno ajustado ao risco</div>
+            <InfoTip text="Ordenado por PnL ÷ % de risco (Pior Caso). Mostra quem lucra mais por unidade de risco assumida." />
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="border-b border-[color:var(--hairline)] text-[9px] caps text-[color:var(--fg-muted)]">
+                  <th className="py-2 text-left">portfólio</th>
+                  <th className="py-2 text-right">ajustado</th>
+                  <th className="py-2 text-right">realizado</th>
+                  <th className="py-2 text-right">risco</th>
+                </tr>
+              </thead>
+              <tbody>
+                {perPortfolio.slice(0, 5).map(r => (
+                  <tr key={r.p.id} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-2 font-medium truncate max-w-[80px]">{r.p.nome}</td>
+                    <td className="py-2 text-right mono font-bold text-[color:var(--accent-gold)]">{r.ajustado.toFixed(2)}</td>
+                    <td className={`py-2 text-right mono ${pnlColor(r.realizado)}`}>{formatUsd(r.realizado)}</td>
+                    <td className="py-2 text-right mono">{r.util.toFixed(0)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Meta info e status de dados */}
+      <section className="rounded-[14px] border border-dashed border-[color:var(--border)] p-3 flex flex-wrap gap-4 items-center justify-between">
+        <div className="text-[10px] text-[color:var(--fg-muted)] flex items-center gap-2">
+          <Activity size={12} /> 
+          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações analisadas em média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
+        </div>
+        <div className="flex gap-2">
+          <div className="flex items-center gap-1 text-[9px] text-[color:var(--profit)] bg-[color:var(--profit)]/5 px-2 py-0.5 rounded-full border border-[color:var(--profit)]/20">
+            Realizado: {formatUsd(perPortfolio.reduce((a, b) => a + b.realizado, 0))}
+          </div>
+          <div className="flex items-center gap-1 text-[9px] text-[color:var(--fg-muted)] bg-[color:var(--surface-muted)] px-2 py-0.5 rounded-full border border-[color:var(--border)]">
+            Amostra: {perPortfolio[0]?.dias > 30 ? "Mercado variado" : "Mercado recente"}
+          </div>
+        </div>
+      </section>
+
       {/* Panorama global */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
         <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
