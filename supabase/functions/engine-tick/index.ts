@@ -18,6 +18,13 @@ const corsHeaders = {
 // Engine público: sempre mainnet p/ preços/klines de referência.
 const ENV_PUB = "mainnet" as const;
 
+// ── Tier 1 · Defesas do bot ───────────────────────────────────────────
+// A. Circuit breaker de mercado — pausa abertura de novos ciclos se BTC despencar.
+const CIRCUIT_5M_DROP_PCT = 3;   // queda em 5min → circuit abre
+const CIRCUIT_15M_DROP_PCT = 5;  // queda em 15min → circuit abre
+// D. Idade máxima de posição — alerta se ciclo aberto sem TP há mais que isso.
+const POSITION_STALE_HOURS = 72;
+
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
   desvio_pct: number; tp_pct: number; lados: string;
@@ -40,6 +47,32 @@ async function getKlines(symbol: string, interval: string, limit: number) {
     open: parseFloat(c[1]), high: parseFloat(c[2]),
     low: parseFloat(c[3]), close: parseFloat(c[4]),
   })).reverse();
+}
+
+// Tier 1 · A — Circuit breaker de mercado.
+// Lê 16 candles de 1m do BTC e compara o close atual com o de 5min e 15min atrás.
+// Se qualquer um cair além do limiar, o circuito ABRE e novos ciclos são pausados
+// nesta rodada em TODOS os portfólios ativos. Não fecha posições existentes.
+async function computeMarketCircuit(): Promise<{ open: boolean; reason: string | null }> {
+  try {
+    const candles = await getKlines("BTCUSDT", "1", 20);
+    if (candles.length < 16) return { open: false, reason: null };
+    const last = candles[candles.length - 1].close;
+    const t5   = candles[candles.length - 6].close;   // 5min atrás
+    const t15  = candles[candles.length - 16].close;  // 15min atrás
+    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return { open: false, reason: null };
+    const drop5  = ((t5  - last) / t5)  * 100;
+    const drop15 = ((t15 - last) / t15) * 100;
+    if (drop5 >= CIRCUIT_5M_DROP_PCT) {
+      return { open: true, reason: `BTC caiu ${drop5.toFixed(2)}% em 5min (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    }
+    if (drop15 >= CIRCUIT_15M_DROP_PCT) {
+      return { open: true, reason: `BTC caiu ${drop15.toFixed(2)}% em 15min (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    }
+    return { open: false, reason: null };
+  } catch {
+    return { open: false, reason: null };
+  }
 }
 
 function computeATR(candles: { high: number; low: number; close: number }[], period = 14): number | null {
@@ -437,10 +470,16 @@ async function processLado(
   await sb.from("moedas_estado").update({
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
     last_tick_at: new Date().toISOString(),
+    ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false, // Tier 1 · D
   }).eq("id", moeda.id);
 }
 
-async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: any, estMap: Map<string, Estrategia>) {
+async function processPortfolio(
+  sb: ReturnType<typeof createClient>,
+  portfolio: any,
+  estMap: Map<string, Estrategia>,
+  marketCircuit: { open: boolean; reason: string | null },
+) {
   // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
   const lockRes = await (sb as any).rpc("try_lock_portfolio", { p_id: portfolio.id });
   if (lockRes?.data !== true) {
@@ -473,12 +512,26 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
     const totalCoins = moedas.length;
     const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
     const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
-    const blockNewCycles = totalCoins >= 2 && stressedPct >= 0.6;
-    if (blockNewCycles) {
+    const correlationBlock = totalCoins >= 2 && stressedPct >= 0.6;
+    // Tier 1 · A — Circuit breaker de mercado bloqueia abertura em TODOS os portfólios.
+    const blockNewCycles = correlationBlock || marketCircuit.open;
+    if (correlationBlock) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
         mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
       });
+    }
+    if (marketCircuit.open) {
+      // Log só quando a paused_at ficou obsoleta (>1min) — evita spam.
+      const prev = portfolio.market_circuit_paused_at ? new Date(portfolio.market_circuit_paused_at).getTime() : 0;
+      if (Date.now() - prev > 60_000) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Novas ordens pausadas neste tick.`,
+        });
+      }
+      await sb.from("portfolios").update({ market_circuit_paused_at: new Date().toISOString() }).eq("id", portfolio.id);
+      portfolio.market_circuit_paused_at = new Date().toISOString();
     }
 
     // Credenciais nativas — carregadas 1x por tick.
@@ -565,6 +618,52 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
       }
     }
 
+    // Tier 1 · B — Trailing equity guard (dry-run).
+    // Atualiza o pico observado; se equity cair mais que trailing_dd_pct do pico,
+    // fecha tudo e ativa kill_switch (protege lucro acumulado, não só piso fixo).
+    if (!creds) {
+      const trailPct = Number(portfolio.trailing_dd_pct ?? 15);
+      const prevPeak = Number(portfolio.equity_peak_usd ?? capital);
+      const peak = Math.max(prevPeak, equityDry, capital);
+      if (peak > prevPeak) {
+        await sb.from("portfolios").update({ equity_peak_usd: peak }).eq("id", portfolio.id);
+        portfolio.equity_peak_usd = peak;
+      }
+      // Só dispara se o pico já subiu acima do capital inicial — evita trip por
+      // ruído do primeiro tick quando ainda não houve lucro nenhum.
+      const drawdown = peak > 0 ? ((peak - equityDry) / peak) * 100 : 0;
+      if (peak > capital && trailPct > 0 && !portfolio.kill_switch && drawdown >= trailPct) {
+        let totalPnl = 0;
+        const nowIso = new Date().toISOString();
+        for (const leg of openLegs) {
+          const avg = Number(leg.m.preco_medio);
+          const qty = Number(leg.m.qtd_total);
+          const notional = avg * qty;
+          const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
+          totalPnl += pnlNet;
+          await sb.from("ordens_log").insert({
+            portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
+            lado: leg.m.lado, qtd: qty, preco: leg.price, pnl_usd: pnlNet, dry_run: true,
+          });
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null, stops: (leg.m.stops ?? 0) + 1,
+            lucro_moeda: Number(leg.m.lucro_moeda ?? 0) + pnlNet, last_tick_at: nowIso,
+            stale_alerted: false,
+          }).eq("id", leg.m.id);
+        }
+        await sb.from("portfolios").update({
+          kill_switch: true,
+          lucro_acumulado: realized + totalPnl,
+        }).eq("id", portfolio.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[TRAILING GUARD] drawdown ${drawdown.toFixed(2)}% do pico $${peak.toFixed(2)} (limite ${trailPct}%). Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
+        });
+        return;
+      }
+    }
+
     // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar).
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
     if (meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
@@ -580,6 +679,24 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
       portfolio.profit_guard_hit_at = new Date().toISOString();
       portfolio.lucro_protegido_usd = protegido;
     }
+
+    // Tier 1 · D — Alerta de posição parada há muito tempo (sem TP).
+    // Loga UMA vez por ciclo (via stale_alerted) — não fecha nada automaticamente.
+    for (const leg of openLegs) {
+      if (leg.m.stale_alerted) continue;
+      const startedRaw = leg.m.ciclo_iniciado_em;
+      if (!startedRaw) continue;
+      const ageMs = Date.now() - new Date(startedRaw).getTime();
+      const ageH = ageMs / 3_600_000;
+      if (ageH >= POSITION_STALE_HOURS) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[POSIÇÃO PARADA] ${leg.m.symbol}[${leg.m.lado}] aberta há ${ageH.toFixed(1)}h sem bater TP (pnl ${leg.pnl.toFixed(2)}). Revise no dashboard.`,
+        });
+        await sb.from("moedas_estado").update({ stale_alerted: true }).eq("id", leg.m.id);
+      }
+    }
+
 
 
     const AUTO_RETRY_MIN = 10;
@@ -641,6 +758,14 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Tier 1 · C — Heartbeat pro watchdog (pg_cron checa a cada minuto).
+  await sb.from("internal_config").upsert({
+    key: "last_tick_heartbeat", value: new Date().toISOString(),
+  });
+
+  // Tier 1 · A — Circuit breaker global calculado UMA vez por tick.
+  const marketCircuit = await computeMarketCircuit();
+
   const { data: estrategias } = await sb.from("config_estrategias").select("*");
   const estMap = new Map<string, Estrategia>((estrategias ?? []).map((e: any) => [e.estrategia, e]));
 
@@ -648,7 +773,7 @@ Deno.serve(async (req) => {
   const results: { id: string; ok: boolean; error?: string }[] = [];
   for (const p of portfolios ?? []) {
     try {
-      await processPortfolio(sb, p, estMap);
+      await processPortfolio(sb, p, estMap, marketCircuit);
       results.push({ id: p.id, ok: true });
     } catch (err) {
       results.push({ id: p.id, ok: false, error: String(err).slice(0, 300) });
