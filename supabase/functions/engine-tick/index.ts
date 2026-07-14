@@ -49,6 +49,32 @@ async function getKlines(symbol: string, interval: string, limit: number) {
   })).reverse();
 }
 
+// Tier 1 · A — Circuit breaker de mercado.
+// Lê 16 candles de 1m do BTC e compara o close atual com o de 5min e 15min atrás.
+// Se qualquer um cair além do limiar, o circuito ABRE e novos ciclos são pausados
+// nesta rodada em TODOS os portfólios ativos. Não fecha posições existentes.
+async function computeMarketCircuit(): Promise<{ open: boolean; reason: string | null }> {
+  try {
+    const candles = await getKlines("BTCUSDT", "1", 20);
+    if (candles.length < 16) return { open: false, reason: null };
+    const last = candles[candles.length - 1].close;
+    const t5   = candles[candles.length - 6].close;   // 5min atrás
+    const t15  = candles[candles.length - 16].close;  // 15min atrás
+    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return { open: false, reason: null };
+    const drop5  = ((t5  - last) / t5)  * 100;
+    const drop15 = ((t15 - last) / t15) * 100;
+    if (drop5 >= CIRCUIT_5M_DROP_PCT) {
+      return { open: true, reason: `BTC caiu ${drop5.toFixed(2)}% em 5min (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    }
+    if (drop15 >= CIRCUIT_15M_DROP_PCT) {
+      return { open: true, reason: `BTC caiu ${drop15.toFixed(2)}% em 15min (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    }
+    return { open: false, reason: null };
+  } catch {
+    return { open: false, reason: null };
+  }
+}
+
 function computeATR(candles: { high: number; low: number; close: number }[], period = 14): number | null {
   if (candles.length < period + 1) return null;
   const trs: number[] = [];
