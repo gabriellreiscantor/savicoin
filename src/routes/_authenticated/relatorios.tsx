@@ -1,11 +1,11 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge } from "@/components/ExecBadge";
-import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download } from "lucide-react";
+import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy } from "lucide-react";
 import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
@@ -31,17 +31,21 @@ function RelatoriosPage() {
   const [estados, setEstados] = useState<Estado[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const navigate = useNavigate();
 
   useEffect(() => {
     (async () => {
-      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }] = await Promise.all([
+      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { count: oc }] = await Promise.all([
         supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
-        supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(1000),
+        supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(2000),
         supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
         supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
         supabase.from("config_estrategias").select("*"),
+        supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop'),
       ]);
+      setClosedOrdersCount(oc ?? 0);
       setPortfolios((pd ?? []) as Portfolio[]);
       setOrdens((od ?? []) as Ordem[]);
       setEstados((sd ?? []) as Estado[]);
@@ -121,10 +125,51 @@ function RelatoriosPage() {
       return {
         p, total: closed.length, wins: wins.length, losses: losses.length, winRate, pf,
         grossW, grossL, util, dailyAvg, roi, roiAnual, abertas, pausadas: pausadas.length,
-        moedas: cfgList.length, recs,
+        moedas: cfgList.length, recs, pior,
+        ajustado: pior > 0 ? Number(p.lucro_acumulado) / (pior / Number(p.capital_usd)) : 0,
+        realizado: closed.reduce((a, o) => a + Number(o.pnl_usd), 0),
+        dias: days,
       };
-    });
+    }).sort((a, b) => b.ajustado - a.ajustado);
   }, [portfolios, ordens, estados, cfgs, estrategias]);
+
+  const statsPorEstrategia = useMemo(() => {
+    const map: Record<string, any> = {};
+    for (const p of perPortfolio) {
+      const pCfgs = cfgs[p.p.id] ?? [];
+      for (const c of pCfgs) {
+        const estKey = c.estrategia;
+        const est = estrategias[estKey];
+        if (!est) continue;
+        const s = (map[estKey] ||= { 
+          key: estKey, label: est.label || estKey, pnl: 0, ciclos: 0, wins: 0, losses: 0, riskSum: 0, portCount: 0 
+        });
+        
+        // Ordens desta moeda neste portfolio
+        const os = ordens.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
+        const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+        
+        s.pnl += closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
+        s.ciclos += closed.length;
+        s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
+        s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
+        
+        const piorMoeda = orcamentoMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
+        s.portCount++;
+      }
+    }
+    return Object.values(map).map(s => {
+      const wr = s.ciclos ? (s.wins / s.ciclos) * 100 : 0;
+      const avgWin = s.wins ? (s.pnl / s.wins) : 0; // Simplificado
+      return {
+        ...s,
+        winRate: wr,
+        avgRisk: s.portCount ? s.riskSum / s.portCount : 0,
+        expectancy: s.ciclos ? s.pnl / s.ciclos : 0
+      };
+    }).sort((a, b) => b.pnl - a.pnl);
+  }, [perPortfolio, cfgs, estrategias, ordens]);
 
   if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
 
@@ -132,6 +177,7 @@ function RelatoriosPage() {
     gerarPdfRelatorio({
       global: globalStats,
       perPortfolio,
+      statsPorEstrategia,
       ordens,
       estados,
       cfgs,
@@ -153,6 +199,87 @@ function RelatoriosPage() {
         </button>
       </header>
 
+
+      {/* Rankings customizados */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Ranking por Estratégia */}
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center justify-between">
+            <div className="flex items-center gap-1.5"><Activity size={12} /> ranking por estratégia</div>
+            <InfoTip text="Performance agregada de cada estratégia considerando todos os portfólios que a utilizam." />
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="border-b border-[color:var(--hairline)] text-[9px] caps text-[color:var(--fg-muted)]">
+                  <th className="py-2 text-left">estratégia</th>
+                  <th className="py-2 text-right">pnl total</th>
+                  <th className="py-2 text-right">wr</th>
+                  <th className="py-2 text-right">expectativa</th>
+                  <th className="py-2 text-right">risco médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {statsPorEstrategia.map(s => (
+                  <tr key={s.key} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-2 font-medium">{s.label}</td>
+                    <td className={`py-2 text-right mono ${pnlColor(s.pnl)}`}>{formatUsd(s.pnl)}</td>
+                    <td className="py-2 text-right mono">{s.winRate.toFixed(0)}%</td>
+                    <td className={`py-2 text-right mono ${pnlColor(s.expectancy)}`}>{formatUsd(s.expectancy)}</td>
+                    <td className="py-2 text-right mono text-[color:var(--loss)]">{s.avgRisk.toFixed(1)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Ranking por Portfólio (Ajustado) */}
+        <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center justify-between">
+            <div className="flex items-center gap-1.5"><Trophy size={12} /> retorno ajustado ao risco</div>
+            <InfoTip text="Ordenado por PnL ÷ % de risco (Pior Caso). Mostra quem lucra mais por unidade de risco assumida." />
+          </div>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-[11px]">
+              <thead>
+                <tr className="border-b border-[color:var(--hairline)] text-[9px] caps text-[color:var(--fg-muted)]">
+                  <th className="py-2 text-left">portfólio</th>
+                  <th className="py-2 text-right">ajustado</th>
+                  <th className="py-2 text-right">realizado</th>
+                  <th className="py-2 text-right">risco</th>
+                </tr>
+              </thead>
+              <tbody>
+                {perPortfolio.slice(0, 5).map(r => (
+                  <tr key={r.p.id} className="border-b border-[color:var(--hairline)] last:border-0">
+                    <td className="py-2 font-medium truncate max-w-[80px]">{r.p.nome}</td>
+                    <td className="py-2 text-right mono font-bold text-[color:var(--accent-gold)]">{r.ajustado.toFixed(2)}</td>
+                    <td className={`py-2 text-right mono ${pnlColor(r.realizado)}`}>{formatUsd(r.realizado)}</td>
+                    <td className="py-2 text-right mono">{r.util.toFixed(0)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      {/* Meta info e status de dados */}
+      <section className="rounded-[14px] border border-dashed border-[color:var(--border)] p-3 flex flex-wrap gap-4 items-center justify-between">
+        <div className="text-[10px] text-[color:var(--fg-muted)] flex items-center gap-2">
+          <Activity size={12} /> 
+          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações analisadas em média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
+        </div>
+        <div className="flex gap-2">
+          <div className="flex items-center gap-1 text-[9px] text-[color:var(--profit)] bg-[color:var(--profit)]/5 px-2 py-0.5 rounded-full border border-[color:var(--profit)]/20">
+            Realizado: {formatUsd(perPortfolio.reduce((a, b) => a + b.realizado, 0))}
+          </div>
+          <div className="flex items-center gap-1 text-[9px] text-[color:var(--fg-muted)] bg-[color:var(--surface-muted)] px-2 py-0.5 rounded-full border border-[color:var(--border)]">
+            Amostra: {perPortfolio[0]?.dias > 30 ? "Mercado variado" : "Mercado recente"}
+          </div>
+        </div>
+      </section>
 
       {/* Panorama global */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
@@ -229,16 +356,24 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
             <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
           </div>
           <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
-            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo}
+            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
           </div>
         </div>
-        <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
-          <ChevronRight size={18} />
-        </Link>
+        <div className="flex flex-col items-end gap-1">
+          <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
+            <ChevronRight size={18} />
+          </Link>
+          <div className="flex gap-1">
+            <span className={`text-[9px] px-1.5 py-0.5 rounded border ${Number(p.lucro_acumulado) >= 0 ? 'bg-[color:var(--profit)]/5 border-[color:var(--profit)]/20 text-[color:var(--profit)]' : 'bg-[color:var(--loss)]/5 border-[color:var(--loss)]/20 text-[color:var(--loss)]'}`}>
+              Rel: {formatUsd(r.realizado)}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-7">
         <Stat label="pnl total" value={`${Number(p.lucro_acumulado) >= 0 ? "+" : ""}${formatUsd(Number(p.lucro_acumulado))}`} color={pnlColor(Number(p.lucro_acumulado))} />
+        <Stat label="ajustado" value={r.ajustado.toFixed(2)} hint="PnL ÷ % de risco. Eficiência por unidade de risco." color="text-[color:var(--accent-gold)]" />
         <Stat label="roi anual" value={`${r.roiAnual >= 0 ? "+" : ""}${r.roiAnual.toFixed(1)}%`} color={pnlColor(r.roiAnual)} />
         <Stat label="wr" value={`${r.winRate.toFixed(0)}%`} />
         <Stat label="pf" value={r.pf === Infinity ? "∞" : r.pf.toFixed(2)} />

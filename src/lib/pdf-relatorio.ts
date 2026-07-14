@@ -17,6 +17,11 @@ export type PdfInput = {
     grossW: number; grossL: number; util: number; dailyAvg: number;
     roi: number; roiAnual: number; abertas: number; pausadas: number;
     moedas: number; recs: Rec[];
+    ajustado: number; realizado: number; dias: number;
+  }>;
+  statsPorEstrategia: Array<{
+    key: string; label: string; pnl: number; winRate: number; 
+    expectancy: number; avgRisk: number; ciclos: number;
   }>;
   ordens: Array<{ id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string }>;
   estados: Array<{ portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean }>;
@@ -298,6 +303,65 @@ export function gerarPdfRelatorio(input: PdfInput) {
 
   // ========== 2. POR PORTFÓLIO ==========
   doc.addPage(); y = M;
+  // ========== RANKING POR ESTRATÉGIA ==========
+  ensureSpace(80);
+  heading("Ranking por Estratégia", 14);
+  y += 6;
+  autoTable(doc, {
+    startY: y,
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 5 },
+    headStyles: { fillColor: [40, 40, 55], textColor: 255 },
+    head: [["Estratégia", "PnL Total", "Win Rate", "Expectativa", "Risco Médio", "Ciclos"]],
+    body: input.statsPorEstrategia.map(s => [
+      s.label,
+      fmt(s.pnl),
+      pct(s.winRate),
+      fmt(s.expectancy),
+      pct(s.avgRisk),
+      String(s.ciclos)
+    ]),
+    didParseCell: (data) => {
+      if (data.section === "body") {
+        if (data.column.index === 1 || data.column.index === 3) {
+          const val = data.column.index === 1 ? input.statsPorEstrategia[data.row.index].pnl : input.statsPorEstrategia[data.row.index].expectancy;
+          data.cell.styles.textColor = val >= 0 ? [30, 110, 60] : [170, 40, 40];
+        }
+      }
+    }
+  });
+  y = (doc as any).lastAutoTable.finalY + 20;
+
+  // ========== RANKING POR PORTFÓLIO (AJUSTADO) ==========
+  ensureSpace(80);
+  heading("Ranking: Retorno Ajustado ao Risco", 14);
+  paragraph("Ordenado pelo índice: PnL ÷ % de Risco (Pior Caso). Mostra a eficiência de lucro por cada 1% de capital em risco.");
+  y += 4;
+  autoTable(doc, {
+    startY: y,
+    theme: "grid",
+    styles: { fontSize: 9, cellPadding: 5 },
+    headStyles: { fillColor: [40, 40, 55], textColor: 255 },
+    head: [["Portfólio", "Índice Ajustado", "PnL Realizado", "Risco (Pior Caso)", "Dias"]],
+    body: input.perPortfolio.map(r => [
+      r.p.nome,
+      r.ajustado.toFixed(2),
+      fmt(r.realizado),
+      pct(r.util),
+      String(r.dias.toFixed(0))
+    ]),
+    didParseCell: (data) => {
+      if (data.section === "body") {
+        if (data.column.index === 1) data.cell.styles.fontStyle = "bold";
+        if (data.column.index === 2) {
+          const val = input.perPortfolio[data.row.index].realizado;
+          data.cell.styles.textColor = val >= 0 ? [30, 110, 60] : [170, 40, 40];
+        }
+      }
+    }
+  });
+  y = (doc as any).lastAutoTable.finalY + 20;
+
   heading("2. Análise por Portfólio");
   y += 6;
 
