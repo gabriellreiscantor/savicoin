@@ -49,29 +49,32 @@ async function getKlines(symbol: string, interval: string, limit: number) {
   })).reverse();
 }
 
-// Tier 1 · A — Circuit breaker de mercado.
-// Lê 16 candles de 1m do BTC e compara o close atual com o de 5min e 15min atrás.
-// Se qualquer um cair além do limiar, o circuito ABRE e novos ciclos são pausados
-// nesta rodada em TODOS os portfólios ativos. Não fecha posições existentes.
-async function computeMarketCircuit(): Promise<{ open: boolean; reason: string | null }> {
+// Tier 1 · A — Circuit breaker de mercado (side-aware).
+// Lê 16 candles de 1m do BTC. Se BTC despenca → bloqueia apenas abertura de LONG
+// (o short ganha na queda, então continua livre pra abrir). Se BTC dispara pra
+// cima → bloqueia apenas abertura de SHORT. Assim a estratégia de hedge não
+// perde a perna que estaria lucrando no movimento.
+type MarketCircuit = { blockLong: boolean; blockShort: boolean; reason: string | null };
+async function computeMarketCircuit(): Promise<MarketCircuit> {
+  const none: MarketCircuit = { blockLong: false, blockShort: false, reason: null };
   try {
     const candles = await getKlines("BTCUSDT", "1", 20);
-    if (candles.length < 16) return { open: false, reason: null };
+    if (candles.length < 16) return none;
     const last = candles[candles.length - 1].close;
-    const t5   = candles[candles.length - 6].close;   // 5min atrás
-    const t15  = candles[candles.length - 16].close;  // 15min atrás
-    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return { open: false, reason: null };
-    const drop5  = ((t5  - last) / t5)  * 100;
-    const drop15 = ((t15 - last) / t15) * 100;
-    if (drop5 >= CIRCUIT_5M_DROP_PCT) {
-      return { open: true, reason: `BTC caiu ${drop5.toFixed(2)}% em 5min (limite ${CIRCUIT_5M_DROP_PCT}%)` };
-    }
-    if (drop15 >= CIRCUIT_15M_DROP_PCT) {
-      return { open: true, reason: `BTC caiu ${drop15.toFixed(2)}% em 15min (limite ${CIRCUIT_15M_DROP_PCT}%)` };
-    }
-    return { open: false, reason: null };
+    const t5   = candles[candles.length - 6].close;
+    const t15  = candles[candles.length - 16].close;
+    if (!Number.isFinite(last) || !Number.isFinite(t5) || !Number.isFinite(t15)) return none;
+    const chg5  = ((last - t5)  / t5)  * 100;   // + = pump, − = crash
+    const chg15 = ((last - t15) / t15) * 100;
+    // Crash → bloqueia LONG
+    if (-chg5 >= CIRCUIT_5M_DROP_PCT)  return { blockLong: true, blockShort: false, reason: `BTC caiu ${(-chg5).toFixed(2)}% em 5min → LONG pausado (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    if (-chg15 >= CIRCUIT_15M_DROP_PCT) return { blockLong: true, blockShort: false, reason: `BTC caiu ${(-chg15).toFixed(2)}% em 15min → LONG pausado (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    // Pump → bloqueia SHORT (mesmos limiares, simétricos)
+    if (chg5 >= CIRCUIT_5M_DROP_PCT)   return { blockLong: false, blockShort: true, reason: `BTC subiu ${chg5.toFixed(2)}% em 5min → SHORT pausado (limite ${CIRCUIT_5M_DROP_PCT}%)` };
+    if (chg15 >= CIRCUIT_15M_DROP_PCT) return { blockLong: false, blockShort: true, reason: `BTC subiu ${chg15.toFixed(2)}% em 15min → SHORT pausado (limite ${CIRCUIT_15M_DROP_PCT}%)` };
+    return none;
   } catch {
-    return { open: false, reason: null };
+    return none;
   }
 }
 
