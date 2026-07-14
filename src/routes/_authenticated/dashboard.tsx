@@ -381,19 +381,19 @@ function DashboardPage() {
                   : "var(--loss)";
               return (
                 <div
-                  className="shrink-0 rounded-[10px] border px-3 py-2 text-right"
-                  style={{ borderColor: `color-mix(in oklab, ${color} 40%, transparent)`, background: `color-mix(in oklab, ${color} 8%, transparent)` }}
+                  className="shrink-0 flex flex-col items-center justify-center rounded-lg border px-2.5 py-1.5 text-center min-w-[76px]"
+                  style={{ borderColor: `color-mix(in oklab, ${color} 45%, transparent)`, background: `color-mix(in oklab, ${color} 10%, transparent)` }}
                 >
-                  <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center gap-1 justify-end">
+                  <div className="font-mono text-[18px] font-semibold leading-none tracking-tight" style={{ color }}>
+                    {pct.toFixed(0)}%
+                  </div>
+                  <div className="caps text-[8px] text-[color:var(--fg-secondary)] mt-0.5 leading-none">
                     assertividade
-                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
                   </div>
-                  <div className="font-mono text-[24px] font-medium leading-none mt-1" style={{ color }}>
-                    {pct.toFixed(1)}%
+                  <div className="font-mono text-[9px] text-[color:var(--fg-muted)] mt-0.5 leading-none">
+                    {hitRateFake.tps}/{hitRateFake.total}
                   </div>
-                  <div className="font-mono text-[10px] text-[color:var(--fg-muted)] mt-1">
-                    {hitRateFake.tps}/{hitRateFake.total} TPs
-                  </div>
+                  <InfoTip className="mt-0.5" text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
                 </div>
               );
             })()}
