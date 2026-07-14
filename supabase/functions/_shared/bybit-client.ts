@@ -1,82 +1,127 @@
 // ============================================================================
-// dYdX v4 adapter — arquivo mantém o nome "bybit-client.ts" e a interface
-// Bybit v5 (retCode/result.list/positionIdx/qty...) porque toda a lógica de
-// trading (native-exec, engine-tick, close-coin, close-all) foi originalmente
-// escrita contra Bybit. Este shim traduz TODAS as chamadas para dYdX v4 e
-// devolve JSON no formato Bybit v5, para que o resto do código continue
-// funcionando sem mudança semântica.
+// Hyperliquid adapter — arquivo mantém o nome legado "bybit-client.ts" e a
+// interface Bybit v5 (retCode / result.list / positionIdx / qty …) porque toda
+// a lógica de trading (native-exec, engine-tick, close-coin, close-all) foi
+// originalmente escrita contra Bybit. Este shim traduz TODAS as chamadas para
+// a API pública da Hyperliquid e devolve JSON no shape Bybit v5, para que o
+// resto do código continue funcionando sem mudança semântica.
 //
-// FASE 1 (agora): endpoints públicos via Indexer REST — funciona sem auth
-// (candles, ticker, market info). dry_run e leituras de preço funcionam.
+// FASE 1 (agora): endpoints públicos via `POST /info` — funciona sem auth
+// (candles, mark price, meta, posições, ordens abertas). dry_run e leituras
+// funcionam ponta a ponta.
 //
-// FASE 2 (próximo turno): abertura/fechamento reais via @dydxprotocol/v4-client-js.
-// Enquanto isso, endpoints assinados retornam retCode=-1 com "NATIVE_UNIMPLEMENTED",
-// que faz o native-exec pausar a moeda (mas mantém o portfólio no modo escolhido).
+// FASE 2 (próximo passo): abertura/fechamento reais via `POST /exchange` com
+// assinatura EIP-712 (secp256k1 + keccak256 + msgpack). Enquanto isso, os
+// endpoints assinados retornam retCode=-1 "NATIVE_UNIMPLEMENTED", o que faz
+// o native-exec pausar apenas a moeda (portfolio segue no modo escolhido).
 //
 // Ambientes:
-//   mainnet  = https://indexer.dydx.trade/v4
-//   testnet  = https://indexer.v4testnet.dydx.exchange/v4
-// dYdX é uma appchain Cosmos; ordens são transações assinadas broadcast pra
-// validators, não POST autenticado. Por isso a fase 2 precisa do SDK Node.
+//   mainnet  = https://api.hyperliquid.xyz
+//   testnet  = https://api.hyperliquid-testnet.xyz
+//
+// Símbolos: Hyperliquid usa "BTC", "ETH", "SOL" (sem sufixo). O projeto usa
+// "BTCUSDT" — mapper lexical strippa "USDT".
 // ============================================================================
 
-export type BybitEnv = "testnet" | "mainnet"; // == DydxEnv
+export type BybitEnv = "testnet" | "mainnet"; // == HyperliquidEnv
 export type BybitCreds = {
-  api_key: string;         // hex private key da API Trading Key ("0x...")
-  api_secret: string;      // não usado no dYdX (mantido pra compat de schema)
-  api_passphrase: string;  // não usado no dYdX
+  api_key: string;         // private key da API Wallet (hex 0x… 64 chars)
+  api_secret: string;      // não usado (mantido pra compat de schema)
+  api_passphrase: string;  // não usado
   env: BybitEnv;
-  dydx_address?: string;   // "dydx1..." (dono da conta, subaccount 0)
+  wallet_address?: string; // endereço EVM 0x… do dono da conta
 };
 
-const INDEXER = {
-  testnet: "https://indexer.v4testnet.dydx.exchange/v4",
-  mainnet: "https://indexer.dydx.trade/v4",
+const HL = {
+  testnet: "https://api.hyperliquid-testnet.xyz",
+  mainnet: "https://api.hyperliquid.xyz",
 };
 
 let _routeLogged = false;
 function logRouteOnce() {
   if (_routeLogged) return;
   _routeLogged = true;
-  console.log(`[dydx] rota=direto (indexer público)`);
+  console.log(`[hyperliquid] rota=direto (api pública)`);
 }
 
 // ── Symbol translator ──────────────────────────────────────────────────────
-// Projeto usa "BTCUSDT" / "ETHUSDT" / etc.; dYdX usa "BTC-USD" / "ETH-USD".
-// Mapper puramente lexical: <BASE>USDT → <BASE>-USD. Casos especiais
-// (1000BONK, SHIB1000 etc) precisariam de mapa explícito no futuro.
-function toDydx(symbol: string): string {
+// Projeto: "BTCUSDT" / "ETHUSDT" / "1000BONKUSDT".  Hyperliquid: "BTC" / "ETH"
+// / "kBONK" (Hyperliquid usa prefixo "k" pra tokens em base 1000, mas isso
+// varia; por enquanto strip "USDT" simples cobre BTC/ETH/SOL/DOGE/AVAX/etc.).
+function toHl(symbol: string): string {
   if (!symbol) return symbol;
-  if (symbol.includes("-")) return symbol; // já traduzido
-  if (symbol.endsWith("USDT")) return `${symbol.slice(0, -4)}-USD`;
-  if (symbol.endsWith("USD")) return `${symbol.slice(0, -3)}-USD`;
+  if (symbol.endsWith("USDT")) return symbol.slice(0, -4);
+  if (symbol.endsWith("USD")) return symbol.slice(0, -3);
   return symbol;
 }
-function fromDydx(symbol: string): string {
+function fromHl(symbol: string): string {
   if (!symbol) return symbol;
-  if (symbol.endsWith("-USD")) return `${symbol.slice(0, -4)}USDT`;
-  return symbol;
+  if (symbol.endsWith("USDT") || symbol.endsWith("USD")) return symbol;
+  return `${symbol}USDT`;
 }
 
-// ── HTTP core (indexer público) ───────────────────────────────────────────
-async function indexerGet(env: BybitEnv, path: string): Promise<Response> {
+// ── HTTP core (Hyperliquid public info API) ────────────────────────────────
+async function hlPost(env: BybitEnv, path: string, body: any): Promise<Response> {
   logRouteOnce();
-  const url = `${INDEXER[env]}${path}`;
-  const res = await fetch(url, { method: "GET", headers: { accept: "application/json" } });
+  const url = `${HL[env]}${path}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify(body),
+  });
   if (res.status >= 400) {
-    const body = await res.clone().text().catch(() => "");
-    console.warn(`[dydx] GET ${path} → ${res.status} :: ${body.slice(0, 200)}`);
+    const txt = await res.clone().text().catch(() => "");
+    console.warn(`[hyperliquid] POST ${path} ${JSON.stringify(body).slice(0, 100)} → ${res.status} :: ${txt.slice(0, 200)}`);
   }
   return res;
 }
 
-// ── Interval map Bybit → dYdX resolution ──────────────────────────────────
-function mapResolution(bybitInterval: string): string {
+// ── Meta cache (universe: perp coins + tick/sz decimals) ───────────────────
+type MetaAsset = { name: string; szDecimals: number; maxLeverage: number };
+let _metaCache: { env: BybitEnv; ts: number; assets: MetaAsset[] } | null = null;
+
+async function getMeta(env: BybitEnv): Promise<MetaAsset[]> {
+  if (_metaCache && _metaCache.env === env && Date.now() - _metaCache.ts < 3600_000) {
+    return _metaCache.assets;
+  }
+  const r = await hlPost(env, "/info", { type: "meta" });
+  const j = await r.json().catch(() => ({} as any));
+  const universe: any[] = Array.isArray(j?.universe) ? j.universe : [];
+  const assets: MetaAsset[] = universe.map((u) => ({
+    name: String(u.name),
+    szDecimals: Number(u.szDecimals ?? 3),
+    maxLeverage: Number(u.maxLeverage ?? 50),
+  }));
+  _metaCache = { env, ts: Date.now(), assets };
+  return assets;
+}
+
+async function getAssetInfo(env: BybitEnv, coin: string): Promise<MetaAsset | null> {
+  const assets = await getMeta(env);
+  return assets.find((a) => a.name === coin) ?? null;
+}
+
+async function getMarkPrice(env: BybitEnv, coin: string): Promise<number | null> {
+  const r = await hlPost(env, "/info", { type: "allMids" });
+  const j = await r.json().catch(() => ({} as any));
+  const px = j?.[coin];
+  return px ? parseFloat(px) : null;
+}
+
+// ── Interval map Bybit → Hyperliquid ──────────────────────────────────────
+function mapInterval(bybitInterval: string): string {
   const map: Record<string, string> = {
-    "1": "1MIN", "5": "5MINS", "15": "15MINS", "30": "30MINS",
-    "60": "1HOUR", "240": "4HOURS", "D": "1DAY",
+    "1": "1m", "5": "5m", "15": "15m", "30": "30m",
+    "60": "1h", "240": "4h", "D": "1d",
   };
-  return map[bybitInterval] ?? "1MIN";
+  return map[bybitInterval] ?? "1m";
+}
+function intervalToMs(hlInterval: string): number {
+  const m: Record<string, number> = {
+    "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
+    "1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000,
+  };
+  return m[hlInterval] ?? 60_000;
 }
 
 // ── bybitFetch shim ────────────────────────────────────────────────────────
@@ -85,86 +130,83 @@ export async function bybitFetch(env: BybitEnv, path: string, _init: RequestInit
   const [rawPath, rawQs] = path.split("?");
   const qs = new URLSearchParams(rawQs ?? "");
   const symbol = qs.get("symbol") ?? "";
-  const dSym = toDydx(symbol);
+  const coin = toHl(symbol);
 
   // /v5/market/tickers?category=linear&symbol=X
   if (rawPath === "/v5/market/tickers") {
-    // dYdX indexer não tem "ticker" simples; usa /perpetualMarkets/{ticker}
-    // que devolve oraclePrice + nextFundingRate.
-    const r = await indexerGet(env, `/perpetualMarkets/${dSym}`);
-    const j = await r.json().catch(() => ({} as any));
-    const m = j?.markets?.[dSym] ?? null;
+    const px = await getMarkPrice(env, coin);
     const bybitBody = {
-      retCode: m ? 0 : -1,
-      retMsg: m ? "" : `dydx: mercado ${dSym} não encontrado em ${env}`,
+      retCode: px != null ? 0 : -1,
+      retMsg: px != null ? "" : `hyperliquid: mercado ${coin} não encontrado em ${env}`,
       result: {
-        list: m ? [{
+        list: px != null ? [{
           symbol,
-          lastPrice: String(m.oraclePrice ?? m.priceChange24H ?? "0"),
-          fundingRate: String(m.nextFundingRate ?? "0"),
-          nextFundingTime: "0", // dYdX v4: funding a cada hora, sem timestamp explícito no market
+          lastPrice: String(px),
+          fundingRate: "0",
+          nextFundingTime: "0",
         }] : [],
       },
     };
     return new Response(JSON.stringify(bybitBody), { status: 200, headers: { "content-type": "application/json" } });
   }
 
-  // /v5/market/kline?category=linear&symbol=X&interval=Y&limit=Z (Bybit devolve DESC)
+  // /v5/market/kline?category=linear&symbol=X&interval=Y&limit=Z
   if (rawPath === "/v5/market/kline") {
     const interval = qs.get("interval") ?? "1";
-    const limit = qs.get("limit") ?? "30";
-    const reso = mapResolution(interval);
-    const r = await indexerGet(env, `/candles/perpetualMarkets/${dSym}?resolution=${reso}&limit=${limit}`);
-    const j = await r.json().catch(() => ({} as any));
-    const rows: any[] = Array.isArray(j?.candles) ? j.candles : [];
-    // dYdX devolve DESC (mais recente primeiro) — igual Bybit v5. Não precisa reverter.
-    // Formato Bybit: [ts, o, h, l, c, v, turnover]
-    const list = rows.map((c) => [
-      String(new Date(c.startedAt).getTime()),
-      String(c.open ?? "0"),
-      String(c.high ?? "0"),
-      String(c.low ?? "0"),
-      String(c.close ?? "0"),
-      String(c.baseTokenVolume ?? "0"),
-      String(c.usdVolume ?? "0"),
+    const limit = Math.max(1, Math.min(1000, parseInt(qs.get("limit") ?? "30")));
+    const hlInt = mapInterval(interval);
+    const endTime = Date.now();
+    const startTime = endTime - intervalToMs(hlInt) * (limit + 1);
+    const r = await hlPost(env, "/info", {
+      type: "candleSnapshot",
+      req: { coin, interval: hlInt, startTime, endTime },
+    });
+    const j = await r.json().catch(() => [] as any);
+    const rows: any[] = Array.isArray(j) ? j : [];
+    // Bybit v5 devolve DESC (mais recente primeiro). HL devolve ASC → invertemos.
+    const list = rows.slice().reverse().map((c) => [
+      String(c.t ?? c.T ?? 0),                      // ts
+      String(c.o ?? "0"),                           // open
+      String(c.h ?? "0"),                           // high
+      String(c.l ?? "0"),                           // low
+      String(c.c ?? "0"),                           // close
+      String(c.v ?? "0"),                           // baseVolume
+      String((parseFloat(c.v ?? "0") * parseFloat(c.c ?? "0")).toFixed(2)), // turnover
     ]);
-    const bybitBody = {
-      retCode: 0, retMsg: "",
-      result: { symbol, category: "linear", list },
-    };
+    const bybitBody = { retCode: 0, retMsg: "", result: { symbol, category: "linear", list } };
     return new Response(JSON.stringify(bybitBody), { status: 200, headers: { "content-type": "application/json" } });
   }
 
   // /v5/market/instruments-info?category=linear&symbol=X
   if (rawPath === "/v5/market/instruments-info") {
-    const r = await indexerGet(env, `/perpetualMarkets/${dSym}`);
-    const j = await r.json().catch(() => ({} as any));
-    const m = j?.markets?.[dSym] ?? null;
-    // dYdX fields:
-    //   stepSize (qty step)
-    //   tickSize (price step)
-    //   minOrderSize (min base qty)
-    // Não expõe minNotional explícito — assumimos 1 USD como piso conservador.
-    const list = m ? [{
+    const asset = await getAssetInfo(env, coin);
+    if (!asset) {
+      const bybitBody = { retCode: -1, retMsg: `hyperliquid: instruments-info ${coin} não encontrado`, result: { list: [] } };
+      return new Response(JSON.stringify(bybitBody), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    // HL: size step = 10^-szDecimals. Preço: até 5 dígitos significativos OU 6 decimais (o mais restritivo).
+    // Aproximação: qty step = 10^-szDecimals; min qty ≈ qty step; min notional = 10 USD (piso HL).
+    const qtyStep = Math.pow(10, -asset.szDecimals);
+    // tickSize é dinâmico em HL (5 sig figs). Estimamos do mark price atual pra ficar seguro.
+    const mark = await getMarkPrice(env, coin) ?? 1;
+    const magnitude = Math.floor(Math.log10(Math.max(mark, 1e-9)));
+    const tickSize = Math.max(Math.pow(10, magnitude - 4), 1e-6);
+    const list = [{
       symbol,
       lotSizeFilter: {
-        qtyStep: String(m.stepSize ?? "0.001"),
-        minOrderQty: String(m.minOrderSize ?? "0"),
-        minNotionalValue: "1",
+        qtyStep: String(qtyStep),
+        minOrderQty: String(qtyStep),
+        minNotionalValue: "10", // Hyperliquid: min order notional é $10.
       },
       priceFilter: {
-        tickSize: String(m.tickSize ?? "0.01"),
+        tickSize: String(tickSize),
       },
-    }] : [];
-    const bybitBody = {
-      retCode: m ? 0 : -1,
-      retMsg: m ? "" : `dydx: instruments-info ${dSym} não encontrado`,
-      result: { list },
-    };
+    }];
+    const bybitBody = { retCode: 0, retMsg: "", result: { list } };
     return new Response(JSON.stringify(bybitBody), { status: 200, headers: { "content-type": "application/json" } });
   }
 
-  console.warn(`[dydx] bybitFetch path não mapeado: ${path}`);
+  console.warn(`[hyperliquid] bybitFetch path não mapeado: ${path}`);
   return new Response(JSON.stringify({ retCode: -1, retMsg: `unmapped path ${rawPath}`, result: { list: [] } }), {
     status: 500, headers: { "content-type": "application/json" },
   });
@@ -176,22 +218,22 @@ export async function safeJson(res: Response, ctx: string): Promise<any> {
     return JSON.parse(raw);
   } catch (e) {
     const snippet = raw.slice(0, 300).replace(/\s+/g, " ");
-    console.error(`[dydx] ${ctx} status=${res.status} ct=${res.headers.get("content-type") ?? "?"} body="${snippet}"`);
+    console.error(`[hyperliquid] ${ctx} status=${res.status} ct=${res.headers.get("content-type") ?? "?"} body="${snippet}"`);
     return { retCode: -1, retMsg: `parse_error: ${(e as Error).message}`, _httpStatus: res.status, _body: snippet };
   }
 }
 
 // ============================================================================
-// SIGNED / TRADING — FASE 2 (SDK não integrado ainda)
+// SIGNED / TRADING — FASE 2 (assinatura EIP-712 não integrada ainda)
 // ============================================================================
-// Todos retornam shape Bybit com retCode=-1 e retMsg começando com
+// Retornam shape Bybit com retCode=-1 e retMsg começando com
 // "NATIVE_UNIMPLEMENTED" → native-exec detecta e pausa APENAS a moeda,
 // preservando o portfólio no modo escolhido.
 // ============================================================================
 
 const UNIMPL = {
   retCode: -1,
-  retMsg: "NATIVE_UNIMPLEMENTED: abertura/fechamento real no dYdX v4 exige SDK Cosmos — fase 2 da migração. Use dry_run enquanto isso.",
+  retMsg: "NATIVE_UNIMPLEMENTED: envio de ordens na Hyperliquid exige assinatura EIP-712 — fase 2 da migração. Use dry_run enquanto isso.",
   result: {},
 };
 
@@ -208,8 +250,9 @@ export async function placeOrder(
 }
 
 export async function setLeverage(_creds: BybitCreds, _args: { symbol: string; positionIdx: 0 | 1 | 2; leverage: number | string }) {
-  // dYdX não expõe set-leverage direto (cross-margin automático). No-op OK.
-  return { retCode: 0, retMsg: "dydx: leverage é gerenciada automaticamente (cross-margin).", result: {} };
+  // Hyperliquid: leverage é setada via ação assinada `updateLeverage`. Fase 2.
+  // No-op OK aqui — o placeOrder ainda usaria a leverage default da conta.
+  return { retCode: 0, retMsg: "hyperliquid: leverage será definida por moeda na fase 2 (updateLeverage assinado).", result: {} };
 }
 
 export async function setTradingStop(_creds: BybitCreds, _args: {
@@ -225,86 +268,108 @@ export async function cancelAll(_creds: BybitCreds, _symbol: string) {
 }
 
 export async function getOpenOrders(creds: BybitCreds, symbol: string) {
-  // Fase 1: lê via indexer se o address estiver disponível — sem auth.
-  if (!creds.dydx_address) return { retCode: 0, retMsg: "", result: { list: [] } };
-  const r = await indexerGet(creds.env, `/orders?address=${creds.dydx_address}&subaccountNumber=0&status=OPEN&ticker=${toDydx(symbol)}&limit=100`);
+  if (!creds.wallet_address) return { retCode: 0, retMsg: "", result: { list: [] } };
+  const coin = toHl(symbol);
+  const r = await hlPost(creds.env, "/info", { type: "openOrders", user: creds.wallet_address });
   const j = await r.json().catch(() => [] as any);
   const rows: any[] = Array.isArray(j) ? j : [];
-  const list = rows.map((o) => ({
-    orderLinkId: o.clientId ?? "",
-    orderId: o.id ?? "",
-    orderStatus: o.status === "OPEN" ? "New" : (o.status === "FILLED" ? "Filled" : o.status),
-    symbol: fromDydx(o.ticker ?? "") || symbol,
-    side: o.side === "BUY" ? "Buy" : "Sell",
-    price: String(o.price ?? "0"),
-    qty: String(o.size ?? "0"),
+  const list = rows.filter((o) => (o.coin ?? "") === coin).map((o) => ({
+    orderLinkId: String(o.cloid ?? o.oid ?? ""),
+    orderId: String(o.oid ?? ""),
+    orderStatus: "New",
+    symbol,
+    side: o.side === "B" ? "Buy" : "Sell",
+    price: String(o.limitPx ?? "0"),
+    qty: String(o.sz ?? "0"),
   }));
   return { retCode: 0, retMsg: "", result: { list } };
 }
 
 export async function getOrderHistory(creds: BybitCreds, symbol: string) {
-  if (!creds.dydx_address) return { retCode: 0, retMsg: "", result: { list: [] } };
-  const r = await indexerGet(creds.env, `/orders?address=${creds.dydx_address}&subaccountNumber=0&ticker=${toDydx(symbol)}&limit=50`);
+  if (!creds.wallet_address) return { retCode: 0, retMsg: "", result: { list: [] } };
+  const coin = toHl(symbol);
+  const r = await hlPost(creds.env, "/info", { type: "historicalOrders", user: creds.wallet_address });
   const j = await r.json().catch(() => [] as any);
   const rows: any[] = Array.isArray(j) ? j : [];
-  const list = rows.map((o) => ({
-    orderLinkId: o.clientId ?? "",
-    orderId: o.id ?? "",
-    orderStatus: o.status === "CANCELED" ? "Cancelled" : (o.status === "FILLED" ? "Filled" : o.status === "OPEN" ? "New" : o.status),
-    symbol: fromDydx(o.ticker ?? "") || symbol,
-    side: o.side === "BUY" ? "Buy" : "Sell",
-    price: String(o.price ?? "0"),
-    qty: String(o.size ?? "0"),
-  }));
+  const list = rows.filter((row) => (row?.order?.coin ?? "") === coin).slice(0, 50).map((row) => {
+    const o = row.order ?? {};
+    const s: string = row.status ?? "";
+    const mappedStatus = s === "filled" ? "Filled" : s === "canceled" ? "Cancelled" : s === "open" ? "New" : s;
+    return {
+      orderLinkId: String(o.cloid ?? o.oid ?? ""),
+      orderId: String(o.oid ?? ""),
+      orderStatus: mappedStatus,
+      symbol: fromHl(o.coin ?? "") || symbol,
+      side: o.side === "B" ? "Buy" : "Sell",
+      price: String(o.limitPx ?? "0"),
+      qty: String(o.sz ?? "0"),
+    };
+  });
   return { retCode: 0, retMsg: "", result: { list } };
 }
 
 export async function walletBalance(creds: BybitCreds): Promise<number | null> {
-  if (!creds.dydx_address) return null;
-  const r = await indexerGet(creds.env, `/addresses/${creds.dydx_address}/subaccountNumber/0`);
+  if (!creds.wallet_address) return null;
+  const r = await hlPost(creds.env, "/info", { type: "clearinghouseState", user: creds.wallet_address });
   const j = await r.json().catch(() => ({} as any));
-  const eq = parseFloat(j?.subaccount?.equity ?? j?.equity ?? "");
+  const eq = parseFloat(j?.marginSummary?.accountValue ?? j?.crossMarginSummary?.accountValue ?? "");
   return Number.isFinite(eq) ? eq : null;
 }
 
 export async function getPositionList(creds: BybitCreds, symbol: string) {
-  if (!creds.dydx_address) return { retCode: 0, retMsg: "", result: { list: [] } };
-  const r = await indexerGet(creds.env, `/addresses/${creds.dydx_address}/subaccountNumber/0`);
+  if (!creds.wallet_address) return { retCode: 0, retMsg: "", result: { list: [] } };
+  const r = await hlPost(creds.env, "/info", { type: "clearinghouseState", user: creds.wallet_address });
   const j = await r.json().catch(() => ({} as any));
-  const positions = j?.subaccount?.openPerpetualPositions ?? {};
-  const dSym = toDydx(symbol);
-  const p = positions?.[dSym];
-  if (!p || parseFloat(p.size ?? "0") === 0) return { retCode: 0, retMsg: "", result: { list: [] } };
-  const sizeNum = parseFloat(p.size ?? "0");
-  const isShort = sizeNum < 0 || p.side === "SHORT";
+  const coin = toHl(symbol);
+  const positions: any[] = Array.isArray(j?.assetPositions) ? j.assetPositions : [];
+  const p = positions.find((x) => x?.position?.coin === coin)?.position;
+  if (!p || parseFloat(p.szi ?? "0") === 0) return { retCode: 0, retMsg: "", result: { list: [] } };
+  const sizeNum = parseFloat(p.szi ?? "0");
+  const isShort = sizeNum < 0;
   const list = [{
     symbol,
-    positionIdx: 0 as const, // dYdX é one-way por design
+    positionIdx: 0 as const, // Hyperliquid: one-way por default
     side: isShort ? "Sell" : "Buy",
     size: String(Math.abs(sizeNum)),
-    avgPrice: String(p.entryPrice ?? "0"),
-    curRealisedPnl: String(p.realizedPnl ?? "0"),
+    avgPrice: String(p.entryPx ?? "0"),
+    curRealisedPnl: "0", // não exposto no clearinghouseState em aberto
     unrealisedPnl: String(p.unrealizedPnl ?? "0"),
-    leverage: "1", // dYdX não expõe leverage por posição — cross-margin
+    leverage: String(p.leverage?.value ?? "1"),
   }];
   return { retCode: 0, retMsg: "", result: { list } };
 }
 
 export async function getLastClosedPnl(
-  creds: BybitCreds, _symbol: string, _holdSide?: "long" | "short",
+  creds: BybitCreds, symbol: string, _holdSide?: "long" | "short",
 ): Promise<number | null> {
-  // Fase 1: sem histórico de posições fechadas via indexer no shim.
-  // O reconcile cai no fallback (curRealisedPnl da posição em aberto — que já é 0 quando zerou).
-  if (!creds.dydx_address) return null;
-  return null;
+  if (!creds.wallet_address) return null;
+  const coin = toHl(symbol);
+  const r = await hlPost(creds.env, "/info", { type: "userFills", user: creds.wallet_address });
+  const j = await r.json().catch(() => [] as any);
+  const fills: any[] = Array.isArray(j) ? j : [];
+  const own = fills.filter((f) => f?.coin === coin).slice(0, 20);
+  if (own.length === 0) return null;
+  // Somas fills mais recentes com closedPnl != 0 até acumular um ciclo.
+  let sum = 0;
+  let any = false;
+  for (const f of own) {
+    const pnl = parseFloat(f?.closedPnl ?? "0");
+    if (Number.isFinite(pnl) && pnl !== 0) { sum += pnl; any = true; }
+    if (any && pnl === 0) break; // saiu do bloco do último ciclo
+  }
+  return any ? sum : null;
 }
 
 export async function getFundingInfo(env: BybitEnv, symbol: string): Promise<{ fundingRate: number; nextFundingTime: number }> {
-  const r = await indexerGet(env, `/perpetualMarkets/${toDydx(symbol)}`);
-  const j = await r.json().catch(() => ({} as any));
-  const m = j?.markets?.[toDydx(symbol)] ?? null;
-  return {
-    fundingRate: parseFloat(m?.nextFundingRate ?? "0") || 0,
-    nextFundingTime: 0, // dYdX não expõe timestamp exato do próximo funding no indexer
-  };
+  const coin = toHl(symbol);
+  const r = await hlPost(env, "/info", { type: "metaAndAssetCtxs" });
+  const j = await r.json().catch(() => [] as any);
+  // metaAndAssetCtxs devolve [meta, assetCtxs[]]
+  const meta = Array.isArray(j) ? j[0] : null;
+  const ctxs = Array.isArray(j) ? j[1] : null;
+  if (!meta || !Array.isArray(ctxs)) return { fundingRate: 0, nextFundingTime: 0 };
+  const idx = (meta.universe as any[]).findIndex((u) => u.name === coin);
+  if (idx < 0) return { fundingRate: 0, nextFundingTime: 0 };
+  const funding = parseFloat(ctxs[idx]?.funding ?? "0") || 0;
+  return { fundingRate: funding, nextFundingTime: 0 };
 }
