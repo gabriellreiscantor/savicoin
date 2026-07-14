@@ -10,14 +10,14 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Credenciais dYdX · SaviCoin" },
-      { name: "description", content: "Gerencie API Trading Keys da dYdX v4 por ambiente (testnet obrigatório para começar)." },
+      { title: "Credenciais Hyperliquid · SaviCoin" },
+      { name: "description", content: "Gerencie API Wallets da Hyperliquid por ambiente (testnet obrigatório para começar)." },
     ],
   }),
   component: CredsPage,
 });
 
-type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; dydx_address_masked: string | null; created_at: string };
+type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; wallet_address_masked: string | null; created_at: string };
 type Port = { id: string; nome: string; execucao_modo: string; credential_id: string | null };
 
 function CredsPage() {
@@ -93,7 +93,7 @@ function CredsPage() {
     if (targets.length === 0) { toast.error("Nada pra promover (só portfólios em dry_run com credencial atrelada)."); return; }
     if (!(await confirm({
       title: "Promover pra testnet?",
-      description: `Vou mudar ${targets.length} portfólio(s) de dry_run pra testnet. Passa a mandar ordens de verdade na conta demo da Bitget.`,
+      description: `Vou mudar ${targets.length} portfólio(s) de dry_run pra testnet. Passa a mandar ordens de verdade na conta de teste da Hyperliquid.`,
       confirmText: "Promover",
     }))) return;
     const { error } = await (supabase as any).from("portfolios").update({ execucao_modo: "testnet" }).in("id", targets.map((t) => t.id));
@@ -103,19 +103,17 @@ function CredsPage() {
     load();
   }
 
-
-
-
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !address.trim() || !privKey.trim()) return;
-    if (!address.trim().startsWith("dydx1")) {
-      toast.error("Endereço inválido. Deve começar com dydx1... (é o endereço da sua conta dYdX).");
+    const addr = address.trim().toLowerCase();
+    if (!/^0x[0-9a-f]{40}$/.test(addr)) {
+      toast.error("Endereço inválido. Deve ser um endereço EVM 0x… com 42 caracteres (é o endereço da sua conta na Hyperliquid).");
       return;
     }
     const pkClean = privKey.trim().replace(/^0x/i, "");
     if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
-      toast.error("Chave privada inválida. Cole os 64 caracteres hex mostrados uma única vez na dYdX (com ou sem 0x).");
+      toast.error("Chave privada inválida. Cole os 64 caracteres hex mostrados uma única vez pela Hyperliquid (com ou sem 0x).");
       return;
     }
     setSaving(true);
@@ -124,23 +122,22 @@ function CredsPage() {
     const payload: Record<string, unknown> = {
       user_id: u.user.id,
       label: label.trim(),
-      exchange: "dydx",
+      exchange: "hyperliquid",
       env,
-      api_key: `0x${pkClean}`,
+      api_key: `0x${pkClean.toLowerCase()}`,
       api_secret: "",
       api_passphrase: null,
-      dydx_address: address.trim(),
+      wallet_address: addr,
     };
     const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success(`Credencial dYdX ${env} salva. Endereço e chave privada guardados — nunca voltam para o navegador.`);
+    toast.success(`Credencial Hyperliquid ${env} salva. Endereço e chave privada guardados — a chave privada nunca volta para o navegador.`);
     setLabel(""); setAddress(""); setPrivKey(""); setEnv("testnet");
     load();
   }
 
   async function remove(id: string) {
-    // Descobre portfólios que usam essa credencial (para avisar o usuário).
     const { data: linkedPorts } = await (supabase as any)
       .from("portfolios")
       .select("id, nome, execucao_modo")
@@ -151,7 +148,7 @@ function CredsPage() {
     const desc = linked.length === 0
       ? "Ninguém está usando essa credencial. Vou apagar direto."
       : realOnes.length > 0
-        ? `Atenção: ${realOnes.length} portfólio(s) operam REAL com essa chave (${realOnes.map((p) => p.nome).join(", ")}). Vou desatachar (viram dry_run) e apagar. Posições abertas na dYdX NÃO serão fechadas — se precisar fechar, use "Fechar tudo" no portfólio ANTES.`
+        ? `Atenção: ${realOnes.length} portfólio(s) operam REAL com essa chave (${realOnes.map((p) => p.nome).join(", ")}). Vou desatachar (viram dry_run) e apagar. Posições abertas na Hyperliquid NÃO serão fechadas — se precisar fechar, use "Fechar tudo" no portfólio ANTES.`
         : `${linked.length} portfólio(s) usam essa credencial em dry_run. Vou desatachar e apagar.`;
 
     if (!(await confirm({
@@ -171,30 +168,31 @@ function CredsPage() {
   return (
     <div className="space-y-5 pb-10">
       <header>
-        <h1 className="font-display text-[22px] leading-tight">Credenciais dYdX</h1>
+        <h1 className="font-display text-[22px] leading-tight">Credenciais Hyperliquid</h1>
         <p className="mt-1 text-[13px] text-[color:var(--fg-secondary)]">
-          Ligue o app à sua conta dYdX v4 para o motor mandar ordens on-chain. Toda credencial nova começa em <b>testnet</b>
-          (USDC de faucet). A promoção para mainnet é manual, na página do portfólio.
+          Ligue o app à sua conta Hyperliquid para o motor mandar ordens. Toda credencial nova começa em <b>testnet</b>
+          {" "}(USDC de faucet). A promoção para mainnet é manual, na página do portfólio.
         </p>
         <p className="mt-2 rounded-[8px] border border-amber-400/30 bg-amber-400/5 p-2 text-[11px] text-amber-300">
-          <b>Fase 1 da migração dYdX:</b> preços/mercado do dYdX Indexer já funcionam em dry_run. Abertura/fechamento
-          real na testnet/mainnet será liberado assim que o SDK Cosmos for integrado (fase 2). Até lá, portfolios em
-          testnet/mainnet pausam a moeda com NATIVE_UNIMPLEMENTED — nada é enviado on-chain.
+          <b>Fase 1 da migração Hyperliquid:</b> preços, candles e leitura de posições já funcionam em dry_run.
+          Envio real de ordens (assinatura EIP-712) chega na fase 2. Até lá, portfolios em testnet/mainnet pausam a
+          moeda com NATIVE_UNIMPLEMENTED — nada é enviado à Hyperliquid.
         </p>
       </header>
 
       <section className="rounded-[14px] border border-[#1C2230] bg-[#0E1219] p-4">
-        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar uma API Trading Key</div>
+        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar uma API Wallet</div>
         <ol className="list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
-          <li>Na dYdX, conecte sua wallet, abra <b>More → API Trading Keys</b> e clique em <b>Generate New API Key</b>.</li>
-          <li>Copie o <b>API Wallet Address</b> (dydx1...) e a <b>Private Key</b> (hex 0x...) — a chave é mostrada uma única vez.</li>
-          <li>Clique em <b>Authorize API Key</b> para registrar o authenticator on-chain (assinatura da wallet).</li>
-          <li>Cole aqui o <b>seu</b> endereço dydx1... (dono da conta) e a chave privada gerada. A chave só assina ordens — não pode sacar.</li>
+          <li>Entre em <b>app.hyperliquid.xyz</b> (mainnet) ou <b>app.hyperliquid-testnet.xyz</b> (testnet) com sua wallet.</li>
+          <li>Abra o menu do canto superior direito → <b>API</b> e clique em <b>Generate</b> uma nova API Wallet.</li>
+          <li>Copie o <b>API Wallet Address</b> (0x…) e a <b>Private Key</b> (hex 0x…, 64 chars) — a chave só é mostrada <b>uma vez</b>.</li>
+          <li>Clique em <b>Authorize</b> na Hyperliquid para registrar essa API Wallet como signer da sua conta principal.</li>
+          <li>Cole aqui o <b>seu endereço principal</b> (o da wallet que conectou, dono da conta) e a chave privada da API Wallet gerada. Essa chave só assina ordens — <b>não pode sacar</b>.</li>
         </ol>
       </section>
 
       <form onSubmit={save} className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial dYdX</div>
+        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial Hyperliquid</div>
         <div className="grid gap-3">
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Ambiente</span>
@@ -208,25 +206,25 @@ function CredsPage() {
                 Mainnet (USDC real)
               </button>
             </div>
-            <span className="text-[11px] text-[#8A8F9E]">Testnet: dydx-testnet-4. Mainnet: dYdX Chain.</span>
+            <span className="text-[11px] text-[#8A8F9E]">Testnet: api.hyperliquid-testnet.xyz · Mainnet: api.hyperliquid.xyz</span>
           </label>
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Apelido</span>
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: dYdX Testnet" : "Ex: dYdX Main"}
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: Hyperliquid Testnet" : "Ex: Hyperliquid Main"}
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]" />
             <span className="text-[11px] text-[#8A8F9E]">Só serve para você reconhecer.</span>
           </label>
           <label className="grid gap-1">
-            <span className="text-[11px] text-[color:var(--fg-secondary)]">Seu endereço dYdX (dono da conta)</span>
-            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" placeholder="dydx1..."
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Seu endereço EVM (dono da conta)</span>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" placeholder="0x…40 hex…"
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
-            <span className="text-[11px] text-[#8A8F9E]">É o endereço da sua wallet (canto superior direito na dYdX), não o "API Wallet Address" da chave.</span>
+            <span className="text-[11px] text-[#8A8F9E]">É o endereço da wallet que você conectou na Hyperliquid (canto superior direito) — não o "API Wallet Address" da chave.</span>
           </label>
           <label className="grid gap-1">
-            <span className="text-[11px] text-[color:var(--fg-secondary)]">Chave privada da API Trading Key</span>
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Chave privada da API Wallet</span>
             <input type="password" value={privKey} onChange={(e) => setPrivKey(e.target.value)} autoComplete="new-password" placeholder="0x…64 hex…"
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
-            <span className="text-[11px] text-[#8A8F9E]">64 caracteres hex, com ou sem 0x. A dYdX mostra uma única vez ao gerar — guarde num password manager também.</span>
+            <span className="text-[11px] text-[#8A8F9E]">64 caracteres hex, com ou sem 0x. A Hyperliquid mostra uma única vez ao gerar — guarde num password manager também.</span>
           </label>
           <button disabled={saving} className="rounded-[8px] bg-[color:var(--accent-gold)] px-4 py-2 text-[13px] font-medium text-black disabled:opacity-60">
             {saving ? "Salvando…" : "Salvar credencial"}
@@ -322,7 +320,7 @@ function CredsPage() {
         <section className="rounded-[14px] border border-emerald-400/30 bg-emerald-400/5 p-4">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-emerald-300"><Repeat2 size={15} /> Promover pra testnet em massa</div>
           <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
-            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b>. Enquanto a fase 2 da migração dYdX não estiver pronta, ordens on-chain ficam bloqueadas — moedas pausam com NATIVE_UNIMPLEMENTED. Mainnet continua manual, um por um.
+            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b>. Enquanto a fase 2 da migração Hyperliquid (assinatura EIP-712) não estiver pronta, ordens reais ficam bloqueadas — moedas pausam com NATIVE_UNIMPLEMENTED. Mainnet continua manual, um por um.
           </p>
           <div className="flex gap-2">
             <button
@@ -344,11 +342,6 @@ function CredsPage() {
       )}
 
 
-
-
-
-
-
       <section>
         <div className="mb-2 caps text-[11px] text-[color:var(--fg-secondary)]">Credenciais salvas</div>
         {items.length === 0 && (
@@ -364,7 +357,7 @@ function CredsPage() {
                 <div className="text-[11px] text-[color:var(--fg-secondary)]">
                   {c.exchange} · <span className={c.env === "testnet" ? "text-emerald-400" : "text-amber-400"}>{c.env}</span>
                   {" · "}<span className="font-mono">{c.api_key_masked}</span>
-                  {c.dydx_address_masked ? <> · <span className="font-mono">{c.dydx_address_masked}</span></> : null}
+                  {c.wallet_address_masked ? <> · <span className="font-mono">{c.wallet_address_masked}</span></> : null}
                 </div>
               </div>
               <button onClick={() => remove(c.id)} className="rounded-[8px] border border-[color:var(--border)] p-2 text-[color:var(--fg-secondary)] hover:text-red-400">
