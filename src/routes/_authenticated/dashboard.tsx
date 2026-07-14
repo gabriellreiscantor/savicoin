@@ -30,19 +30,25 @@ function DashboardPage() {
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
+  const [estados, setEstados] = useState<any[]>([]);
+  const [snaps, setSnaps] = useState<any[]>([]);
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }] = await Promise.all([
+    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
       supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
-      supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short"),
+      supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
       supabase.from("config_estrategias").select("*"),
+      supabase.from("moedas_estado").select("portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total"),
+      supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
+    setEstados(es ?? []);
+    setSnaps(tk ?? []);
     const grouped: Record<string, any[]> = {};
     for (const c of (cd ?? []) as any[]) {
       (grouped[c.portfolio_id] ||= []).push(c);
@@ -68,6 +74,32 @@ function DashboardPage() {
       .subscribe();
     return () => { clearInterval(t); supabase.removeChannel(ch); };
   }, []);
+
+  // Unrealized PnL (mark-to-market) por portfólio a partir de estados + tick_snapshot + cfgs.
+  const unrealizedByPortfolio = useMemo(() => {
+    const cfgIdx = new Map<string, any>();
+    for (const [pid, list] of Object.entries(cfgs)) for (const c of list) cfgIdx.set(`${pid}|${c.symbol}`, c);
+    const snapIdx = new Map<string, any>();
+    for (const s of snaps) snapIdx.set(`${s.portfolio_id}|${s.symbol}`, s);
+    const out: Record<string, { pnl: number; abertas: number }> = {};
+    for (const e of estados) {
+      if (!e.ciclo_ativo || !e.preco_medio || !e.qtd_total) continue;
+      const cfg = cfgIdx.get(`${e.portfolio_id}|${e.symbol}`);
+      const snap = snapIdx.get(`${e.portfolio_id}|${e.symbol}`);
+      const price = snap?.price != null ? Number(snap.price) : null;
+      if (price == null) continue;
+      const avg = Number(e.preco_medio);
+      const qty = Number(e.qtd_total);
+      const alav = Number(cfg?.alavancagem ?? 1);
+      const isShort = e.lado === "short";
+      const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
+      const rec = (out[e.portfolio_id] ||= { pnl: 0, abertas: 0 });
+      rec.pnl += pnl;
+      rec.abertas += 1;
+    }
+    return out;
+  }, [estados, snaps, cfgs]);
+
 
   // Separação total: real (mainnet) × testnet × simulação local.
   const realItems = useMemo(() => items.filter((p) => isReal(p.execucao_modo)), [items]);
