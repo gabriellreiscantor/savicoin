@@ -18,10 +18,20 @@ type Portfolio = {
   execucao_modo?: string | null; ativo: boolean; parado: boolean;
   lucro_acumulado: number; perda_dia: number; hedge_mode?: boolean;
   max_so_override?: number | null; filtro_tendencia_ativo?: boolean;
+  equity_guard_cut_loss_usd?: number | null;
+  profit_guard_transfer_at_usd?: number | null;
+  profit_guard_hit_at?: string | null;
+  lucro_protegido_usd?: number | null;
+  kill_switch?: boolean;
   created_at: string;
 };
 type Ordem = { id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string };
-type Estado = { portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean };
+type Estado = {
+  portfolio_id: string; symbol: string; pausada: boolean; erro: string | null;
+  ciclo_ativo: boolean; lado: string | null; preco_medio: number | null; qtd_total: number | null;
+  so_usadas: number | null;
+};
+type Snap = { portfolio_id: string; symbol: string; price: number | null };
 
 type Rec = { level: "critico" | "atencao" | "otimizar" | "ok"; texto: string };
 
@@ -29,6 +39,7 @@ function RelatoriosPage() {
   const [portfolios, setPortfolios] = useState<Portfolio[]>([]);
   const [ordens, setOrdens] = useState<Ordem[]>([]);
   const [estados, setEstados] = useState<Estado[]>([]);
+  const [snaps, setSnaps] = useState<Snap[]>([]);
   const [cfgs, setCfgs] = useState<Record<string, any[]>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
@@ -37,18 +48,20 @@ function RelatoriosPage() {
 
   useEffect(() => {
     (async () => {
-      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { count: oc }] = await Promise.all([
+      const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { data: tk }, { count: oc }] = await Promise.all([
         supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
         supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(2000),
-        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo"),
-        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao"),
+        supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo, lado, preco_medio, qtd_total, so_usadas"),
+        supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao, alavancagem"),
         supabase.from("config_estrategias").select("*"),
+        supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
         supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop'),
       ]);
       setClosedOrdersCount(oc ?? 0);
       setPortfolios((pd ?? []) as Portfolio[]);
       setOrdens((od ?? []) as Ordem[]);
       setEstados((sd ?? []) as Estado[]);
+      setSnaps((tk ?? []) as Snap[]);
       const grouped: Record<string, any[]> = {};
       for (const c of (cd ?? []) as any[]) (grouped[c.portfolio_id] ||= []).push(c);
       setCfgs(grouped);
@@ -58,6 +71,7 @@ function RelatoriosPage() {
       setLoading(false);
     })();
   }, []);
+
 
   const globalStats = useMemo(() => {
     const closed = ordens.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
