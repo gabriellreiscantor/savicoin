@@ -503,6 +503,85 @@ async function processPortfolio(sb: ReturnType<typeof createClient>, portfolio: 
       if (refreshed) moedas.splice(0, moedas.length, ...refreshed);
     }
 
+    // ────────────────────────────────────────────────────────────────
+    // V5 · Guards ligados no engine (equity guard dry-run + profit guard universal).
+    // Calcula PnL não-realizado (mark-to-market) das posições abertas usando
+    // preço público. Equity = capital + realizado + não-realizado.
+    // ────────────────────────────────────────────────────────────────
+    const capital = Number(portfolio.capital_usd);
+    const realized = Number(portfolio.lucro_acumulado ?? 0);
+    let unrealized = 0;
+    const openLegs: { m: any; cfg: any; price: number; pnl: number }[] = [];
+    for (const m of moedas) {
+      if (!m.ciclo_ativo || !m.preco_medio || !m.qtd_total) continue;
+      const cfg = cfgBySym.get(m.symbol);
+      if (!cfg) continue;
+      const price = await getTicker(m.symbol);
+      if (price == null) continue;
+      const avg = Number(m.preco_medio);
+      const qty = Number(m.qtd_total);
+      const alav = Number(cfg.alavancagem ?? 1);
+      const isShort = m.lado === "short";
+      const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
+      unrealized += pnl;
+      openLegs.push({ m, cfg, price, pnl });
+    }
+    const equityDry = capital + realized + unrealized;
+
+    // EQUITY GUARD dry-run (native já tratado acima via walletBalance).
+    if (!creds) {
+      const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
+      if (cut > 0 && !portfolio.kill_switch && equityDry <= cut) {
+        // Fecha TODAS as posições abertas a mercado (preço público), grava stops.
+        let totalPnl = 0;
+        const nowIso = new Date().toISOString();
+        for (const leg of openLegs) {
+          const avg = Number(leg.m.preco_medio);
+          const qty = Number(leg.m.qtd_total);
+          const notional = avg * qty;
+          const feeIn = feeUsd(notional, "taker");
+          const feeOut = feeUsd(notional, "taker");
+          const pnlNet = leg.pnl - feeIn - feeOut;
+          totalPnl += pnlNet;
+          await sb.from("ordens_log").insert({
+            portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
+            lado: leg.m.lado, qtd: qty, preco: leg.price, pnl_usd: pnlNet, dry_run: true,
+          });
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null, stops: (leg.m.stops ?? 0) + 1,
+            lucro_moeda: Number(leg.m.lucro_moeda ?? 0) + pnlNet, last_tick_at: nowIso,
+          }).eq("id", leg.m.id);
+        }
+        await sb.from("portfolios").update({
+          kill_switch: true,
+          lucro_acumulado: realized + totalPnl,
+        }).eq("id", portfolio.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[EQUITY GUARD] equity ${equityDry.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
+        });
+        return; // aborta o tick — nada mais a fazer.
+      }
+    }
+
+    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar).
+    const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
+    if (meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
+      const protegido = equityDry - capital;
+      await sb.from("portfolios").update({
+        profit_guard_hit_at: new Date().toISOString(),
+        lucro_protegido_usd: protegido,
+      }).eq("id", portfolio.id);
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `[PROFIT GUARD] equity ${equityDry.toFixed(2)} >= meta ${meta.toFixed(2)}. Lucro protegido: ${protegido.toFixed(2)} USDT. Considere sacar / mover para wallet segura.`,
+      });
+      portfolio.profit_guard_hit_at = new Date().toISOString();
+      portfolio.lucro_protegido_usd = protegido;
+    }
+
+
     const AUTO_RETRY_MIN = 10;
     for (const m of moedas) {
       try {
