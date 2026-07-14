@@ -758,6 +758,14 @@ Deno.serve(async (req) => {
     });
   }
 
+  // Tier 1 · C — Heartbeat pro watchdog (pg_cron checa a cada minuto).
+  await sb.from("internal_config").upsert({
+    key: "last_tick_heartbeat", value: new Date().toISOString(),
+  });
+
+  // Tier 1 · A — Circuit breaker global calculado UMA vez por tick.
+  const marketCircuit = await computeMarketCircuit();
+
   const { data: estrategias } = await sb.from("config_estrategias").select("*");
   const estMap = new Map<string, Estrategia>((estrategias ?? []).map((e: any) => [e.estrategia, e]));
 
@@ -765,7 +773,7 @@ Deno.serve(async (req) => {
   const results: { id: string; ok: boolean; error?: string }[] = [];
   for (const p of portfolios ?? []) {
     try {
-      await processPortfolio(sb, p, estMap);
+      await processPortfolio(sb, p, estMap, marketCircuit);
       results.push({ id: p.id, ok: true });
     } catch (err) {
       results.push({ id: p.id, ok: false, error: String(err).slice(0, 300) });
