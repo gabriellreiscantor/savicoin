@@ -173,6 +173,9 @@ async function processLado(
   cfg: any,
   est: Estrategia,
   blockNewCycles: boolean,
+  blockLongOnly: boolean,
+  blockShortOnly: boolean,
+  circuitReason: string | null,
   creds: BybitCreds | null,
 ) {
   const symbol: string = moeda.symbol;
