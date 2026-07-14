@@ -527,21 +527,21 @@ async function processPortfolio(
     const stressed = moedas.filter((m: any) => (m.so_usadas ?? 0) >= 3).length;
     const stressedPct = totalCoins > 0 ? stressed / totalCoins : 0;
     const correlationBlock = totalCoins >= 2 && stressedPct >= 0.6;
-    // Tier 1 · A — Circuit breaker de mercado bloqueia abertura em TODOS os portfólios.
-    const blockNewCycles = correlationBlock || marketCircuit.open;
+    // Tier 1 · A (v2) — Circuit breaker é side-aware; correlationBlock ainda pausa ambos.
+    const circuitAny = marketCircuit.blockLong || marketCircuit.blockShort;
+    const blockNewCycles = correlationBlock;
     if (correlationBlock) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
         mensagem: `Freio de correlação ativo: ${stressed}/${totalCoins} moedas em stress (≥3 camadas). Abertura pausada.`,
       });
     }
-    if (marketCircuit.open) {
-      // Log só quando a paused_at ficou obsoleta (>1min) — evita spam.
+    if (circuitAny) {
       const prev = portfolio.market_circuit_paused_at ? new Date(portfolio.market_circuit_paused_at).getTime() : 0;
       if (Date.now() - prev > 60_000) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Novas ordens pausadas neste tick.`,
+          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Lado oposto continua livre pra abrir (hedge preservado).`,
         });
       }
       await sb.from("portfolios").update({ market_circuit_paused_at: new Date().toISOString() }).eq("id", portfolio.id);
