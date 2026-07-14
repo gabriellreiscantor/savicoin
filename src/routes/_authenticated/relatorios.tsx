@@ -356,16 +356,24 @@ function PortfolioReport({ r }: { r: ReturnType<typeof buildRow> }) {
             <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
           </div>
           <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
-            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo}
+            {r.moedas} moeda(s) · {r.abertas} aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
           </div>
         </div>
-        <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
-          <ChevronRight size={18} />
-        </Link>
+        <div className="flex flex-col items-end gap-1">
+          <Link to="/portfolio/$id" params={{ id: p.id }} className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]">
+            <ChevronRight size={18} />
+          </Link>
+          <div className="flex gap-1">
+            <span className={`text-[9px] px-1.5 py-0.5 rounded border ${Number(p.lucro_acumulado) >= 0 ? 'bg-[color:var(--profit)]/5 border-[color:var(--profit)]/20 text-[color:var(--profit)]' : 'bg-[color:var(--loss)]/5 border-[color:var(--loss)]/20 text-[color:var(--loss)]'}`}>
+              Rel: {formatUsd(r.realizado)}
+            </span>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-6">
+      <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-7">
         <Stat label="pnl total" value={`${Number(p.lucro_acumulado) >= 0 ? "+" : ""}${formatUsd(Number(p.lucro_acumulado))}`} color={pnlColor(Number(p.lucro_acumulado))} />
+        <Stat label="ajustado" value={r.ajustado.toFixed(2)} hint="PnL ÷ % de risco. Eficiência por unidade de risco." color="text-[color:var(--accent-gold)]" />
         <Stat label="roi anual" value={`${r.roiAnual >= 0 ? "+" : ""}${r.roiAnual.toFixed(1)}%`} color={pnlColor(r.roiAnual)} />
         <Stat label="wr" value={`${r.winRate.toFixed(0)}%`} />
         <Stat label="pf" value={r.pf === Infinity ? "∞" : r.pf.toFixed(2)} />
