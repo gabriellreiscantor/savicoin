@@ -108,8 +108,29 @@ function RelatoriosPage() {
       const pf = grossL > 0 ? grossW / grossL : grossW > 0 ? Infinity : 0;
       const ests = estados.filter((e) => e.portfolio_id === p.id);
       const pausadas = ests.filter((e) => e.pausada);
-      const abertas = ests.filter((e) => e.ciclo_ativo).length;
       const cfgList = cfgs[p.id] ?? [];
+      const cfgBySym = new Map(cfgList.map((c) => [c.symbol, c]));
+      const snapBySym = new Map(
+        snaps.filter((s) => s.portfolio_id === p.id).map((s) => [s.symbol, s]),
+      );
+
+      // Posições abertas + mark-to-market
+      const openLegs = ests.filter((e) => e.ciclo_ativo && e.preco_medio && e.qtd_total).map((e) => {
+        const cfg = cfgBySym.get(e.symbol);
+        const snap = snapBySym.get(e.symbol);
+        const price = snap?.price != null ? Number(snap.price) : null;
+        const avg = Number(e.preco_medio);
+        const qty = Number(e.qtd_total);
+        const alav = Number(cfg?.alavancagem ?? 1);
+        const isShort = e.lado === "short";
+        const pnl = price != null
+          ? ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav
+          : 0;
+        return { symbol: e.symbol, lado: e.lado, avg, qty, price, alav, pnl, so_usadas: e.so_usadas ?? 0 };
+      });
+      const unrealized = openLegs.reduce((a, l) => a + l.pnl, 0);
+      const abertas = openLegs.length;
+
       const pior = cfgList.reduce((a, c) => {
         const est = estrategias[c.estrategia];
         return est ? a + orcamentoMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
@@ -120,9 +141,20 @@ function RelatoriosPage() {
       const dailyAvg = Number(p.lucro_acumulado) / days;
       const roi = (Number(p.lucro_acumulado) / Math.max(1, Number(p.capital_usd))) * 100;
       const roiAnual = roi * (365 / days);
+      const realizado = closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
+      const pnlTotal = realizado + unrealized;
 
       const recs: Rec[] = [];
       if (p.parado) recs.push({ level: "critico", texto: "Portfólio parado (guardas dispararam). Investigue no dashboard antes de reativar." });
+      if (p.kill_switch) recs.push({ level: "critico", texto: "Kill switch ATIVO — nenhuma nova posição abre. Retomar manualmente após revisar." });
+      if (unrealized < 0 && Math.abs(unrealized) > Math.max(0, realizado)) {
+        recs.push({ level: "critico", texto: `ATENÇÃO: lucro no papel — ${abertas} posição(ões) aberta(s) somam ${formatUsd(unrealized)} não-realizado, maior (em módulo) que o realizado (${formatUsd(realizado)}). O resultado atual pode virar prejuízo se fechar agora.` });
+      } else if (unrealized < 0 && abertas > 0) {
+        recs.push({ level: "atencao", texto: `${abertas} posição(ões) aberta(s) no vermelho: ${formatUsd(unrealized)} não-realizado. Realizado ainda cobre (${formatUsd(realizado)}).` });
+      }
+      if (p.profit_guard_hit_at) {
+        recs.push({ level: "ok", texto: `PROFIT GUARD atingido em ${new Date(p.profit_guard_hit_at).toLocaleDateString()}. Lucro protegido: ${formatUsd(Number(p.lucro_protegido_usd ?? 0))}. Considere sacar.` });
+      }
       if (pausadas.length > 0) {
         const grupos = new Set(pausadas.map((x) => x.erro || "erro"));
         recs.push({ level: "atencao", texto: `${pausadas.length} moeda(s) pausada(s): ${[...grupos].join(", ")}. Auto-restart tenta a cada 10min.` });
@@ -131,7 +163,7 @@ function RelatoriosPage() {
       if (util < 30 && cfgList.length > 0) recs.push({ level: "otimizar", texto: `Sub-utilizado: pior caso usa só ${util.toFixed(0)}% do capital. Cabe mais moeda ou first_order maior.` });
       if (closed.length >= 5 && winRate < 55) recs.push({ level: "otimizar", texto: `Taxa de acerto baixa (${winRate.toFixed(0)}%). Considere TP mais próximo ou estratégia menos agressiva.` });
       if (closed.length >= 5 && pf < 1 && pf > 0) recs.push({ level: "critico", texto: `Profit factor < 1 (${pf.toFixed(2)}): perdas > ganhos. Revise estratégia.` });
-      if (closed.length >= 10 && pf >= 2) recs.push({ level: "ok", texto: `Excelente: PF ${pf.toFixed(2)}, WR ${winRate.toFixed(0)}%. Considere aumentar capital.` });
+      if (closed.length >= 10 && pf >= 2 && unrealized >= 0) recs.push({ level: "ok", texto: `Excelente: PF ${pf.toFixed(2)}, WR ${winRate.toFixed(0)}%. Considere aumentar capital.` });
       if (os.length === 0 && days > 1) recs.push({ level: "atencao", texto: "Nenhuma ordem em >24h. Filtro de tendência pode estar bloqueando ou config sem sinal." });
       if (p.filtro_tendencia_ativo === false && p.hedge_mode) recs.push({ level: "otimizar", texto: "Hedge (long+short) sem filtro de tendência: opera nos dois lados sempre. OK, mas dobra consumo de capital." });
       if (recs.length === 0) recs.push({ level: "ok", texto: "Configuração equilibrada. Sem alertas." });
@@ -141,11 +173,15 @@ function RelatoriosPage() {
         grossW, grossL, util, dailyAvg, roi, roiAnual, abertas, pausadas: pausadas.length,
         moedas: cfgList.length, recs, pior,
         ajustado: pior > 0 ? Number(p.lucro_acumulado) / (pior / Number(p.capital_usd)) : 0,
-        realizado: closed.reduce((a, o) => a + Number(o.pnl_usd), 0),
+        realizado, unrealized, pnlTotal, openLegs,
         dias: days,
       };
     }).sort((a, b) => b.ajustado - a.ajustado);
-  }, [portfolios, ordens, estados, cfgs, estrategias]);
+  }, [portfolios, ordens, estados, snaps, cfgs, estrategias]);
+
+  const globalUnrealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.unrealized, 0), [perPortfolio]);
+  const globalRealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.realizado, 0), [perPortfolio]);
+
 
   const statsPorEstrategia = useMemo(() => {
     const map: Record<string, any> = {};
