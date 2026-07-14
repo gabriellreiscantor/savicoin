@@ -1,0 +1,1 @@
+REVOKE EXECUTE ON FUNCTION public.engine_watchdog_check() FROM PUBLIC, anon, authenticated;
