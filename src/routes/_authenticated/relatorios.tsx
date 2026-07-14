@@ -5,7 +5,8 @@ import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge } from "@/components/ExecBadge";
-import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight } from "lucide-react";
+import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download } from "lucide-react";
+import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   ssr: false,
