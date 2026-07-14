@@ -393,7 +393,9 @@ function DashboardPage() {
                   <div className="font-mono text-[9px] text-[color:var(--fg-muted)] mt-0.5 leading-none">
                     {hitRateFake.tps}/{hitRateFake.total}
                   </div>
-                  <InfoTip className="mt-0.5" text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
+                  <div className="mt-0.5 leading-none">
+                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
+                  </div>
                 </div>
               );
             })()}
