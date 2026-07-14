@@ -371,8 +371,33 @@ function DashboardPage() {
                 <span>equity {formatUsd(capitalTestnet + capitalDryRun + pnlTestnet + pnlDryRun)}</span>
                 <span>·</span>
                 <span>{fakeItems.length} portfólio(s)</span>
-              </div>
             </div>
+            {hitRateFake.pct != null && (() => {
+              const pct = hitRateFake.pct;
+              const color = pct >= 51
+                ? "var(--profit)"
+                : pct >= 50
+                  ? "var(--warning, #eab308)"
+                  : "var(--loss)";
+              return (
+                <div
+                  className="shrink-0 rounded-[10px] border px-3 py-2 text-right"
+                  style={{ borderColor: `color-mix(in oklab, ${color} 40%, transparent)`, background: `color-mix(in oklab, ${color} 8%, transparent)` }}
+                >
+                  <div className="caps text-[9px] text-[color:var(--fg-secondary)] flex items-center gap-1 justify-end">
+                    assertividade
+                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
+                  </div>
+                  <div className="font-mono text-[24px] font-medium leading-none mt-1" style={{ color }}>
+                    {pct.toFixed(1)}%
+                  </div>
+                  <div className="font-mono text-[10px] text-[color:var(--fg-muted)] mt-1">
+                    {hitRateFake.tps}/{hitRateFake.total} TPs
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
           </div>
         </section>
       )}
