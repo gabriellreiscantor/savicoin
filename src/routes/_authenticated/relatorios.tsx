@@ -5,7 +5,8 @@ import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge } from "@/components/ExecBadge";
-import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight } from "lucide-react";
+import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download } from "lucide-react";
+import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({
   ssr: false,
@@ -127,12 +128,31 @@ function RelatoriosPage() {
 
   if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
 
+  const handleExportPdf = () => {
+    gerarPdfRelatorio({
+      global: globalStats,
+      perPortfolio,
+      ordens,
+      estados,
+      cfgs,
+    });
+  };
+
   return (
     <div className="space-y-5 pb-6">
-      <header>
-        <h1 className="font-display text-[26px] font-medium">Relatórios</h1>
-        <p className="mt-1 text-xs text-[color:var(--fg-muted)]">Análise detalhada, projeções e recomendações automáticas por portfólio.</p>
+      <header className="flex items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-[26px] font-medium">Relatórios</h1>
+          <p className="mt-1 text-xs text-[color:var(--fg-muted)]">Análise detalhada, projeções e recomendações automáticas por portfólio.</p>
+        </div>
+        <button
+          onClick={handleExportPdf}
+          className="flex items-center gap-1.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] px-3 py-2 text-[11px] font-medium hover:bg-[color:var(--surface-muted)]"
+        >
+          <Download size={13} /> Salvar em PDF
+        </button>
       </header>
+
 
       {/* Panorama global */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
