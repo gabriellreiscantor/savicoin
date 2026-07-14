@@ -628,6 +628,7 @@ export async function nativeAdoptOrphan(
       await sb.from("moedas_estado").update({
         ciclo_ativo: true, lado, preco_medio: avgPrice, qtd_total: size,
         so_usadas: 0, grade: null, last_tick_at: new Date().toISOString(),
+        ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
       }).eq("id", moeda.id);
 
       await sb.from("eventos_log").insert({
