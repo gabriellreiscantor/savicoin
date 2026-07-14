@@ -42,22 +42,19 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb
     .from("exchange_credentials")
-    .select("api_key,api_secret,api_passphrase,env,exchange")
+    .select("api_key,api_secret,api_passphrase,env,exchange,dydx_address")
     .eq("id", portfolio.credential_id)
     .maybeSingle();
   if (error || !data) return null;
   const d = data as any;
-  // Bitget é a exchange suportada. Se alguém salvou algo diferente (ex.: bybit legado),
-  // apenas loga — não rebaixa o portfólio pra dry_run (evita ter que re-forçar toda hora).
-  if (d.exchange && d.exchange !== "bitget") {
+  // dYdX é a exchange suportada. Legados (bybit/bitget) rodam em simulação.
+  if (d.exchange && d.exchange !== "dydx") {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial exchange=${d.exchange} não é suportada (só Bitget). Este tick roda em simulação; corrija a credencial.`,
+      mensagem: `credencial exchange=${d.exchange} não é suportada (só dYdX). Este tick roda em simulação; recadastre a credencial.`,
     });
     return null;
   }
-  // Se o portfólio pede mainnet mas a credencial é testnet (ou vice-versa),
-  // só loga e roda simulação neste tick — modo do portfólio fica preservado.
   if (d.env !== portfolio.execucao_modo) {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
@@ -65,19 +62,20 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
     });
     return null;
   }
-  // Bitget exige passphrase; sem ela toda assinatura falha.
-  if (!d.api_passphrase) {
+  // dYdX exige endereço da wallet dono (dydx1...) e chave privada da API Trading Key.
+  if (!d.dydx_address || !d.api_key) {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial Bitget sem passphrase. Recadastre pela tela de Credenciais. Este tick roda em simulação.`,
+      mensagem: `credencial dYdX incompleta (falta endereço dydx1... ou chave privada). Recadastre. Este tick roda em simulação.`,
     });
     return null;
   }
   const creds: BybitCreds = {
     api_key: d.api_key,
-    api_secret: d.api_secret,
-    api_passphrase: d.api_passphrase,
+    api_secret: d.api_secret ?? "",
+    api_passphrase: d.api_passphrase ?? "",
     env: d.env as BybitEnv,
+    dydx_address: d.dydx_address,
   };
   credsCache.set(portfolio.id, { creds, ts: Date.now() });
   return creds;

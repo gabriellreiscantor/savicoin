@@ -10,14 +10,14 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
   ssr: false,
   head: () => ({
     meta: [
-      { title: "Credenciais Bitget · SaviCoin" },
-      { name: "description", content: "Gerencie chaves de API da Bitget por ambiente (demo obrigatório para começar)." },
+      { title: "Credenciais dYdX · SaviCoin" },
+      { name: "description", content: "Gerencie API Trading Keys da dYdX v4 por ambiente (testnet obrigatório para começar)." },
     ],
   }),
   component: CredsPage,
 });
 
-type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; created_at: string };
+type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; dydx_address_masked: string | null; created_at: string };
 type Port = { id: string; nome: string; execucao_modo: string; credential_id: string | null };
 
 function CredsPage() {
@@ -29,9 +29,8 @@ function CredsPage() {
   const [restarting, setRestarting] = useState(false);
   const [label, setLabel] = useState("");
   const [env, setEnv] = useState<"testnet" | "mainnet">("testnet");
-  const [key, setKey] = useState("");
-  const [secret, setSecret] = useState("");
-  const [passphrase, setPassphrase] = useState("");
+  const [address, setAddress] = useState("");
+  const [privKey, setPrivKey] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function load() {
@@ -109,9 +108,14 @@ function CredsPage() {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!label.trim() || !key.trim() || !secret.trim()) return;
-    if (!passphrase.trim()) {
-      toast.error("Passphrase obrigatória (a mesma que você definiu ao criar a chave na Bitget).");
+    if (!label.trim() || !address.trim() || !privKey.trim()) return;
+    if (!address.trim().startsWith("dydx1")) {
+      toast.error("Endereço inválido. Deve começar com dydx1... (é o endereço da sua conta dYdX).");
+      return;
+    }
+    const pkClean = privKey.trim().replace(/^0x/i, "");
+    if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
+      toast.error("Chave privada inválida. Cole os 64 caracteres hex mostrados uma única vez na dYdX (com ou sem 0x).");
       return;
     }
     setSaving(true);
@@ -120,17 +124,18 @@ function CredsPage() {
     const payload: Record<string, unknown> = {
       user_id: u.user.id,
       label: label.trim(),
-      exchange: "bitget",
-      env, // testnet ou mainnet, escolhido no formulário
-      api_key: key.trim(),
-      api_secret: secret.trim(),
-      api_passphrase: passphrase.trim(),
+      exchange: "dydx",
+      env,
+      api_key: `0x${pkClean}`,
+      api_secret: "",
+      api_passphrase: null,
+      dydx_address: address.trim(),
     };
     const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
     setSaving(false);
     if (error) { toast.error(error.message); return; }
-    toast.success(`Credencial ${env} salva. Chave, segredo e passphrase ficam guardados e nunca voltam para o navegador.`);
-    setLabel(""); setKey(""); setSecret(""); setPassphrase(""); setEnv("testnet");
+    toast.success(`Credencial dYdX ${env} salva. Endereço e chave privada guardados — nunca voltam para o navegador.`);
+    setLabel(""); setAddress(""); setPrivKey(""); setEnv("testnet");
     load();
   }
 
@@ -146,7 +151,7 @@ function CredsPage() {
     const desc = linked.length === 0
       ? "Ninguém está usando essa credencial. Vou apagar direto."
       : realOnes.length > 0
-        ? `Atenção: ${realOnes.length} portfólio(s) operam REAL com essa chave (${realOnes.map((p) => p.nome).join(", ")}). Vou desatachar (viram dry_run) e apagar. Posições abertas na Bitget NÃO serão fechadas — se precisar fechar, use "Fechar tudo" no portfólio ANTES.`
+        ? `Atenção: ${realOnes.length} portfólio(s) operam REAL com essa chave (${realOnes.map((p) => p.nome).join(", ")}). Vou desatachar (viram dry_run) e apagar. Posições abertas na dYdX NÃO serão fechadas — se precisar fechar, use "Fechar tudo" no portfólio ANTES.`
         : `${linked.length} portfólio(s) usam essa credencial em dry_run. Vou desatachar e apagar.`;
 
     if (!(await confirm({
@@ -156,9 +161,6 @@ function CredsPage() {
       tone: realOnes.length > 0 ? "danger" : "default",
     }))) return;
 
-    // Apaga via RPC SECURITY DEFINER (a tabela não tem policy de SELECT,
-    // então o DELETE do PostgREST silenciosamente afeta 0 linhas).
-    // A função também desatacha `credential_id` dos portfólios do usuário.
     const { data: ok, error } = await (supabase as any).rpc("delete_my_credential", { p_id: id });
     if (error) { toast.error(`Falha ao apagar: ${error.message}`); return; }
     if (!ok) { toast.error("Nada foi apagado (id inexistente ou não é sua)."); return; }
@@ -169,68 +171,69 @@ function CredsPage() {
   return (
     <div className="space-y-5 pb-10">
       <header>
-        <h1 className="font-display text-[22px] leading-tight">Credenciais Bitget</h1>
+        <h1 className="font-display text-[22px] leading-tight">Credenciais dYdX</h1>
         <p className="mt-1 text-[13px] text-[color:var(--fg-secondary)]">
-          Ligue o app à sua conta Bitget para o motor mandar ordens reais. Toda credencial nova começa em <b>testnet/demo</b>
-          (dinheiro fake). O botão de promover para mainnet aparece na página do portfólio, com confirmação.
+          Ligue o app à sua conta dYdX v4 para o motor mandar ordens on-chain. Toda credencial nova começa em <b>testnet</b>
+          (USDC de faucet). A promoção para mainnet é manual, na página do portfólio.
+        </p>
+        <p className="mt-2 rounded-[8px] border border-amber-400/30 bg-amber-400/5 p-2 text-[11px] text-amber-300">
+          <b>Fase 1 da migração dYdX:</b> preços/mercado do dYdX Indexer já funcionam em dry_run. Abertura/fechamento
+          real na testnet/mainnet será liberado assim que o SDK Cosmos for integrado (fase 2). Até lá, portfolios em
+          testnet/mainnet pausam a moeda com NATIVE_UNIMPLEMENTED — nada é enviado on-chain.
         </p>
       </header>
 
       <section className="rounded-[14px] border border-[#1C2230] bg-[#0E1219] p-4">
-        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar chaves seguras</div>
+        <div className="mb-2 flex items-center gap-2 text-[13px]"><ShieldAlert size={15} className="text-[color:var(--accent-gold)]" /> Como criar uma API Trading Key</div>
         <ol className="list-decimal space-y-1 pl-5 text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
-          <li>Na Bitget, ative <b>Demo Trading</b> no perfil e abra <b>API Management</b> dentro do modo demo.</li>
-          <li>Crie chave <b>System-generated</b>, permissão <b>Futures (Read + Trade)</b>. NUNCA marque <i>Withdraw</i>.</li>
-          <li>Defina uma <b>passphrase</b> forte (você inventa, a Bitget não gera). Anote — ela não aparece de novo.</li>
-          <li>Restrinja por IP se possível. Copie chave, segredo e passphrase e cole abaixo.</li>
+          <li>Na dYdX, conecte sua wallet, abra <b>More → API Trading Keys</b> e clique em <b>Generate New API Key</b>.</li>
+          <li>Copie o <b>API Wallet Address</b> (dydx1...) e a <b>Private Key</b> (hex 0x...) — a chave é mostrada uma única vez.</li>
+          <li>Clique em <b>Authorize API Key</b> para registrar o authenticator on-chain (assinatura da wallet).</li>
+          <li>Cole aqui o <b>seu</b> endereço dydx1... (dono da conta) e a chave privada gerada. A chave só assina ordens — não pode sacar.</li>
         </ol>
       </section>
 
       <form onSubmit={save} className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
-        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial Bitget</div>
+        <div className="mb-3 flex items-center gap-2 text-[13px]"><KeyRound size={15} /> Nova credencial dYdX</div>
         <div className="grid gap-3">
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Ambiente</span>
             <div className="flex gap-2">
               <button type="button" onClick={() => setEnv("testnet")}
                 className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "testnet" ? "border-emerald-400 bg-emerald-400/10 text-emerald-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
-                Testnet / Demo (dinheiro fake)
+                Testnet (USDC de faucet)
               </button>
               <button type="button" onClick={() => setEnv("mainnet")}
                 className={`flex-1 rounded-[8px] border px-3 py-2 text-[12px] ${env === "mainnet" ? "border-amber-400 bg-amber-400/10 text-amber-300" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
-                Mainnet (dinheiro real)
+                Mainnet (USDC real)
               </button>
             </div>
-            <span className="text-[11px] text-[#8A8F9E]">Testnet usa a conta Demo Trading da Bitget. Mainnet opera com saldo real.</span>
+            <span className="text-[11px] text-[#8A8F9E]">Testnet: dydx-testnet-4. Mainnet: dYdX Chain.</span>
           </label>
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Apelido</span>
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: Bitget Demo" : "Ex: Bitget Real"}
+            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={env === "testnet" ? "Ex: dYdX Testnet" : "Ex: dYdX Main"}
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[13px]" />
             <span className="text-[11px] text-[#8A8F9E]">Só serve para você reconhecer.</span>
           </label>
           <label className="grid gap-1">
-            <span className="text-[11px] text-[color:var(--fg-secondary)]">API key</span>
-            <input value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off"
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Seu endereço dYdX (dono da conta)</span>
+            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" placeholder="dydx1..."
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
+            <span className="text-[11px] text-[#8A8F9E]">É o endereço da sua wallet (canto superior direito na dYdX), não o "API Wallet Address" da chave.</span>
           </label>
           <label className="grid gap-1">
-            <span className="text-[11px] text-[color:var(--fg-secondary)]">API secret</span>
-            <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="new-password"
+            <span className="text-[11px] text-[color:var(--fg-secondary)]">Chave privada da API Trading Key</span>
+            <input type="password" value={privKey} onChange={(e) => setPrivKey(e.target.value)} autoComplete="new-password" placeholder="0x…64 hex…"
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
-            <span className="text-[11px] text-[#8A8F9E]">Depois de salvar, nem você consegue ler pelo app. Guarde num gerenciador de senhas.</span>
-          </label>
-          <label className="grid gap-1">
-            <span className="text-[11px] text-[color:var(--fg-secondary)]">API passphrase</span>
-            <input type="password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoComplete="new-password"
-              className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
-            <span className="text-[11px] text-[#8A8F9E]">Frase que você definiu ao criar a chave na Bitget. Sem ela, todas as chamadas assinadas falham.</span>
+            <span className="text-[11px] text-[#8A8F9E]">64 caracteres hex, com ou sem 0x. A dYdX mostra uma única vez ao gerar — guarde num password manager também.</span>
           </label>
           <button disabled={saving} className="rounded-[8px] bg-[color:var(--accent-gold)] px-4 py-2 text-[13px] font-medium text-black disabled:opacity-60">
             {saving ? "Salvando…" : "Salvar credencial"}
           </button>
         </div>
       </form>
+
 
       {items.length > 0 && ports.length > 0 && (
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
@@ -319,7 +322,7 @@ function CredsPage() {
         <section className="rounded-[14px] border border-emerald-400/30 bg-emerald-400/5 p-4">
           <div className="mb-2 flex items-center gap-2 text-[13px] text-emerald-300"><Repeat2 size={15} /> Promover pra testnet em massa</div>
           <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
-            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b> e começam a mandar ordens de verdade na conta demo da Bitget. Mainnet continua manual, um por um.
+            Portfólios em <b>dry_run</b> com credencial atrelada passam pra <b>testnet</b>. Enquanto a fase 2 da migração dYdX não estiver pronta, ordens on-chain ficam bloqueadas — moedas pausam com NATIVE_UNIMPLEMENTED. Mainnet continua manual, um por um.
           </p>
           <div className="flex gap-2">
             <button
@@ -361,6 +364,7 @@ function CredsPage() {
                 <div className="text-[11px] text-[color:var(--fg-secondary)]">
                   {c.exchange} · <span className={c.env === "testnet" ? "text-emerald-400" : "text-amber-400"}>{c.env}</span>
                   {" · "}<span className="font-mono">{c.api_key_masked}</span>
+                  {c.dydx_address_masked ? <> · <span className="font-mono">{c.dydx_address_masked}</span></> : null}
                 </div>
               </div>
               <button onClick={() => remove(c.id)} className="rounded-[8px] border border-[color:var(--border)] p-2 text-[color:var(--fg-secondary)] hover:text-red-400">
