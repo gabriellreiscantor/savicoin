@@ -109,6 +109,12 @@ function DashboardPage() {
   const realIds = useMemo(() => new Set(realItems.map((p) => p.id)), [realItems]);
   const testnetIds = useMemo(() => new Set(testnetItems.map((p) => p.id)), [testnetItems]);
   const dryRunIds = useMemo(() => new Set(dryRunItems.map((p) => p.id)), [dryRunItems]);
+  const fakeIds = useMemo(() => new Set(fakeItems.map((p) => p.id)), [fakeItems]);
+  const hitRateFake = useMemo(() => {
+    const closed = ordens.filter((o) => fakeIds.has(o.portfolio_id) && (o.tipo === "tp" || o.tipo === "stop"));
+    const tps = closed.filter((o) => o.tipo === "tp").length;
+    return { pct: closed.length > 0 ? (tps / closed.length) * 100 : null, tps, total: closed.length };
+  }, [ordens, fakeIds]);
 
   const sumCapital = (list: Portfolio[]) => list.reduce((a, p) => a + Number(p.capital_usd), 0);
   const sumPnl = (list: Portfolio[]) => list.reduce((a, p) => a + Number(p.lucro_acumulado), 0);
