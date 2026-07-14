@@ -315,21 +315,39 @@ function RelatoriosPage() {
         </section>
       </div>
 
+      {/* Realizado × Não-realizado — Global */}
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
+        <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
+          <Wallet size={12} /> realizado × não-realizado (global)
+          <InfoTip text="Realizado = posições fechadas (dinheiro no bolso). Não-realizado = mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo." />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-3">
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">realizado</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalRealized)}`}>{globalRealized >= 0 ? "+" : ""}{formatUsd(globalRealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">no bolso</div>
+          </div>
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">não-realizado</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalUnrealized)}`}>{globalUnrealized >= 0 ? "+" : ""}{formatUsd(globalUnrealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">no papel · posições abertas</div>
+          </div>
+          <div>
+            <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+            <div className={`mono mt-0.5 text-[18px] font-medium ${pnlColor(globalRealized + globalUnrealized)}`}>{(globalRealized + globalUnrealized) >= 0 ? "+" : ""}{formatUsd(globalRealized + globalUnrealized)}</div>
+            <div className="text-[9px] text-[color:var(--fg-muted)] mt-0.5">se fechasse tudo agora</div>
+          </div>
+        </div>
+      </section>
+
       {/* Meta info e status de dados */}
       <section className="rounded-[14px] border border-dashed border-[color:var(--border)] p-3 flex flex-wrap gap-4 items-center justify-between">
         <div className="text-[10px] text-[color:var(--fg-muted)] flex items-center gap-2">
           <Activity size={12} /> 
-          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações analisadas em média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
-        </div>
-        <div className="flex gap-2">
-          <div className="flex items-center gap-1 text-[9px] text-[color:var(--profit)] bg-[color:var(--profit)]/5 px-2 py-0.5 rounded-full border border-[color:var(--profit)]/20">
-            Realizado: {formatUsd(perPortfolio.reduce((a, b) => a + b.realizado, 0))}
-          </div>
-          <div className="flex items-center gap-1 text-[9px] text-[color:var(--fg-muted)] bg-[color:var(--surface-muted)] px-2 py-0.5 rounded-full border border-[color:var(--border)]">
-            Amostra: {perPortfolio[0]?.dias > 30 ? "Mercado variado" : "Mercado recente"}
-          </div>
+          <span>Status dos Dados: <b>{closedOrdersCount}</b> operações fechadas (realizadas) · <b>{perPortfolio.reduce((a,r)=>a+r.abertas,0)}</b> posições abertas · média <b>{perPortfolio[0]?.dias.toFixed(0) || 0}</b> dias.</span>
         </div>
       </section>
+
 
       {/* Panorama global */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
