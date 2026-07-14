@@ -259,6 +259,7 @@ export type Database = {
       moedas_estado: {
         Row: {
           ciclo_ativo: boolean
+          ciclo_iniciado_em: string | null
           ciclos: number
           erro: string | null
           first_order: boolean
@@ -279,11 +280,13 @@ export type Database = {
           reconcile_status: string | null
           recuperacao_ativa: boolean
           so_usadas: number
+          stale_alerted: boolean
           stops: number
           symbol: string
         }
         Insert: {
           ciclo_ativo?: boolean
+          ciclo_iniciado_em?: string | null
           ciclos?: number
           erro?: string | null
           first_order?: boolean
@@ -304,11 +307,13 @@ export type Database = {
           reconcile_status?: string | null
           recuperacao_ativa?: boolean
           so_usadas?: number
+          stale_alerted?: boolean
           stops?: number
           symbol: string
         }
         Update: {
           ciclo_ativo?: boolean
+          ciclo_iniciado_em?: string | null
           ciclos?: number
           erro?: string | null
           first_order?: boolean
@@ -329,6 +334,7 @@ export type Database = {
           reconcile_status?: string | null
           recuperacao_ativa?: boolean
           so_usadas?: number
+          stale_alerted?: boolean
           stops?: number
           symbol?: string
         }
@@ -399,6 +405,7 @@ export type Database = {
           dia_atual: string
           dry_run: boolean
           equity_guard_cut_loss_usd: number | null
+          equity_peak_usd: number | null
           exchange: string
           execucao_modo: string
           filtro_tendencia_ativo: boolean
@@ -408,6 +415,7 @@ export type Database = {
           kill_switch: boolean
           lucro_acumulado: number
           lucro_protegido_usd: number
+          market_circuit_paused_at: string | null
           max_so_override: number | null
           modo: string
           nome: string
@@ -422,7 +430,9 @@ export type Database = {
           taxas_acumuladas_usd: number
           tick_lock_at: string | null
           tp_pct_override: number | null
+          trailing_dd_pct: number
           user_id: string
+          watchdog_tripped_at: string | null
         }
         Insert: {
           ativo?: boolean
@@ -433,6 +443,7 @@ export type Database = {
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
+          equity_peak_usd?: number | null
           exchange?: string
           execucao_modo?: string
           filtro_tendencia_ativo?: boolean
@@ -442,6 +453,7 @@ export type Database = {
           kill_switch?: boolean
           lucro_acumulado?: number
           lucro_protegido_usd?: number
+          market_circuit_paused_at?: string | null
           max_so_override?: number | null
           modo: string
           nome: string
@@ -456,7 +468,9 @@ export type Database = {
           taxas_acumuladas_usd?: number
           tick_lock_at?: string | null
           tp_pct_override?: number | null
+          trailing_dd_pct?: number
           user_id: string
+          watchdog_tripped_at?: string | null
         }
         Update: {
           ativo?: boolean
@@ -467,6 +481,7 @@ export type Database = {
           dia_atual?: string
           dry_run?: boolean
           equity_guard_cut_loss_usd?: number | null
+          equity_peak_usd?: number | null
           exchange?: string
           execucao_modo?: string
           filtro_tendencia_ativo?: boolean
@@ -476,6 +491,7 @@ export type Database = {
           kill_switch?: boolean
           lucro_acumulado?: number
           lucro_protegido_usd?: number
+          market_circuit_paused_at?: string | null
           max_so_override?: number | null
           modo?: string
           nome?: string
@@ -490,7 +506,9 @@ export type Database = {
           taxas_acumuladas_usd?: number
           tick_lock_at?: string | null
           tp_pct_override?: number | null
+          trailing_dd_pct?: number
           user_id?: string
+          watchdog_tripped_at?: string | null
         }
         Relationships: [
           {
@@ -679,6 +697,7 @@ export type Database = {
         Returns: string
       }
       delete_my_credential: { Args: { p_id: string }; Returns: boolean }
+      engine_watchdog_check: { Args: never; Returns: undefined }
       list_my_credentials: {
         Args: never
         Returns: {
