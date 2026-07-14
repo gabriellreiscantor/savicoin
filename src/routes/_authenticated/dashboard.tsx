@@ -120,6 +120,19 @@ function DashboardPage() {
   const pnlTestnet = useMemo(() => sumPnl(testnetItems), [testnetItems]);
   const pnlDryRun = useMemo(() => sumPnl(dryRunItems), [dryRunItems]);
   const pnlTotal = pnlReal + pnlTestnet + pnlDryRun;
+  // Unrealized (mark-to-market) somado por bucket.
+  const sumUnr = (ids: Set<string>) => Object.entries(unrealizedByPortfolio)
+    .filter(([id]) => ids.has(id))
+    .reduce((a, [, v]) => a + v.pnl, 0);
+  const abertasFor = (ids: Set<string>) => Object.entries(unrealizedByPortfolio)
+    .filter(([id]) => ids.has(id))
+    .reduce((a, [, v]) => a + v.abertas, 0);
+  const unrealReal = useMemo(() => sumUnr(realIds), [unrealizedByPortfolio, realIds]);
+  const unrealTestnet = useMemo(() => sumUnr(testnetIds), [unrealizedByPortfolio, testnetIds]);
+  const unrealDryRun = useMemo(() => sumUnr(dryRunIds), [unrealizedByPortfolio, dryRunIds]);
+  const abertasReal = useMemo(() => abertasFor(realIds), [unrealizedByPortfolio, realIds]);
+  const abertasFake = useMemo(() => abertasFor(testnetIds) + abertasFor(dryRunIds), [unrealizedByPortfolio, testnetIds, dryRunIds]);
+
   const todayIso = new Date().toISOString().slice(0, 10);
   const dayPnlFor = (ids: Set<string>) =>
     ordens.filter((o) => ids.has(o.portfolio_id) && o.created_at.slice(0, 10) === todayIso && o.pnl_usd != null)
