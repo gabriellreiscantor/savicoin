@@ -142,36 +142,36 @@ export type Database = {
           api_passphrase: string | null
           api_secret: string | null
           created_at: string
-          dydx_address: string | null
           env: string
           exchange: string
           id: string
           label: string
           user_id: string
+          wallet_address: string | null
         }
         Insert: {
           api_key: string
           api_passphrase?: string | null
           api_secret?: string | null
           created_at?: string
-          dydx_address?: string | null
           env?: string
           exchange?: string
           id?: string
           label: string
           user_id: string
+          wallet_address?: string | null
         }
         Update: {
           api_key?: string
           api_passphrase?: string | null
           api_secret?: string | null
           created_at?: string
-          dydx_address?: string | null
           env?: string
           exchange?: string
           id?: string
           label?: string
           user_id?: string
+          wallet_address?: string | null
         }
         Relationships: []
       }
@@ -678,12 +678,12 @@ export type Database = {
         Returns: {
           api_key_masked: string
           created_at: string
-          dydx_address_masked: string
           env: string
           exchange: string
           has_passphrase: boolean
           id: string
           label: string
+          wallet_address_masked: string
         }[]
       }
       release_lock_portfolio: { Args: { p_id: string }; Returns: undefined }
