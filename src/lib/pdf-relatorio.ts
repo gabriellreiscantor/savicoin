@@ -17,6 +17,11 @@ export type PdfInput = {
     grossW: number; grossL: number; util: number; dailyAvg: number;
     roi: number; roiAnual: number; abertas: number; pausadas: number;
     moedas: number; recs: Rec[];
+    ajustado: number; realizado: number; dias: number;
+  }>;
+  statsPorEstrategia: Array<{
+    key: string; label: string; pnl: number; winRate: number; 
+    expectancy: number; avgRisk: number; ciclos: number;
   }>;
   ordens: Array<{ id: string; portfolio_id: string; pnl_usd: number | null; created_at: string; tipo: string; symbol: string }>;
   estados: Array<{ portfolio_id: string; symbol: string; pausada: boolean; erro: string | null; ciclo_ativo: boolean }>;
