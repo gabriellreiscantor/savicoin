@@ -125,10 +125,51 @@ function RelatoriosPage() {
       return {
         p, total: closed.length, wins: wins.length, losses: losses.length, winRate, pf,
         grossW, grossL, util, dailyAvg, roi, roiAnual, abertas, pausadas: pausadas.length,
-        moedas: cfgList.length, recs,
+        moedas: cfgList.length, recs, pior,
+        ajustado: pior > 0 ? Number(p.lucro_acumulado) / (pior / Number(p.capital_usd)) : 0,
+        realizado: closed.reduce((a, o) => a + Number(o.pnl_usd), 0),
+        dias: days,
       };
-    });
+    }).sort((a, b) => b.ajustado - a.ajustado);
   }, [portfolios, ordens, estados, cfgs, estrategias]);
+
+  const statsPorEstrategia = useMemo(() => {
+    const map: Record<string, any> = {};
+    for (const p of perPortfolio) {
+      const pCfgs = cfgs[p.p.id] ?? [];
+      for (const c of pCfgs) {
+        const estKey = c.estrategia;
+        const est = estrategias[estKey];
+        if (!est) continue;
+        const s = (map[estKey] ||= { 
+          key: estKey, label: est.label || estKey, pnl: 0, ciclos: 0, wins: 0, losses: 0, riskSum: 0, portCount: 0 
+        });
+        
+        // Ordens desta moeda neste portfolio
+        const os = ordens.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
+        const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+        
+        s.pnl += closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
+        s.ciclos += closed.length;
+        s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
+        s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
+        
+        const piorMoeda = orcamentoMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
+        s.portCount++;
+      }
+    }
+    return Object.values(map).map(s => {
+      const wr = s.ciclos ? (s.wins / s.ciclos) * 100 : 0;
+      const avgWin = s.wins ? (s.pnl / s.wins) : 0; // Simplificado
+      return {
+        ...s,
+        winRate: wr,
+        avgRisk: s.portCount ? s.riskSum / s.portCount : 0,
+        expectancy: s.ciclos ? s.pnl / s.ciclos : 0
+      };
+    }).sort((a, b) => b.pnl - a.pnl);
+  }, [perPortfolio, cfgs, estrategias, ordens]);
 
   if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
 
