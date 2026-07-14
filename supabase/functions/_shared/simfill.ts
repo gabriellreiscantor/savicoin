@@ -67,10 +67,9 @@ export function simulateFills(
   return { fired, lastClose };
 }
 
-// Taxas (Bybit VIP0 linear perps): maker 0.02%, taker 0.055%.
-// Base/close a mercado (taker), TP/safety (maker, pois enviados como Limit).
-// Stop nativo/emergency = taker.
-export const FEE = { maker: 0.0002, taker: 0.00055 };
+// Taxas dYdX v4 perpetual (VIP0 aprox): maker 0.02%, taker 0.05%.
+// Base/close a mercado (taker), TP/safety como Limit (maker).
+export const FEE = { maker: 0.0002, taker: 0.0005 };
 
 export function feeUsd(notional: number, kind: "taker" | "maker"): number {
   return notional * (kind === "taker" ? FEE.taker : FEE.maker);
