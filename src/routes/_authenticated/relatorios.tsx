@@ -90,7 +90,7 @@ function RelatoriosPage() {
     const grossWin = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
     const grossLoss = Math.abs(losses.reduce((a, o) => a + Number(o.pnl_usd), 0));
     const now = Date.now();
-    const last7d = ordens.filter((o) => o.pnl_usd != null && now - new Date(o.created_at).getTime() < 7 * 86400000);
+    const last7d = ordensView.filter((o) => o.pnl_usd != null && now - new Date(o.created_at).getTime() < 7 * 86400000);
     const pnl7d = last7d.reduce((a, o) => a + Number(o.pnl_usd), 0);
     const dailyAvg = pnl7d / 7;
     return {
@@ -104,11 +104,11 @@ function RelatoriosPage() {
       proj30: dailyAvg * 30,
       proj365: dailyAvg * 365,
     };
-  }, [ordens]);
+  }, [ordensView]);
 
   const perPortfolio = useMemo(() => {
-    return portfolios.map((p) => {
-      const os = ordens.filter((o) => o.portfolio_id === p.id);
+    return portfoliosView.map((p) => {
+      const os = ordensView.filter((o) => o.portfolio_id === p.id);
       const closed = os.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
       const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
       const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
