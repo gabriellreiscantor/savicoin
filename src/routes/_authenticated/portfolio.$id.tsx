@@ -13,6 +13,7 @@ import { minOrderFor } from "@/lib/validators";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw, Plus } from "lucide-react";
+import { ResumeSafetyDialog } from "@/components/ResumeSafetyDialog";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -33,6 +34,7 @@ function PortfolioPage() {
   const [configs, setConfigs] = useState<Record<string, any>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [ordensCal, setOrdensCal] = useState<{ created_at: string; pnl_usd: number | null }[]>([]);
+  const [resumeOpen, setResumeOpen] = useState(false);
 
   async function load() {
     const sinceCal = new Date(); sinceCal.setDate(sinceCal.getDate() - 90);
@@ -120,13 +122,22 @@ function PortfolioPage() {
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
-    if (!(await confirm({
-      title: "Retomar o portfólio?",
-      description: "Isso desliga o kill switch e re-arma o Equity Guard.",
-      confirmText: "Retomar",
-    }))) return;
-    try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
-    catch (e: any) { toast.error(e.message); }
+    // Antes de mostrar o dialog de análise, garante que o kill_switch pode ser desligado.
+    setResumeOpen(true);
+  }
+  async function confirmRetomar() {
+    try {
+      await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id });
+      toast.success("Portfólio retomado");
+      setResumeOpen(false);
+    } catch (e: any) { toast.error(e.message); }
+  }
+  async function closeAllFromDialog() {
+    try {
+      await callEdge("close-all", { portfolio_id: id });
+      toast.success("Posições fechadas. Retome quando quiser — sem exposição pendente.");
+      setResumeOpen(false);
+    } catch (e: any) { toast.error(e.message); }
   }
   async function toggleTrendFilter(v: boolean) {
     const { error } = await supabase.from("portfolios").update({ filtro_tendencia_ativo: v }).eq("id", id);
@@ -164,11 +175,32 @@ function PortfolioPage() {
   const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
   const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
 
+  // Posições abertas expostas ao diálogo de análise pré-retomar.
+  const openPositions = moedas
+    .filter((m: any) => m.ciclo_ativo && m.preco_medio && m.qtd_total)
+    .map((m: any) => ({
+      symbol: m.symbol,
+      lado: (m.lado ?? m.lado_hint) as "long" | "short",
+      preco_medio: Number(m.preco_medio),
+      qtd_total: Number(m.qtd_total),
+      so_usadas: Number(m.so_usadas ?? 0),
+      stop_loss_pct: Number(p.stop_loss_pct ?? 7),
+      alavancagem: Number(configs[m.symbol]?.alavancagem ?? 1),
+    }));
+
   return (
     <div className="space-y-5">
+      <ResumeSafetyDialog
+        open={resumeOpen}
+        onClose={() => setResumeOpen(false)}
+        onConfirm={confirmRetomar}
+        onCloseAll={closeAllFromDialog}
+        positions={openPositions}
+      />
       <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
         <ChevronLeft size={14} /> dashboard
       </button>
+
 
       {/* Header card */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
