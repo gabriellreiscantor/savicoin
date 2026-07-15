@@ -15,7 +15,8 @@ function aggregate(ordens: OrdemLike[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const o of ordens) {
     if (o.pnl_usd == null) continue;
-    const k = String(o.created_at).slice(0, 10);
+    // Bucket por dia LOCAL (Cuiabá, UTC-4). Se slicássemos a string ISO, ordens noturnas cairiam no dia seguinte em UTC.
+    const k = dayKey(new Date(o.created_at));
     out[k] = (out[k] ?? 0) + Number(o.pnl_usd);
   }
   return out;
