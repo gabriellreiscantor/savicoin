@@ -242,20 +242,79 @@ function IncidentesPage() {
   );
 }
 
+// Contexto rico carregado quando o card é aberto — ordens da janela ±30min,
+// eventos_log em ±10min, snapshot da config do portfólio.
+type Contexto = {
+  ordensJanela: Ordem[];
+  eventos: Array<{ id: string; nivel: string; mensagem: string; created_at: string }>;
+  portfolioSnap: null | {
+    modo: string; hedge_mode: boolean; stop_loss_pct: number; capital_usd: number;
+    kill_switch: boolean; perda_dia: number; perda_maxima_dia_usd: number;
+    max_so_override: number | null; tp_pct_override: number | null; base_pct_override: number | null;
+  };
+};
+
 function IncidenteCard({ inc }: { inc: Incidente }) {
   const [aberto, setAberto] = useState(false);
+  const [ctx, setCtx] = useState<Contexto | null>(null);
+  const [loadingCtx, setLoadingCtx] = useState(false);
   const { hora, data, utc } = toCuiaba(inc.ts);
   const motivo = motivoIncidente(inc);
   const Icon = motivo.icon === "up" ? TrendingUp : motivo.icon === "down" ? TrendingDown : AlertTriangle;
   const iconColor =
     motivo.icon === "up" ? "text-[color:var(--loss)]" : motivo.icon === "down" ? "text-[color:var(--loss)]" : "text-[color:var(--accent-gold)]";
 
+  async function carregarContexto() {
+    if (ctx || loadingCtx) return;
+    setLoadingCtx(true);
+    const t0 = new Date(inc.ts).getTime();
+    const janelaInicio = new Date(t0 - 30 * 60 * 1000).toISOString();
+    const janelaFim = new Date(t0 + 5 * 60 * 1000).toISOString();
+    const eventosInicio = new Date(t0 - 10 * 60 * 1000).toISOString();
+    const eventosFim = new Date(t0 + 10 * 60 * 1000).toISOString();
+
+    const [{ data: od }, { data: ev }, { data: pd }] = await Promise.all([
+      supabase
+        .from("ordens_log")
+        .select("id, portfolio_id, symbol, lado, tipo, preco, pnl_usd, created_at")
+        .eq("portfolio_id", inc.portfolio_id)
+        .in("symbol", inc.ordens.map((o) => o.symbol))
+        .gte("created_at", janelaInicio)
+        .lte("created_at", janelaFim)
+        .order("created_at", { ascending: true })
+        .limit(500),
+      supabase
+        .from("eventos_log")
+        .select("id, nivel, mensagem, created_at")
+        .eq("portfolio_id", inc.portfolio_id)
+        .gte("created_at", eventosInicio)
+        .lte("created_at", eventosFim)
+        .order("created_at", { ascending: true })
+        .limit(50),
+      supabase
+        .from("portfolios")
+        .select("modo, hedge_mode, stop_loss_pct, capital_usd, kill_switch, perda_dia, perda_maxima_dia_usd, max_so_override, tp_pct_override, base_pct_override")
+        .eq("id", inc.portfolio_id)
+        .maybeSingle(),
+    ]);
+
+    setCtx({
+      ordensJanela: (od ?? []) as Ordem[],
+      eventos: (ev ?? []) as any[],
+      portfolioSnap: pd as any,
+    });
+    setLoadingCtx(false);
+  }
+
+  function toggle() {
+    const proximo = !aberto;
+    setAberto(proximo);
+    if (proximo) carregarContexto();
+  }
+
   return (
     <div className="overflow-hidden rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)]">
-      <button
-        onClick={() => setAberto((v) => !v)}
-        className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-[color:var(--background)]/40"
-      >
+      <button onClick={toggle} className="flex w-full items-center gap-3 p-3 text-left transition hover:bg-[color:var(--background)]/40">
         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--background)] ${iconColor}`}>
           <Icon size={18} />
         </div>
@@ -276,10 +335,7 @@ function IncidenteCard({ inc }: { inc: Incidente }) {
         </div>
         <div className="text-right">
           <div className={`font-display text-base ${pnlColor(inc.pnl_total)}`}>{formatUsd(inc.pnl_total)}</div>
-          <ChevronRight
-            size={14}
-            className={`ml-auto text-[color:var(--fg-secondary)] transition ${aberto ? "rotate-90" : ""}`}
-          />
+          <ChevronRight size={14} className={`ml-auto text-[color:var(--fg-secondary)] transition ${aberto ? "rotate-90" : ""}`} />
         </div>
       </button>
 
@@ -298,23 +354,141 @@ function IncidenteCard({ inc }: { inc: Incidente }) {
             </div>
           </div>
 
-          <div className="caps mb-1.5 text-[9px] text-[color:var(--fg-secondary)]">detalhes por moeda</div>
-          <div className="space-y-1">
-            {inc.ordens.map((o) => (
-              <div key={o.id} className="flex items-center justify-between rounded-lg bg-[color:var(--card)] px-2.5 py-1.5 text-[12px]">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-[color:var(--foreground)]">{o.symbol.replace("USDT", "")}</span>
-                  <span className={`caps text-[9px] ${o.lado === "long" ? "text-[color:var(--info)]" : "text-[color:var(--accent-gold)]"}`}>
-                    {o.lado}
-                  </span>
-                  <span className="text-[10px] text-[color:var(--fg-secondary)]">@ {Number(o.preco).toLocaleString("en-US", { maximumFractionDigits: 6 })}</span>
+          {/* Análise por moeda: entrada do ciclo, preço médio, movimento, SOs fired */}
+          <div className="caps mb-1.5 text-[9px] text-[color:var(--fg-secondary)]">anatomia por moeda</div>
+          <div className="mb-3 space-y-1.5">
+            {inc.ordens.map((o) => {
+              const historico = ctx?.ordensJanela.filter((x) => x.symbol === o.symbol && x.lado === o.lado && new Date(x.created_at).getTime() <= new Date(o.created_at).getTime()) ?? [];
+              const opens = historico.filter((x) => x.tipo === "add_first" || x.tipo === "open" || x.tipo === "start");
+              const safeties = historico.filter((x) => x.tipo === "safety" || x.tipo === "so" || x.tipo === "add");
+              const cicloInicio = opens[0]?.created_at;
+              const precoAbertura = Number(opens[0]?.preco ?? o.preco);
+              const stopPreco = Number(o.preco);
+              const moveContraPct = precoAbertura > 0 ? ((stopPreco - precoAbertura) / precoAbertura) * 100 : 0;
+              const duracaoMin = cicloInicio ? Math.round((new Date(o.created_at).getTime() - new Date(cicloInicio).getTime()) / 60000) : null;
+              return (
+                <div key={o.id} className="rounded-lg bg-[color:var(--card)] p-2.5">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-[color:var(--foreground)]">{o.symbol.replace("USDT", "")}</span>
+                      <span className={`caps text-[9px] ${o.lado === "long" ? "text-[color:var(--info)]" : "text-[color:var(--accent-gold)]"}`}>{o.lado}</span>
+                    </div>
+                    <span className={`font-mono text-[12px] ${pnlColor(o.pnl_usd)}`}>{formatUsd(o.pnl_usd)}</span>
+                  </div>
+                  <div className="mt-1 grid grid-cols-2 gap-x-2 gap-y-0.5 text-[10px] text-[color:var(--fg-secondary)] sm:grid-cols-4">
+                    <span>abriu <span className="font-mono text-[color:var(--foreground)]/80">{precoAbertura ? precoAbertura.toLocaleString("en-US", { maximumFractionDigits: 6 }) : "?"}</span></span>
+                    <span>estopou <span className="font-mono text-[color:var(--foreground)]/80">{stopPreco.toLocaleString("en-US", { maximumFractionDigits: 6 })}</span></span>
+                    <span>movimento <span className={`font-mono ${moveContraPct >= 0 ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}>{moveContraPct >= 0 ? "+" : ""}{moveContraPct.toFixed(2)}%</span></span>
+                    <span>duração {duracaoMin != null ? `${duracaoMin} min` : "—"}</span>
+                    <span>safeties {safeties.length}</span>
+                  </div>
                 </div>
-                <span className={`font-mono text-[12px] ${pnlColor(o.pnl_usd)}`}>{formatUsd(o.pnl_usd)}</span>
+              );
+            })}
+          </div>
+
+          {/* Timeline detalhada dos ticks anteriores */}
+          {loadingCtx && (
+            <div className="rounded-lg bg-[color:var(--card)] p-3 text-center text-[11px] text-[color:var(--fg-secondary)]">carregando timeline…</div>
+          )}
+          {ctx && ctx.ordensJanela.length > 0 && (
+            <>
+              <div className="caps mb-1.5 text-[9px] text-[color:var(--fg-secondary)]">linha do tempo (30 min antes → 5 min depois)</div>
+              <div className="mb-3 max-h-52 overflow-y-auto rounded-lg bg-[color:var(--card)] p-2">
+                {ctx.ordensJanela.map((x) => {
+                  const dt = toCuiaba(x.created_at);
+                  const delta = Math.round((new Date(x.created_at).getTime() - new Date(inc.ts).getTime()) / 60000);
+                  const tipoIcon = x.tipo === "stop" ? "🔴" : x.tipo === "tp" ? "🟢" : x.tipo === "safety" || x.tipo === "add" || x.tipo === "so" ? "🟡" : "⚪";
+                  return (
+                    <div key={x.id} className="flex items-center gap-2 py-0.5 text-[11px]">
+                      <span className="w-14 shrink-0 font-mono text-[color:var(--fg-muted)]">{dt.hora}</span>
+                      <span className="w-10 shrink-0 text-right font-mono text-[color:var(--fg-muted)]">{delta > 0 ? "+" : ""}{delta}m</span>
+                      <span className="w-4 shrink-0">{tipoIcon}</span>
+                      <span className="w-16 shrink-0 text-[color:var(--foreground)]">{x.symbol.replace("USDT", "")}</span>
+                      <span className={`w-10 shrink-0 caps text-[9px] ${x.lado === "long" ? "text-[color:var(--info)]" : "text-[color:var(--accent-gold)]"}`}>{x.lado ?? ""}</span>
+                      <span className="w-16 shrink-0 text-[color:var(--fg-secondary)]">{x.tipo}</span>
+                      <span className="flex-1 truncate font-mono text-[10px] text-[color:var(--fg-muted)]">@ {Number(x.preco).toLocaleString("en-US", { maximumFractionDigits: 6 })}</span>
+                      {x.pnl_usd != null && <span className={`shrink-0 font-mono text-[10px] ${pnlColor(x.pnl_usd)}`}>{formatUsd(x.pnl_usd)}</span>}
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            </>
+          )}
+
+          {/* Snapshot da config vigente */}
+          {ctx?.portfolioSnap && (
+            <>
+              <div className="caps mb-1.5 text-[9px] text-[color:var(--fg-secondary)]">estado do portfólio no momento</div>
+              <div className="mb-3 grid grid-cols-2 gap-2 rounded-lg bg-[color:var(--card)] p-2 text-[11px] sm:grid-cols-4">
+                <div><span className="text-[color:var(--fg-muted)]">modo</span> <span className="text-[color:var(--foreground)]">{ctx.portfolioSnap.modo}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">hedge</span> <span className="text-[color:var(--foreground)]">{ctx.portfolioSnap.hedge_mode ? "sim" : "não"}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">stop</span> <span className="text-[color:var(--foreground)]">{Number(ctx.portfolioSnap.stop_loss_pct).toFixed(2)}%</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">capital</span> <span className="text-[color:var(--foreground)]">{formatUsd(ctx.portfolioSnap.capital_usd)}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">perda dia</span> <span className={pnlColor(-Math.abs(Number(ctx.portfolioSnap.perda_dia)))}>{formatUsd(-Math.abs(Number(ctx.portfolioSnap.perda_dia)))}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">limite dia</span> <span className="text-[color:var(--foreground)]">{formatUsd(-Math.abs(Number(ctx.portfolioSnap.perda_maxima_dia_usd)))}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">kill switch</span> <span className={ctx.portfolioSnap.kill_switch ? "text-[color:var(--loss)]" : "text-[color:var(--profit)]"}>{ctx.portfolioSnap.kill_switch ? "ATIVO" : "off"}</span></div>
+                <div><span className="text-[color:var(--fg-muted)]">max SO</span> <span className="text-[color:var(--foreground)]">{ctx.portfolioSnap.max_so_override ?? "padrão"}</span></div>
+              </div>
+            </>
+          )}
+
+          {/* Eventos relacionados */}
+          {ctx && ctx.eventos.length > 0 && (
+            <>
+              <div className="caps mb-1.5 text-[9px] text-[color:var(--fg-secondary)]">eventos do sistema (±10 min)</div>
+              <div className="mb-3 space-y-0.5 rounded-lg bg-[color:var(--card)] p-2">
+                {ctx.eventos.map((e) => {
+                  const dt = toCuiaba(e.created_at);
+                  const cor = e.nivel === "error" ? "text-[color:var(--loss)]" : e.nivel === "warn" ? "text-[color:var(--accent-gold)]" : "text-[color:var(--fg-secondary)]";
+                  return (
+                    <div key={e.id} className="flex gap-2 text-[11px]">
+                      <span className="w-14 shrink-0 font-mono text-[color:var(--fg-muted)]">{dt.hora}</span>
+                      <span className={`w-12 shrink-0 caps text-[9px] ${cor}`}>{e.nivel}</span>
+                      <span className="flex-1 text-[color:var(--foreground)]/80">{e.mensagem}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {/* Prevenção */}
+          <div className="rounded-lg border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold)]/5 p-3">
+            <div className="mb-1 flex items-center gap-1.5 text-[11px] font-medium text-[color:var(--accent-gold)]">
+              <Zap size={12} /> pra próxima vez
+            </div>
+            <p className="text-[11px] leading-relaxed text-[color:var(--foreground)]/85">
+              {gerarPrevencao(inc, motivo, ctx)}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              <Link to="/backtest" className="inline-flex items-center gap-1 rounded-full border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 px-2.5 py-1 text-[10px] text-[color:var(--accent-gold)] hover:bg-[color:var(--accent-gold)]/20">
+                <Shield size={11} /> testar essa persona no backtest
+              </Link>
+            </div>
           </div>
         </div>
       )}
     </div>
   );
+}
+
+// Gera sugestão contextual de como evitar esse tipo de incidente na próxima vez.
+function gerarPrevencao(inc: Incidente, motivo: { titulo: string; icon: string }, ctx: Contexto | null): string {
+  const nMoedas = inc.moedas.length;
+  const totalSafeties = ctx?.ordensJanela.filter((x) => x.tipo === "safety" || x.tipo === "so" || x.tipo === "add").length ?? 0;
+  const stopPct = Number(ctx?.portfolioSnap?.stop_loss_pct ?? 0);
+  const hedge = !!ctx?.portfolioSnap?.hedge_mode;
+
+  if (motivo.icon === "up" && hedge) {
+    return `Foi um pump — o short apanhou em ${nMoedas} moedas. Considere: (a) reduzir first_order_short pra apanhar menos por candle; (b) aumentar o stop_loss_pct atual de ${stopPct.toFixed(1)}% se você aguenta esperar mais uma perna; (c) desligar hedge quando o filtro de tendência aponta rally claro. Antes de mudar, roda no backtest o cenário "Pump Explosivo".`;
+  }
+  if (motivo.icon === "down" && hedge) {
+    return `Queda em bloco derrubou o long. Considere: (a) reduzir first_order_long; (b) tirar a moeda mais volátil (maior alavancagem) do portfólio; (c) confirmar filtro de tendência ativo. Vale rodar no backtest o cenário "COVID Crash" ou "FTX Collapse" com esta persona.`;
+  }
+  if (motivo.titulo.includes("isolado")) {
+    return `Foi stop isolado, sem cascata. Provavelmente reversão local de uma moeda só. Se essa moeda estopa com frequência, ela pode não combinar com o modo atual — teste tirar do portfólio ou trocar o modo pra um mais conservador.`;
+  }
+  const safetyText = totalSafeties > 0 ? `${totalSafeties} safeties dispararam antes do estopo — a grade absorveu, mas não bastou.` : "Nenhuma safety chegou a disparar antes do estopo — foi tranco rápido.";
+  return `${safetyText} Ajuste candidato: aumentar stop_loss_pct de ${stopPct.toFixed(1)}% pra dar mais fôlego, ou reduzir first_order pra escala de perda menor. Antes de aplicar, testa no backtest com o cenário mais parecido.`;
 }
