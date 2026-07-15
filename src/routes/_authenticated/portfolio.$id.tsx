@@ -34,6 +34,7 @@ function PortfolioPage() {
   const [configs, setConfigs] = useState<Record<string, any>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [ordensCal, setOrdensCal] = useState<{ created_at: string; pnl_usd: number | null }[]>([]);
+  const [resumeOpen, setResumeOpen] = useState(false);
 
   async function load() {
     const sinceCal = new Date(); sinceCal.setDate(sinceCal.getDate() - 90);
