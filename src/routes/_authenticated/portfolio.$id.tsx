@@ -33,7 +33,7 @@ function PortfolioPage() {
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [configs, setConfigs] = useState<Record<string, any>>({});
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
-  const [ordensCal, setOrdensCal] = useState<{ created_at: string; pnl_usd: number | null }[]>([]);
+  const [ordensCal, setOrdensCal] = useState<{ created_at: string; pnl_usd: number | null; dry_run: boolean }[]>([]);
   const [resumeOpen, setResumeOpen] = useState(false);
 
   async function load() {
@@ -44,7 +44,7 @@ function PortfolioPage() {
       supabase.from("ordens_log").select("*").eq("portfolio_id", id).order("created_at", { ascending: false }).limit(60),
       supabase.from("moedas_config").select("*").eq("portfolio_id", id),
       supabase.from("config_estrategias").select("*"),
-      supabase.from("ordens_log").select("created_at, pnl_usd").eq("portfolio_id", id).not("pnl_usd", "is", null).gte("created_at", sinceCal.toISOString()).limit(1000),
+      supabase.from("ordens_log").select("created_at, pnl_usd, dry_run").eq("portfolio_id", id).not("pnl_usd", "is", null).gte("created_at", sinceCal.toISOString()).limit(2000),
     ]);
     setP(pd); setMoedas(md ?? []); setOrdens((od ?? []) as any);
     setOrdensCal((oc ?? []) as any);
