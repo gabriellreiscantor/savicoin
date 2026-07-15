@@ -57,14 +57,19 @@ const EST_AI: EstDef        = { key: "ai",          camadas: 6, mult_volume: 1.5
 const EST_BULL_AI: EstDef   = { key: "bull_ai",     camadas: 6, mult_volume: 1.5, mult_desvio: 1.30, desvio_pct: 1.0, lados: "long" };
 const EST_MILLIONAIRE: EstDef = { key: "millionaire", camadas: 7, mult_volume: 2.0, mult_desvio: 1.25, desvio_pct: 1.0, lados: "long+short" };
 
-// Catálogo. Prioriza liquidez, mas coins de min-order baixo vêm antes porque
-// grades cheias em BTC/ETH exigem capital muito maior (min-order $110/$40 respectivamente).
-// Assim capitais pequenos escolhem SOL/DOGE/XRP naturalmente e capitais grandes vão preenchendo até BTC.
+// Catálogo por liquidez efetiva, mas ordenado pra que capitais pequenos peguem primeiro
+// as moedas com menor min-order real da Bybit (XRP/DOGE/ADA ≈ $5 vs SOL ≈ $18, BTC ≈ $110).
+// A ordem base é: cheap-tier ($5) por liquidez → mid-tier (BNB/LTC/SOL) → majors (ETH/BTC).
+// Se você trocar min-orders em validators.ts, ajuste aqui também.
 export const CATALOGO_POR_LIQUIDEZ = [
-  "SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT",
-  "AVAXUSDT", "DOTUSDT", "ATOMUSDT", "NEARUSDT", "LTCUSDT",
-  "BNBUSDT", "AAVEUSDT", "CRVUSDT", "MATICUSDT", "ARBUSDT",
-  "OPUSDT", "TRXUSDT", "SHIB1000USDT", "ETHUSDT", "BTCUSDT",
+  // $5-tier — priorizadas pra capital pequeno (< $1.5k). Ordem por liquidez interna.
+  "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
+  "DOTUSDT", "ATOMUSDT", "NEARUSDT", "AAVEUSDT", "CRVUSDT",
+  "MATICUSDT", "ARBUSDT", "OPUSDT", "TRXUSDT", "SHIB1000USDT",
+  // Mid-tier
+  "BNBUSDT", "LTCUSDT", "SOLUSDT",
+  // Majors — exigem capital robusto pra grade cheia caber em 40%.
+  "ETHUSDT", "BTCUSDT",
 ];
 
 // Faixas nº de moedas alvo (min, max).
