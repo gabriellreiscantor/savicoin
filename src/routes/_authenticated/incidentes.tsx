@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
-import { AlertTriangle, ChevronRight, Clock, TrendingDown, TrendingUp } from "lucide-react";
+import { AlertTriangle, ChevronRight, Clock, TrendingDown, TrendingUp, Zap, Shield } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/incidentes")({
   ssr: false,
