@@ -132,6 +132,7 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
     const pct = (custoTotal / capital) * 100;
 
     if (pct <= MAX_GRID_PCT * 100 + 0.01) {
+      if (n < faixa.min) avisos.push(`operando com ${n} moeda(s) — abaixo do ideal (${faixa.min}) para este capital.`);
       const moedas: SetupResultCoin[] = simbolos.map((s, i) => ({
         symbol: s,
         firstOrderUsd: Math.round(fos[i] * 100) / 100,
@@ -147,7 +148,7 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
         pctCapitalEmGrade: Math.round(pct * 10) / 10,
         margemLivre: Math.round((capital - custoTotal) * 100) / 100,
         guards: { equityGuardPct: 70, profitGuardPct: 130, perdaDiaPct: faixa.perdaDiaPct },
-        if (n < faixa.min) avisos.push(`operando com ${n} moeda(s) — abaixo do ideal (${faixa.min}) para este capital.`);
+        avisos,
       };
     }
   }
