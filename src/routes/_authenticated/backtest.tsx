@@ -170,6 +170,33 @@ function BacktestPage() {
 
       {!loading && (
         <>
+          {/* MATRIZ: rodar TODAS as personas contra TODOS os cenários */}
+          <section className="mb-4 rounded-2xl border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[color:var(--accent-gold)]">
+                  <Grid3x3 size={14} />
+                  <span className="caps text-[10px]">matriz completa</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[color:var(--fg-secondary)]">
+                  Roda TODAS as personas ativas contra TODOS os {SCENARIOS.length} cenários de catástrofe. Ranking honesto de quem sobrevive antes de anexar credencial.
+                </p>
+              </div>
+              <button
+                onClick={rodarTudo}
+                disabled={batchRunning || portfolios.length === 0}
+                className={`shrink-0 rounded-xl border px-3 py-2 text-[12px] font-medium transition ${
+                  batchRunning || portfolios.length === 0
+                    ? "cursor-not-allowed border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--fg-muted)]"
+                    : "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)] hover:bg-[color:var(--accent-gold)]/20"
+                }`}
+              >
+                {batchRunning ? "rodando…" : "Rodar tudo × tudo"}
+              </button>
+            </div>
+            {batch && <MatrixResultado batch={batch} />}
+          </section>
+
           {/* 1) Persona */}
           <section className="mb-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4">
             <div className="caps mb-2 text-[10px] text-[color:var(--fg-secondary)]">1 · persona pra torturar</div>
