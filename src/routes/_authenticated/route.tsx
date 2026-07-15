@@ -75,6 +75,14 @@ function AuthedLayout() {
             <span className="caps text-[10px]">relatórios</span>
           </Link>
           <Link
+            to="/incidentes"
+            className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
+            activeProps={{ className: "active" }}
+          >
+            <AlertTriangle size={19} />
+            <span className="caps text-[10px]">incidentes</span>
+          </Link>
+          <Link
             to="/new"
             className="group flex flex-1 flex-col items-center gap-1 py-3 text-[10px] text-[color:var(--fg-secondary)] transition [&.active]:text-[color:var(--accent-gold)]"
             activeProps={{ className: "active" }}
