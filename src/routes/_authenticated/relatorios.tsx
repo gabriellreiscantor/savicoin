@@ -74,8 +74,17 @@ function RelatoriosPage() {
   }, []);
 
 
+  // Separa REAL (mainnet) × FAKE (dry_run + testnet). Padrão: real — não misturar taxas.
+  const portfoliosView = useMemo(() => {
+    if (scope === "tudo") return portfolios;
+    if (scope === "real") return portfolios.filter((p) => isReal(p.execucao_modo));
+    return portfolios.filter((p) => !isReal(p.execucao_modo));
+  }, [portfolios, scope]);
+  const scopeIds = useMemo(() => new Set(portfoliosView.map((p) => p.id)), [portfoliosView]);
+  const ordensView = useMemo(() => ordens.filter((o) => scopeIds.has(o.portfolio_id)), [ordens, scopeIds]);
+
   const globalStats = useMemo(() => {
-    const closed = ordens.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+    const closed = ordensView.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
     const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
     const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
     const grossWin = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
