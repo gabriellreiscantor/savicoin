@@ -139,7 +139,7 @@ function BacktestPage() {
       const m = modos[p.modo];
       const cfgs = cfgByPort.get(p.id) ?? [];
       if (!m || cfgs.length === 0) continue;
-      const cfg: PortfolioSimConfig = {
+      const buildCfg = (sc: Scenario): PortfolioSimConfig => ({
         capital_usd: Number(p.capital_usd),
         hedge_mode: p.hedge_mode,
         stop_loss_pct: Number(p.stop_loss_pct) || 7,
@@ -153,8 +153,14 @@ function BacktestPage() {
           dobrar_long: !!c.dobrar_long,
           dobrar_short: !!c.dobrar_short,
         })),
-      };
-      const results = SCENARIOS.map((sc) => ({ scenario: sc, result: simular(cfg, sc.precos, sc.altBeta) }));
+        guards: {
+          equity_guard_cut_loss_usd: p.equity_guard_cut_loss_usd ?? undefined,
+          trailing_dd_pct: p.trailing_dd_pct ?? undefined,
+          perda_maxima_dia_usd: p.perda_maxima_dia_usd ?? undefined,
+          candlesPerDay: sc.candlesPerDay,
+        },
+      });
+      const results = SCENARIOS.map((sc) => ({ scenario: sc, result: simular(buildCfg(sc), sc.precos, sc.altBeta) }));
       rows.push({ portfolio: p, results });
     }
     setBatch({ rows });
