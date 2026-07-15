@@ -175,11 +175,32 @@ function PortfolioPage() {
   const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
   const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
 
+  // Posições abertas expostas ao diálogo de análise pré-retomar.
+  const openPositions = moedas
+    .filter((m: any) => m.ciclo_ativo && m.preco_medio && m.qtd_total)
+    .map((m: any) => ({
+      symbol: m.symbol,
+      lado: (m.lado ?? m.lado_hint) as "long" | "short",
+      preco_medio: Number(m.preco_medio),
+      qtd_total: Number(m.qtd_total),
+      so_usadas: Number(m.so_usadas ?? 0),
+      stop_loss_pct: Number(p.stop_loss_pct ?? 7),
+      alavancagem: Number(configs[m.symbol]?.alavancagem ?? 1),
+    }));
+
   return (
     <div className="space-y-5">
+      <ResumeSafetyDialog
+        open={resumeOpen}
+        onClose={() => setResumeOpen(false)}
+        onConfirm={confirmRetomar}
+        onCloseAll={closeAllFromDialog}
+        positions={openPositions}
+      />
       <button onClick={() => navigate({ to: "/dashboard" })} className="flex items-center gap-1 text-xs text-[color:var(--fg-secondary)] transition hover:text-[color:var(--foreground)]">
         <ChevronLeft size={14} /> dashboard
       </button>
+
 
       {/* Header card */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
