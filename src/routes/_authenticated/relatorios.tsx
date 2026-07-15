@@ -229,7 +229,7 @@ function RelatoriosPage() {
         expectancy: s.ciclos ? s.pnl / s.ciclos : 0
       };
     }).sort((a, b) => b.pnl - a.pnl);
-  }, [perPortfolio, cfgs, estrategias, ordens]);
+  }, [perPortfolio, cfgs, estrategias, ordensView]);
 
   if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
 
