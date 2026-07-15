@@ -103,6 +103,12 @@ function BacktestPage() {
           dobrar_long: !!m.dobrar_long,
           dobrar_short: !!m.dobrar_short,
         })),
+        guards: {
+          equity_guard_cut_loss_usd: portfolio.equity_guard_cut_loss_usd ?? undefined,
+          trailing_dd_pct: portfolio.trailing_dd_pct ?? undefined,
+          perda_maxima_dia_usd: portfolio.perda_maxima_dia_usd ?? undefined,
+          candlesPerDay: scenario.candlesPerDay,
+        },
       };
       const r = simular(cfg, scenario.precos, scenario.altBeta);
       setResult(r);
