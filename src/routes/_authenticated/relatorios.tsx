@@ -187,7 +187,7 @@ function RelatoriosPage() {
         dias: days,
       };
     }).sort((a, b) => b.ajustado - a.ajustado);
-  }, [portfolios, ordens, estados, snaps, cfgs, estrategias]);
+  }, [portfoliosView, ordensView, estados, snaps, cfgs, estrategias]);
 
   const globalUnrealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.unrealized, 0), [perPortfolio]);
   const globalRealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.realizado, 0), [perPortfolio]);
