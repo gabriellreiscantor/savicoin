@@ -109,7 +109,8 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
   const hedgeMul = hedgeAlvo ? 2 : 1;
 
   // Tenta do máximo pro mínimo de moedas até fechar em 40%.
-  for (let n = faixa.max; n >= faixa.min; n--) {
+  // Deixa cair abaixo do faixa.min como último recurso (registra aviso).
+  for (let n = faixa.max; n >= 1; n--) {
     const simbolos = CATALOGO_POR_LIQUIDEZ.slice(0, n);
     if (simbolos.length < n) break;
 
