@@ -122,13 +122,22 @@ function PortfolioPage() {
     catch (e: any) { toast.error(e.message); }
   }
   async function doRetomar() {
-    if (!(await confirm({
-      title: "Retomar o portfólio?",
-      description: "Isso desliga o kill switch e re-arma o Equity Guard.",
-      confirmText: "Retomar",
-    }))) return;
-    try { await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id }); toast.success("Portfólio retomado"); }
-    catch (e: any) { toast.error(e.message); }
+    // Antes de mostrar o dialog de análise, garante que o kill_switch pode ser desligado.
+    setResumeOpen(true);
+  }
+  async function confirmRetomar() {
+    try {
+      await callEdge("comando", { action: "retomar_portfolio", portfolio_id: id });
+      toast.success("Portfólio retomado");
+      setResumeOpen(false);
+    } catch (e: any) { toast.error(e.message); }
+  }
+  async function closeAllFromDialog() {
+    try {
+      await callEdge("close-all", { portfolio_id: id });
+      toast.success("Posições fechadas. Retome quando quiser — sem exposição pendente.");
+      setResumeOpen(false);
+    } catch (e: any) { toast.error(e.message); }
   }
   async function toggleTrendFilter(v: boolean) {
     const { error } = await supabase.from("portfolios").update({ filtro_tendencia_ativo: v }).eq("id", id);
