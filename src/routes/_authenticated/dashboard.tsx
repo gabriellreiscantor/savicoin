@@ -8,6 +8,7 @@ import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
 import { PnlCalendarMini } from "@/components/PnlCalendar";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle, Wallet } from "lucide-react";
+import { ResetAllButton } from "@/components/ResetAllButton";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   ssr: false,
@@ -37,7 +38,7 @@ function DashboardPage() {
 
   async function loadAll() {
     const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
-      supabase.from("portfolios").select("*").eq("ativo", true).order("created_at", { ascending: false }),
+      supabase.from("portfolios").select("*").eq("ativo", true).is("archived_at", null).order("created_at", { ascending: false }),
       supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
       supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
@@ -448,9 +449,12 @@ function DashboardPage() {
 
       <div className="flex items-end justify-between">
         <h2 className="caps text-[12px]">portfólios</h2>
-        <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
-          <Plus size={13} /> novo
-        </Link>
+        <div className="flex items-center gap-3">
+          <ResetAllButton portfoliosAtivos={items.length} />
+          <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
+            <Plus size={13} /> novo
+          </Link>
+        </div>
       </div>
 
       {loading && (

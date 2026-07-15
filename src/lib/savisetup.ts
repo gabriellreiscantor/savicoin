@@ -21,6 +21,11 @@ import { minOrderFor } from "./validators";
 export const MAX_GRID_PCT = 0.40;
 export const MAX_LEVERAGE = 10;
 
+// Hyperliquid opera em modo one-way (netted): long+short simultâneos no MESMO ativo na
+// mesma conta é impossível. Fonte: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/perpetuals
+// Quando/se hedge mode nativo sair, flipar essa constante reabilita o caminho hedge em 1 linha.
+export const EXCHANGE_SUPPORTS_HEDGE = false;
+
 export type Motor = "spot" | "perp";
 export type PerfilRisco = "seguro" | "medio" | "ousado";
 
@@ -265,7 +270,7 @@ export function gerarSetup(input: SetupInput): SetupResult {
   // Loop: tenta cada estratégia e cada leverage descendo até disjuntor ficar sã.
   for (const est of cands) {
     for (let lev = leverageInicial; lev >= 1; lev--) {
-      const podeHedge = motor === "perp" && est.lados === "long+short";
+      const podeHedge = EXCHANGE_SUPPORTS_HEDGE && motor === "perp" && est.lados === "long+short";
       if (podeHedge) {
         const r = calcularSetup(input, est, true, lev, perfil);
         if (r) { r.avisos.unshift(...preAvisos); if (lev < leverageInicial) r.avisos.unshift(`leverage reduzido de ${leverageInicial}x → ${lev}x para o disjuntor agir antes da liquidação.`); return r; }
@@ -273,7 +278,11 @@ export function gerarSetup(input: SetupInput): SetupResult {
       const rSolo = calcularSetup(input, est, false, lev, perfil);
       if (rSolo) {
         rSolo.avisos.unshift(...preAvisos);
-        if (podeHedge) rSolo.avisos.push("hedge indisponível para este capital/leverage — usando solo.");
+        if (!EXCHANGE_SUPPORTS_HEDGE && motor === "perp") {
+          rSolo.avisos.push("Hyperliquid opera em modo one-way — hedge indisponível; setup em solo com freio de correlação ativo.");
+        } else if (podeHedge) {
+          rSolo.avisos.push("hedge indisponível para este capital/leverage — usando solo.");
+        }
         if (lev < leverageInicial) rSolo.avisos.unshift(`leverage reduzido de ${leverageInicial}x → ${lev}x para o disjuntor agir antes da liquidação.`);
         return rSolo;
       }

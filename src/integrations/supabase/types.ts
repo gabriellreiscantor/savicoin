@@ -397,6 +397,7 @@ export type Database = {
       }
       portfolios: {
         Row: {
+          archived_at: string | null
           ativo: boolean
           base_pct_override: number | null
           capital_usd: number
@@ -437,6 +438,7 @@ export type Database = {
           watchdog_tripped_at: string | null
         }
         Insert: {
+          archived_at?: string | null
           ativo?: boolean
           base_pct_override?: number | null
           capital_usd: number
@@ -477,6 +479,7 @@ export type Database = {
           watchdog_tripped_at?: string | null
         }
         Update: {
+          archived_at?: string | null
           ativo?: boolean
           base_pct_override?: number | null
           capital_usd?: number
