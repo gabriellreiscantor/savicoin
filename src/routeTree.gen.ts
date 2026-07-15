@@ -19,6 +19,7 @@ import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenti
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCredenciaisRouteImport } from './routes/_authenticated/credenciais'
 import { Route as AuthenticatedComparativoRouteImport } from './routes/_authenticated/comparativo'
+import { Route as AuthenticatedBacktestRouteImport } from './routes/_authenticated/backtest'
 import { Route as AuthenticatedAoVivoRouteImport } from './routes/_authenticated/ao-vivo'
 import { Route as AuthenticatedAjudaRouteImport } from './routes/_authenticated/ajuda'
 import { Route as AuthenticatedPortfolioIdRouteImport } from './routes/_authenticated/portfolio.$id'
@@ -77,6 +78,11 @@ const AuthenticatedComparativoRoute =
     path: '/comparativo',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedBacktestRoute = AuthenticatedBacktestRouteImport.update({
+  id: '/backtest',
+  path: '/backtest',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedAoVivoRoute = AuthenticatedAoVivoRouteImport.update({
   id: '/ao-vivo',
   path: '/ao-vivo',
@@ -110,6 +116,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/backtest': typeof AuthenticatedBacktestRoute
   '/comparativo': typeof AuthenticatedComparativoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -126,6 +133,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/ajuda': typeof AuthenticatedAjudaRoute
   '/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/backtest': typeof AuthenticatedBacktestRoute
   '/comparativo': typeof AuthenticatedComparativoRoute
   '/credenciais': typeof AuthenticatedCredenciaisRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -144,6 +152,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/_authenticated/ajuda': typeof AuthenticatedAjudaRoute
   '/_authenticated/ao-vivo': typeof AuthenticatedAoVivoRoute
+  '/_authenticated/backtest': typeof AuthenticatedBacktestRoute
   '/_authenticated/comparativo': typeof AuthenticatedComparativoRoute
   '/_authenticated/credenciais': typeof AuthenticatedCredenciaisRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -162,6 +171,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/ao-vivo'
+    | '/backtest'
     | '/comparativo'
     | '/credenciais'
     | '/dashboard'
@@ -178,6 +188,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/ajuda'
     | '/ao-vivo'
+    | '/backtest'
     | '/comparativo'
     | '/credenciais'
     | '/dashboard'
@@ -195,6 +206,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/_authenticated/ajuda'
     | '/_authenticated/ao-vivo'
+    | '/_authenticated/backtest'
     | '/_authenticated/comparativo'
     | '/_authenticated/credenciais'
     | '/_authenticated/dashboard'
@@ -285,6 +297,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedComparativoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/backtest': {
+      id: '/_authenticated/backtest'
+      path: '/backtest'
+      fullPath: '/backtest'
+      preLoaderRoute: typeof AuthenticatedBacktestRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/ao-vivo': {
       id: '/_authenticated/ao-vivo'
       path: '/ao-vivo'
@@ -341,6 +360,7 @@ const AuthenticatedPortfolioIdRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAjudaRoute: typeof AuthenticatedAjudaRoute
   AuthenticatedAoVivoRoute: typeof AuthenticatedAoVivoRoute
+  AuthenticatedBacktestRoute: typeof AuthenticatedBacktestRoute
   AuthenticatedComparativoRoute: typeof AuthenticatedComparativoRoute
   AuthenticatedCredenciaisRoute: typeof AuthenticatedCredenciaisRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
@@ -355,6 +375,7 @@ interface AuthenticatedRouteRouteChildren {
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAjudaRoute: AuthenticatedAjudaRoute,
   AuthenticatedAoVivoRoute: AuthenticatedAoVivoRoute,
+  AuthenticatedBacktestRoute: AuthenticatedBacktestRoute,
   AuthenticatedComparativoRoute: AuthenticatedComparativoRoute,
   AuthenticatedCredenciaisRoute: AuthenticatedCredenciaisRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
