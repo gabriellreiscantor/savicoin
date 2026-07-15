@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
-import { ExecBadge } from "@/components/ExecBadge";
+import { ExecBadge, isReal } from "@/components/ExecBadge";
 import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
 import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
@@ -44,6 +44,7 @@ function RelatoriosPage() {
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [scope, setScope] = useState<"real" | "fake" | "tudo">("real");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -73,14 +74,23 @@ function RelatoriosPage() {
   }, []);
 
 
+  // Separa REAL (mainnet) × FAKE (dry_run + testnet). Padrão: real — não misturar taxas.
+  const portfoliosView = useMemo(() => {
+    if (scope === "tudo") return portfolios;
+    if (scope === "real") return portfolios.filter((p) => isReal(p.execucao_modo));
+    return portfolios.filter((p) => !isReal(p.execucao_modo));
+  }, [portfolios, scope]);
+  const scopeIds = useMemo(() => new Set(portfoliosView.map((p) => p.id)), [portfoliosView]);
+  const ordensView = useMemo(() => ordens.filter((o) => scopeIds.has(o.portfolio_id)), [ordens, scopeIds]);
+
   const globalStats = useMemo(() => {
-    const closed = ordens.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+    const closed = ordensView.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
     const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
     const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
     const grossWin = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
     const grossLoss = Math.abs(losses.reduce((a, o) => a + Number(o.pnl_usd), 0));
     const now = Date.now();
-    const last7d = ordens.filter((o) => o.pnl_usd != null && now - new Date(o.created_at).getTime() < 7 * 86400000);
+    const last7d = ordensView.filter((o) => o.pnl_usd != null && now - new Date(o.created_at).getTime() < 7 * 86400000);
     const pnl7d = last7d.reduce((a, o) => a + Number(o.pnl_usd), 0);
     const dailyAvg = pnl7d / 7;
     return {
@@ -94,11 +104,11 @@ function RelatoriosPage() {
       proj30: dailyAvg * 30,
       proj365: dailyAvg * 365,
     };
-  }, [ordens]);
+  }, [ordensView]);
 
   const perPortfolio = useMemo(() => {
-    return portfolios.map((p) => {
-      const os = ordens.filter((o) => o.portfolio_id === p.id);
+    return portfoliosView.map((p) => {
+      const os = ordensView.filter((o) => o.portfolio_id === p.id);
       const closed = os.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
       const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
       const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
@@ -177,7 +187,7 @@ function RelatoriosPage() {
         dias: days,
       };
     }).sort((a, b) => b.ajustado - a.ajustado);
-  }, [portfolios, ordens, estados, snaps, cfgs, estrategias]);
+  }, [portfoliosView, ordensView, estados, snaps, cfgs, estrategias]);
 
   const globalUnrealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.unrealized, 0), [perPortfolio]);
   const globalRealized = useMemo(() => perPortfolio.reduce((a, r) => a + r.realizado, 0), [perPortfolio]);
@@ -196,7 +206,7 @@ function RelatoriosPage() {
         });
         
         // Ordens desta moeda neste portfolio
-        const os = ordens.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
+        const os = ordensView.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
         const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
         
         s.pnl += closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
@@ -219,7 +229,7 @@ function RelatoriosPage() {
         expectancy: s.ciclos ? s.pnl / s.ciclos : 0
       };
     }).sort((a, b) => b.pnl - a.pnl);
-  }, [perPortfolio, cfgs, estrategias, ordens]);
+  }, [perPortfolio, cfgs, estrategias, ordensView]);
 
   if (loading) return <div className="py-20 text-center text-sm text-[color:var(--fg-muted)]">Carregando relatórios…</div>;
 
@@ -248,6 +258,32 @@ function RelatoriosPage() {
           <Download size={13} /> Salvar em PDF
         </button>
       </header>
+
+      {/* Escopo: real (mainnet) × fake (dry_run + testnet) × tudo. Não misturar taxas. */}
+      <div className="flex items-center gap-2 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-1 w-fit">
+        {([
+          { k: "real", label: "Real (mainnet)", count: portfolios.filter(p => isReal(p.execucao_modo)).length },
+          { k: "fake", label: "Fake (dry-run + testnet)", count: portfolios.filter(p => !isReal(p.execucao_modo)).length },
+          { k: "tudo", label: "Tudo", count: portfolios.length },
+        ] as const).map((opt) => (
+          <button
+            key={opt.k}
+            onClick={() => setScope(opt.k)}
+            className={`px-3 py-1.5 rounded-[8px] text-[11px] font-medium transition-colors ${
+              scope === opt.k
+                ? "bg-[color:var(--surface-muted)] text-[color:var(--foreground)]"
+                : "text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]"
+            }`}
+          >
+            {opt.label} <span className="opacity-60">· {opt.count}</span>
+          </button>
+        ))}
+      </div>
+      {scope === "real" && portfoliosView.length === 0 && (
+        <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-4 text-center text-[11px] text-[color:var(--fg-muted)]">
+          Nenhum portfólio em mainnet ainda. Os dados abaixo aparecem quando você anexar credencial e promover algum portfólio pra real.
+        </div>
+      )}
 
 
       {/* Rankings customizados */}
