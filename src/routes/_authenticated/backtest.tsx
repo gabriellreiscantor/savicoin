@@ -330,11 +330,15 @@ function ResultadoBloco({ result, portfolio, scenario, moedas }: { result: Backt
       ? "bg-[color:var(--profit)]/10 text-[color:var(--profit)] border-[color:var(--profit)]/40"
       : "bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)] border-[color:var(--accent-gold)]/40"
     : "bg-[color:var(--loss)]/10 text-[color:var(--loss)] border-[color:var(--loss)]/40";
-  const veredictoTexto = !totais.sobreviveu
-    ? "MORREU — equity caiu abaixo de 30% do capital"
-    : totais.pnl_total >= 0
-      ? "SOBREVIVEU com lucro"
-      : "sobreviveu, mas sangrou";
+  const veredictoTexto = totais.killSwitchTripped
+    ? totais.guardHit === "equity_guard"
+      ? "EQUITY GUARD disparou — fechou tudo e travou kill_switch"
+      : "TRAILING DD disparou — fechou tudo e travou kill_switch"
+    : !totais.sobreviveu
+      ? "MORREU — equity caiu abaixo de 30% do capital"
+      : totais.pnl_total >= 0
+        ? "SOBREVIVEU com lucro"
+        : "sobreviveu, mas sangrou";
 
   return (
     <section className="mb-4 space-y-3">
@@ -346,7 +350,13 @@ function ResultadoBloco({ result, portfolio, scenario, moedas }: { result: Backt
         <p className="mt-2 text-[11px] opacity-90">
           {scenario.nome} · persona <b>{portfolio.nome}</b> ({portfolio.modo}{portfolio.hedge_mode ? " · hedge" : ""})
         </p>
+        {totais.diasPausados > 0 && (
+          <p className="mt-1 text-[11px] opacity-90">
+            <AlertTriangle size={12} className="inline" /> pausa por perda diária ativada {totais.diasPausados}× (bloqueou aberturas por 24h)
+          </p>
+        )}
       </div>
+
 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat label="pnl total" value={formatUsd(totais.pnl_total)} sub={`${roi >= 0 ? "+" : ""}${roi.toFixed(2)}%`} cor={pnlColor(totais.pnl_total)} />
