@@ -104,24 +104,33 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
   const faixa = faixaMoedas(capital);
   const avisos: string[] = [];
 
+  // Multiplicador de grade cheia (soma dos volumes por camada) — mesma matemática do engine.
+  const gradeSum = montarGrade({ firstOrderUsd: 1, estrategia: est }).totalUsd;
+  const hedgeMul = hedgeAlvo ? 2 : 1;
+
   // Tenta do máximo pro mínimo de moedas até fechar em 40%.
   for (let n = faixa.max; n >= faixa.min; n--) {
     const simbolos = CATALOGO_POR_LIQUIDEZ.slice(0, n);
     if (simbolos.length < n) break;
 
-    // FO alvo por moeda com clamp.
-    const foAlvo = (capital * 0.08) / n;
+    // FO alvo CT2u × orçamento derivado do 40% × teto $100.
+    const foAlvoCt2u = (capital * 0.08) / n;
+    const budgetPorMoeda = (capital * MAX_GRID_PCT) / (n * hedgeMul);
+    const foMaxPor40 = budgetPorMoeda / gradeSum;
+    const foTeto = Math.min(foAlvoCt2u, foMaxPor40, 100);
+
+    let algumInviavel = false;
     const fos = simbolos.map((s) => {
       const piso = minOrderFor(s);
-      const teto = 100;
-      return Math.max(piso, Math.min(teto, foAlvo));
+      if (foTeto < piso) { algumInviavel = true; return piso; }
+      return foTeto;
     });
+    if (algumInviavel) continue; // FO forçado abaixo do piso — reduzir N (mais capital por moeda).
 
-    // Custo grade total considerando hedge.
     const custoTotal = fos.reduce((acc, fo) => acc + custoGradeMoeda(fo, est, hedgeAlvo), 0);
     const pct = (custoTotal / capital) * 100;
 
-    if (pct <= MAX_GRID_PCT * 100) {
+    if (pct <= MAX_GRID_PCT * 100 + 0.01) {
       const moedas: SetupResultCoin[] = simbolos.map((s, i) => ({
         symbol: s,
         firstOrderUsd: Math.round(fos[i] * 100) / 100,
