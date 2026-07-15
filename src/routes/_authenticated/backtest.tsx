@@ -151,6 +151,7 @@ function BacktestPage() {
     setBatchRunning(false);
   }
 
+  return (
     <div className="pb-6">
       <div className="mb-5">
         <h1 className="flex items-center gap-2 font-display text-2xl text-[color:var(--foreground)]">
