@@ -124,13 +124,13 @@ Deno.serve(async (req) => {
       ativo: false,
       archived_at: nowIso,
     }).eq("id", p.id).eq("user_id", userId);
+    // Summary log dentro do próprio portfólio (portfolio_id é NOT NULL em eventos_log).
+    await sb.from("eventos_log").insert({
+      portfolio_id: p.id,
+      nivel: "warn",
+      mensagem: `[RESET GERAL] portfólio arquivado. ${moedas?.length ?? 0} posição(ões) processadas, pnl ${pnlPortfolio.toFixed(2)}.`,
+    });
   }
-
-  await sb.from("eventos_log").insert({
-    portfolio_id: null,
-    nivel: "warn",
-    mensagem: `[RESET GERAL] ${portfolios.length} portfólios arquivados (user ${userId.slice(0, 8)}...), ${totalFechadas} posições fechadas.`,
-  });
 
   return new Response(JSON.stringify({
     ok: true,
