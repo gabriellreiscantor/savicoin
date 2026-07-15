@@ -57,12 +57,14 @@ const EST_AI: EstDef        = { key: "ai",          camadas: 6, mult_volume: 1.5
 const EST_BULL_AI: EstDef   = { key: "bull_ai",     camadas: 6, mult_volume: 1.5, mult_desvio: 1.30, desvio_pct: 1.0, lados: "long" };
 const EST_MILLIONAIRE: EstDef = { key: "millionaire", camadas: 7, mult_volume: 2.0, mult_desvio: 1.25, desvio_pct: 1.0, lados: "long+short" };
 
-// Catálogo priorizado por liquidez (Bybit linear perp). Sem UNIUSDT, SHIB1000USDT correto.
+// Catálogo. Prioriza liquidez, mas coins de min-order baixo vêm antes porque
+// grades cheias em BTC/ETH exigem capital muito maior (min-order $110/$40 respectivamente).
+// Assim capitais pequenos escolhem SOL/DOGE/XRP naturalmente e capitais grandes vão preenchendo até BTC.
 export const CATALOGO_POR_LIQUIDEZ = [
-  "BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT",
-  "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT", "DOTUSDT",
-  "ATOMUSDT", "NEARUSDT", "LTCUSDT", "AAVEUSDT", "CRVUSDT",
-  "SHIB1000USDT", "MATICUSDT", "ARBUSDT", "OPUSDT", "TRXUSDT",
+  "SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT",
+  "AVAXUSDT", "DOTUSDT", "ATOMUSDT", "NEARUSDT", "LTCUSDT",
+  "BNBUSDT", "AAVEUSDT", "CRVUSDT", "MATICUSDT", "ARBUSDT",
+  "OPUSDT", "TRXUSDT", "SHIB1000USDT", "ETHUSDT", "BTCUSDT",
 ];
 
 // Faixas nº de moedas alvo (min, max).
