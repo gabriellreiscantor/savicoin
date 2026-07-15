@@ -138,8 +138,8 @@ function calcularSetup(
   const hedgeMul = hedgeAlvo ? 2 : 1;
 
   for (let n = faixa.max; n >= 1; n--) {
+    if (n > CATALOGO_POR_LIQUIDEZ.length) continue; // faixa pede mais moedas que o catálogo — desce.
     const simbolos = CATALOGO_POR_LIQUIDEZ.slice(0, n);
-    if (simbolos.length < n) break;
 
     // Leverage efetivo por moeda: min(pedido, teto do ativo).
     const levsPorMoeda = simbolos.map((s) => Math.min(leverageAlvo, leverageCapFor(s)));
