@@ -107,6 +107,28 @@ function NewPortfolioWizard() {
 
   const [saving, setSaving] = useState(false);
   const [usdBrl, setUsdBrl] = useState<number>(5.4);
+  // Override do SaviSetup: quando aplicado, salvar() usa estas configs por moeda
+  // (FO/SL/estratégia) em vez dos defaults uniformes.
+  const [saviSetup, setSaviSetup] = useState<SetupResult | null>(null);
+
+  function aplicarSaviSetup(s: SetupResult) {
+    setSaviSetup(s);
+    setPresetKey("custom");
+    setUseCustom(true);
+    setCustomCoins(s.moedas.map((m) => m.symbol).join(","));
+    setHedgeMode(s.hedge);
+    setCutLossPct(s.guards.equityGuardPct);
+    setProfitPct(s.guards.profitGuardPct);
+    setPerdaDiaPct(s.guards.perdaDiaPct);
+    // Modo do wizard: mapeia estratégia SaviSetup → modo da UI (para navegação/exibição).
+    // O engine lê estratégia da moeda diretamente; o modo aqui é rótulo.
+    if (s.estrategia === "millionaire") setModo("agressivo");
+    else if (s.estrategia === "bull_ai") setModo("bull");
+    else setModo("moderado");
+    if (!nome) setNome(`SaviSetup ${s.estrategia}${s.hedge ? " · hedge" : ""}`);
+    setStep(3);
+    toast.success("SaviSetup aplicado — revise no wizard e confirme.");
+  }
 
   useEffect(() => {
     (async () => {
