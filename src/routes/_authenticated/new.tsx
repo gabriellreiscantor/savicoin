@@ -8,6 +8,8 @@ import { InfoTip, Helper } from "@/lib/glossary";
 import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
 import { orcamentoMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
+import { SaviSetupCard } from "@/components/SaviSetupCard";
+import type { SetupResult } from "@/lib/savisetup";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
