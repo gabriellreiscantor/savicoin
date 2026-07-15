@@ -35,7 +35,15 @@ export type PortfolioSimConfig = {
     dobrar_long: boolean;
     dobrar_short: boolean;
   }>;
+  // Guardas top-level do engine real. Se omitidas, aplica padrões (70% / 15% / 7%).
+  guards?: {
+    equity_guard_cut_loss_usd?: number; // fecha tudo + kill_switch quando equity <= isso
+    trailing_dd_pct?: number;           // fecha tudo + kill_switch quando drawdown do pico >= isso
+    perda_maxima_dia_usd?: number;      // pausa aberturas por 24h quando perda do dia >= isso
+    candlesPerDay?: number;             // default 24 (candle horário)
+  };
 };
+
 
 type CicloState = {
   ativo: boolean;
