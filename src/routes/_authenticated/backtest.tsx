@@ -35,6 +35,8 @@ function BacktestPage() {
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [batch, setBatch] = useState<null | { rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> }>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
 
   useEffect(() => {
     (async () => {
