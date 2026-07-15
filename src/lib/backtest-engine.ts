@@ -80,11 +80,16 @@ export type BacktestResult = {
     max_dd_flutuante: number;
     sobreviveu: boolean; // false se equity caiu abaixo de 30% do capital em algum momento
     equityMinPct: number; // % do capital no pior momento
+    killSwitchTripped: boolean;
+    guardHit: null | "equity_guard" | "trailing_dd";
+    guardHitAtCandle: number | null;
+    diasPausados: number; // qtde de vezes que a perda máxima do dia parou aberturas
   };
   equityCurve: number[]; // por candle
   precoRelBTC: number[]; // reprisada
   precoRelAlt: number[]; // com beta aplicado
 };
+
 
 function novoCiclo(): CicloState {
   return { ativo: false, precoOpen: 0, qtdTotal: 0, usdSize: 0, avgPreco: 0, soUsadas: 0, ticksAbertos: 0 };
