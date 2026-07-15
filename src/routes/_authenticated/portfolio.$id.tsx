@@ -389,16 +389,35 @@ function PortfolioPage() {
         </div>
       </section>
 
-      {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log) */}
+      {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log).
+          Split em REAL (dry_run=false, ordens de mainnet) e FAKE (dry_run=true, sim/testnet).
+          Isso deixa claro qual dinheiro entrou no bolso vs qual é ensaio. */}
       <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="caps text-[12px] flex items-center gap-1.5">
-            calendário de ganhos
-            {p.execucao_modo !== "mainnet" && <FakeChip modo={p.execucao_modo} />}
+            calendário de ganhos — real
+            <span className="rounded-full border border-[color:var(--profit)]/40 bg-[color:var(--profit)]/10 px-1.5 py-[1px] text-[9px] uppercase tracking-wider text-[color:var(--profit)]">mainnet</span>
           </h2>
-          <InfoTip text="PnL fechado por dia. Verde = lucro, vermelho = prejuízo. A intensidade da cor indica a magnitude no mês exibido." />
+          <InfoTip text="PnL fechado por dia SÓ das ordens reais (dry_run=false), ou seja, mainnet. Enquanto o portfólio nunca operou em mainnet, este calendário fica vazio — e isso é o esperado." />
         </div>
-        <PnlCalendarMonth ordens={ordensCal} />
+        {ordensCal.some((o) => o.dry_run === false) ? (
+          <PnlCalendarMonth ordens={ordensCal.filter((o) => o.dry_run === false)} />
+        ) : (
+          <div className="rounded-[8px] border border-dashed border-[color:var(--border)] p-6 text-center text-[11px] text-[color:var(--fg-muted)]">
+            Sem ordens reais fechadas ainda. Quando o portfólio rodar em <b>mainnet</b>, o heatmap real aparece aqui.
+          </div>
+        )}
+      </section>
+
+      <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="caps text-[12px] flex items-center gap-1.5">
+            calendário de ganhos — fake
+            <FakeChip modo={p.execucao_modo === "mainnet" ? "testnet" : p.execucao_modo} />
+          </h2>
+          <InfoTip text="PnL fechado por dia das ordens de simulação/testnet (dry_run=true). Serve pra medir o desempenho antes de ligar mainnet. Buckets por dia LOCAL (Cuiabá, UTC-4)." />
+        </div>
+        <PnlCalendarMonth ordens={ordensCal.filter((o) => o.dry_run !== false)} />
       </section>
     </div>
   );
