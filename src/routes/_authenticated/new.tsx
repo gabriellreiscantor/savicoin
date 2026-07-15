@@ -8,6 +8,8 @@ import { InfoTip, Helper } from "@/lib/glossary";
 import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
 import { orcamentoMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
+import { SaviSetupCard } from "@/components/SaviSetupCard";
+import type { SetupResult } from "@/lib/savisetup";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
@@ -105,6 +107,28 @@ function NewPortfolioWizard() {
 
   const [saving, setSaving] = useState(false);
   const [usdBrl, setUsdBrl] = useState<number>(5.4);
+  // Override do SaviSetup: quando aplicado, salvar() usa estas configs por moeda
+  // (FO/SL/estratégia) em vez dos defaults uniformes.
+  const [saviSetup, setSaviSetup] = useState<SetupResult | null>(null);
+
+  function aplicarSaviSetup(s: SetupResult) {
+    setSaviSetup(s);
+    setPresetKey("custom");
+    setUseCustom(true);
+    setCustomCoins(s.moedas.map((m) => m.symbol).join(","));
+    setHedgeMode(s.hedge);
+    setCutLossPct(s.guards.equityGuardPct);
+    setProfitPct(s.guards.profitGuardPct);
+    setPerdaDiaPct(s.guards.perdaDiaPct);
+    // Modo do wizard: mapeia estratégia SaviSetup → modo da UI (para navegação/exibição).
+    // O engine lê estratégia da moeda diretamente; o modo aqui é rótulo.
+    if (s.estrategia === "millionaire") setModo("agressivo");
+    else if (s.estrategia === "bull_ai") setModo("bull");
+    else setModo("moderado");
+    if (!nome) setNome(`SaviSetup ${s.estrategia}${s.hedge ? " · hedge" : ""}`);
+    setStep(3);
+    toast.success("SaviSetup aplicado — revise no wizard e confirme.");
+  }
 
   useEffect(() => {
     (async () => {
@@ -209,15 +233,18 @@ function NewPortfolioWizard() {
       ]));
       const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
       if (e2) throw e2;
-      // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
+      // Config por moeda. Se o SaviSetup foi aplicado, usa FO/SL/estratégia dele.
+      // Caso contrário, defaults uniformes (alavancagem 2x, dobrar OFF, estratégia AI).
+      const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
       const cfgs = symbols.map((symbol) => {
-        const first = defaultFirstFor(symbol);
+        const savi = saviBySymbol.get(symbol);
+        const first = savi?.firstOrderUsd ?? defaultFirstFor(symbol);
         return {
           portfolio_id: p.id, symbol,
           posicao: posicaoEfetiva,
-          estrategia: DEFAULT_ESTRATEGIA,
+          estrategia: saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA,
           first_order_long_usd: first, first_order_short_usd: first,
-          alavancagem: 2, sl_usd: null,
+          alavancagem: saviSetup ? 1 : 2, sl_usd: savi?.stopLossUsd ?? null,
           dobrar_long: false, dobrar_short: false,
         };
       });
@@ -269,6 +296,12 @@ function NewPortfolioWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
+          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} />
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-[color:var(--border)]" />
+            <span className="text-[10px] caps text-[color:var(--fg-muted)]">ou configure manualmente</span>
+            <div className="h-px flex-1 bg-[color:var(--border)]" />
+          </div>
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">preset</h2>
             <p className="mt-1 text-xs text-[color:var(--fg-secondary)]">
