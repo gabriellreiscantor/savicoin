@@ -244,7 +244,8 @@ function NewPortfolioWizard() {
           posicao: posicaoEfetiva,
           estrategia: saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA,
           first_order_long_usd: first, first_order_short_usd: first,
-          alavancagem: saviSetup ? 1 : 2, sl_usd: savi?.stopLossUsd ?? null,
+          alavancagem: savi?.leverage ?? (saviSetup ? saviSetup.leverage : 2),
+          sl_usd: savi?.stopLossUsd ?? null,
           dobrar_long: false, dobrar_short: false,
         };
       });
