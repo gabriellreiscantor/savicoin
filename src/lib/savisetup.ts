@@ -21,6 +21,11 @@ import { minOrderFor } from "./validators";
 export const MAX_GRID_PCT = 0.40;
 export const MAX_LEVERAGE = 10;
 
+// Hyperliquid opera em modo one-way (netted): long+short simultâneos no MESMO ativo na
+// mesma conta é impossível. Fonte: https://hyperliquid.gitbook.io/hyperliquid-docs/trading/perpetuals
+// Quando/se hedge mode nativo sair, flipar essa constante reabilita o caminho hedge em 1 linha.
+export const EXCHANGE_SUPPORTS_HEDGE = false;
+
 export type Motor = "spot" | "perp";
 export type PerfilRisco = "seguro" | "medio" | "ousado";
 
