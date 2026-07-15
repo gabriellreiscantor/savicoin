@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
 import { SCENARIOS, type Scenario } from "@/lib/backtest-scenarios";
 import { simular, type BacktestResult, type PortfolioSimConfig } from "@/lib/backtest-engine";
-import { TrendingDown, TrendingUp, Zap, Play, Skull, Shield, AlertTriangle } from "lucide-react";
+import { TrendingDown, TrendingUp, Zap, Play, Skull, Shield, AlertTriangle, Grid3x3 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/backtest")({
   ssr: false,
