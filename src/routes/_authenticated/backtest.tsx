@@ -487,3 +487,77 @@ function Diagnostico({ result, portfolio, scenario }: { result: BacktestResult; 
     </div>
   );
 }
+
+function MatrixResultado({ batch }: { batch: { rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> } }) {
+  // Ranking: soma de PnL em TODOS os cenários + contagem de sobrevivências.
+  const ranking = batch.rows.map((row) => {
+    const pnlTotal = row.results.reduce((a, r) => a + r.result.totais.pnl_total, 0);
+    const sobreviveu = row.results.filter((r) => r.result.totais.sobreviveu).length;
+    const capital = Number(row.portfolio.capital_usd);
+    const roiMedio = capital > 0 ? (pnlTotal / row.results.length / capital) * 100 : 0;
+    const piorEquity = Math.min(...row.results.map((r) => r.result.totais.equityMinPct));
+    return { ...row, pnlTotal, sobreviveu, total: row.results.length, roiMedio, piorEquity };
+  }).sort((a, b) => {
+    // Ordena: primeiro por nº sobrevivências (desc), depois por PnL total (desc).
+    if (b.sobreviveu !== a.sobreviveu) return b.sobreviveu - a.sobreviveu;
+    return b.pnlTotal - a.pnlTotal;
+  });
+
+  return (
+    <div className="mt-3 overflow-x-auto rounded-xl border border-[color:var(--border)] bg-[color:var(--card)]">
+      <table className="w-full text-[11px]">
+        <thead className="border-b border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40">
+          <tr className="caps text-[9px] text-[color:var(--fg-muted)]">
+            <th className="px-2 py-2 text-left">persona</th>
+            <th className="px-2 py-2 text-center">sobrev.</th>
+            <th className="px-2 py-2 text-right">pnl soma</th>
+            <th className="px-2 py-2 text-right">pior equity</th>
+            {batch.rows[0]?.results.map((r) => (
+              <th key={r.scenario.key} className="px-2 py-2 text-center" title={r.scenario.nome}>
+                {r.scenario.nome.split("—")[0].trim().slice(0, 10)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ranking.map((row) => (
+            <tr key={row.portfolio.id} className="border-b border-[color:var(--hairline)] last:border-0">
+              <td className="px-2 py-2">
+                <div className="font-medium">{row.portfolio.nome}</div>
+                <div className="text-[9px] text-[color:var(--fg-muted)]">{row.portfolio.modo}{row.portfolio.hedge_mode ? " · hedge" : ""}</div>
+              </td>
+              <td className="px-2 py-2 text-center">
+                <span className={`mono font-medium ${row.sobreviveu === row.total ? "text-[color:var(--profit)]" : row.sobreviveu === 0 ? "text-[color:var(--loss)]" : "text-[color:var(--accent-gold)]"}`}>
+                  {row.sobreviveu}/{row.total}
+                </span>
+              </td>
+              <td className={`px-2 py-2 text-right mono ${pnlColor(row.pnlTotal)}`}>{formatUsd(row.pnlTotal)}</td>
+              <td className={`px-2 py-2 text-right mono ${row.piorEquity < 50 ? "text-[color:var(--loss)]" : row.piorEquity < 80 ? "text-[color:var(--accent-gold)]" : "text-[color:var(--foreground)]"}`}>
+                {row.piorEquity.toFixed(0)}%
+              </td>
+              {row.results.map((r) => {
+                const surv = r.result.totais.sobreviveu;
+                const pnl = r.result.totais.pnl_total;
+                const bg = !surv
+                  ? "bg-[color:var(--loss)]/20 text-[color:var(--loss)]"
+                  : pnl >= 0
+                  ? "bg-[color:var(--profit)]/15 text-[color:var(--profit)]"
+                  : "bg-[color:var(--accent-gold)]/15 text-[color:var(--accent-gold)]";
+                return (
+                  <td key={r.scenario.key} className="px-1 py-1 text-center">
+                    <div className={`rounded px-1.5 py-1 mono text-[10px] ${bg}`} title={`${r.scenario.nome}: ${surv ? "sobreviveu" : "MORREU"} · pnl ${formatUsd(pnl)} · equity min ${r.result.totais.equityMinPct.toFixed(0)}%`}>
+                      {surv ? (pnl >= 0 ? "+" : "") + pnl.toFixed(0) : "☠"}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="border-t border-[color:var(--hairline)] px-3 py-2 text-[10px] text-[color:var(--fg-muted)]">
+        Verde = lucro · Dourado = perda mas sobreviveu · Vermelho ☠ = equity caiu abaixo de 30% (morte). Passa o mouse na célula pra ver detalhe.
+      </div>
+    </div>
+  );
+}
