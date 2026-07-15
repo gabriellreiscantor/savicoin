@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
 import { SCENARIOS, type Scenario } from "@/lib/backtest-scenarios";
 import { simular, type BacktestResult, type PortfolioSimConfig } from "@/lib/backtest-engine";
-import { TrendingDown, TrendingUp, Zap, Play, Skull, Shield, AlertTriangle } from "lucide-react";
+import { TrendingDown, TrendingUp, Zap, Play, Skull, Shield, AlertTriangle, Grid3x3 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/backtest")({
   ssr: false,
@@ -35,6 +35,8 @@ function BacktestPage() {
   const [result, setResult] = useState<BacktestResult | null>(null);
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [batch, setBatch] = useState<null | { rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> }>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -104,6 +106,51 @@ function BacktestPage() {
     }, 50);
   }
 
+  // Modo batch: roda TODAS as personas contra TODOS os cenários.
+  // Busca moedas_config em lote uma vez pra não explodir requests.
+  async function rodarTudo() {
+    if (portfolios.length === 0) return;
+    setBatchRunning(true);
+    setBatch(null);
+    const ativos = portfolios.filter((p) => p.ativo);
+    const { data: cfgAll } = await supabase
+      .from("moedas_config")
+      .select("portfolio_id, symbol, first_order_long_usd, first_order_short_usd, alavancagem, posicao, dobrar_long, dobrar_short")
+      .in("portfolio_id", ativos.map((p) => p.id));
+    const cfgByPort = new Map<string, MoedaCfg[]>();
+    for (const c of (cfgAll ?? []) as any[]) {
+      const arr = cfgByPort.get(c.portfolio_id) ?? [];
+      arr.push(c);
+      cfgByPort.set(c.portfolio_id, arr);
+    }
+
+    const rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> = [];
+    for (const p of ativos) {
+      const m = modos[p.modo];
+      const cfgs = cfgByPort.get(p.id) ?? [];
+      if (!m || cfgs.length === 0) continue;
+      const cfg: PortfolioSimConfig = {
+        capital_usd: Number(p.capital_usd),
+        hedge_mode: p.hedge_mode,
+        stop_loss_pct: Number(p.stop_loss_pct) || 7,
+        modo: { max_so: m.max_so, base_pct: m.base_pct, desvio_pct: m.desvio_pct, mult_desvio: m.mult_desvio, mult_volume: m.mult_volume, tp_pct: m.tp_pct },
+        moedas: cfgs.map((c) => ({
+          symbol: c.symbol,
+          first_order_long_usd: Number(c.first_order_long_usd) || 0,
+          first_order_short_usd: Number(c.first_order_short_usd) || 0,
+          alavancagem: Number(c.alavancagem) || 1,
+          posicao: (c.posicao as any) || "long",
+          dobrar_long: !!c.dobrar_long,
+          dobrar_short: !!c.dobrar_short,
+        })),
+      };
+      const results = SCENARIOS.map((sc) => ({ scenario: sc, result: simular(cfg, sc.precos, sc.altBeta) }));
+      rows.push({ portfolio: p, results });
+    }
+    setBatch({ rows });
+    setBatchRunning(false);
+  }
+
   return (
     <div className="pb-6">
       <div className="mb-5">
@@ -123,6 +170,33 @@ function BacktestPage() {
 
       {!loading && (
         <>
+          {/* MATRIZ: rodar TODAS as personas contra TODOS os cenários */}
+          <section className="mb-4 rounded-2xl border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-[color:var(--accent-gold)]">
+                  <Grid3x3 size={14} />
+                  <span className="caps text-[10px]">matriz completa</span>
+                </div>
+                <p className="mt-1 text-[11px] leading-relaxed text-[color:var(--fg-secondary)]">
+                  Roda TODAS as personas ativas contra TODOS os {SCENARIOS.length} cenários de catástrofe. Ranking honesto de quem sobrevive antes de anexar credencial.
+                </p>
+              </div>
+              <button
+                onClick={rodarTudo}
+                disabled={batchRunning || portfolios.length === 0}
+                className={`shrink-0 rounded-xl border px-3 py-2 text-[12px] font-medium transition ${
+                  batchRunning || portfolios.length === 0
+                    ? "cursor-not-allowed border-[color:var(--border)] bg-[color:var(--card)] text-[color:var(--fg-muted)]"
+                    : "border-[color:var(--accent-gold)]/60 bg-[color:var(--accent-gold)]/10 text-[color:var(--accent-gold)] hover:bg-[color:var(--accent-gold)]/20"
+                }`}
+              >
+                {batchRunning ? "rodando…" : "Rodar tudo × tudo"}
+              </button>
+            </div>
+            {batch && <MatrixResultado batch={batch} />}
+          </section>
+
           {/* 1) Persona */}
           <section className="mb-4 rounded-2xl border border-[color:var(--border)] bg-[color:var(--card)] p-4">
             <div className="caps mb-2 text-[10px] text-[color:var(--fg-secondary)]">1 · persona pra torturar</div>
@@ -410,6 +484,80 @@ function Diagnostico({ result, portfolio, scenario }: { result: BacktestResult; 
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+function MatrixResultado({ batch }: { batch: { rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> } }) {
+  // Ranking: soma de PnL em TODOS os cenários + contagem de sobrevivências.
+  const ranking = batch.rows.map((row) => {
+    const pnlTotal = row.results.reduce((a, r) => a + r.result.totais.pnl_total, 0);
+    const sobreviveu = row.results.filter((r) => r.result.totais.sobreviveu).length;
+    const capital = Number(row.portfolio.capital_usd);
+    const roiMedio = capital > 0 ? (pnlTotal / row.results.length / capital) * 100 : 0;
+    const piorEquity = Math.min(...row.results.map((r) => r.result.totais.equityMinPct));
+    return { ...row, pnlTotal, sobreviveu, total: row.results.length, roiMedio, piorEquity };
+  }).sort((a, b) => {
+    // Ordena: primeiro por nº sobrevivências (desc), depois por PnL total (desc).
+    if (b.sobreviveu !== a.sobreviveu) return b.sobreviveu - a.sobreviveu;
+    return b.pnlTotal - a.pnlTotal;
+  });
+
+  return (
+    <div className="mt-3 overflow-x-auto rounded-xl border border-[color:var(--border)] bg-[color:var(--card)]">
+      <table className="w-full text-[11px]">
+        <thead className="border-b border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40">
+          <tr className="caps text-[9px] text-[color:var(--fg-muted)]">
+            <th className="px-2 py-2 text-left">persona</th>
+            <th className="px-2 py-2 text-center">sobrev.</th>
+            <th className="px-2 py-2 text-right">pnl soma</th>
+            <th className="px-2 py-2 text-right">pior equity</th>
+            {batch.rows[0]?.results.map((r) => (
+              <th key={r.scenario.key} className="px-2 py-2 text-center" title={r.scenario.nome}>
+                {r.scenario.nome.split("—")[0].trim().slice(0, 10)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {ranking.map((row) => (
+            <tr key={row.portfolio.id} className="border-b border-[color:var(--hairline)] last:border-0">
+              <td className="px-2 py-2">
+                <div className="font-medium">{row.portfolio.nome}</div>
+                <div className="text-[9px] text-[color:var(--fg-muted)]">{row.portfolio.modo}{row.portfolio.hedge_mode ? " · hedge" : ""}</div>
+              </td>
+              <td className="px-2 py-2 text-center">
+                <span className={`mono font-medium ${row.sobreviveu === row.total ? "text-[color:var(--profit)]" : row.sobreviveu === 0 ? "text-[color:var(--loss)]" : "text-[color:var(--accent-gold)]"}`}>
+                  {row.sobreviveu}/{row.total}
+                </span>
+              </td>
+              <td className={`px-2 py-2 text-right mono ${pnlColor(row.pnlTotal)}`}>{formatUsd(row.pnlTotal)}</td>
+              <td className={`px-2 py-2 text-right mono ${row.piorEquity < 50 ? "text-[color:var(--loss)]" : row.piorEquity < 80 ? "text-[color:var(--accent-gold)]" : "text-[color:var(--foreground)]"}`}>
+                {row.piorEquity.toFixed(0)}%
+              </td>
+              {row.results.map((r) => {
+                const surv = r.result.totais.sobreviveu;
+                const pnl = r.result.totais.pnl_total;
+                const bg = !surv
+                  ? "bg-[color:var(--loss)]/20 text-[color:var(--loss)]"
+                  : pnl >= 0
+                  ? "bg-[color:var(--profit)]/15 text-[color:var(--profit)]"
+                  : "bg-[color:var(--accent-gold)]/15 text-[color:var(--accent-gold)]";
+                return (
+                  <td key={r.scenario.key} className="px-1 py-1 text-center">
+                    <div className={`rounded px-1.5 py-1 mono text-[10px] ${bg}`} title={`${r.scenario.nome}: ${surv ? "sobreviveu" : "MORREU"} · pnl ${formatUsd(pnl)} · equity min ${r.result.totais.equityMinPct.toFixed(0)}%`}>
+                      {surv ? (pnl >= 0 ? "+" : "") + pnl.toFixed(0) : "☠"}
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="border-t border-[color:var(--hairline)] px-3 py-2 text-[10px] text-[color:var(--fg-muted)]">
+        Verde = lucro · Dourado = perda mas sobreviveu · Vermelho ☠ = equity caiu abaixo de 30% (morte). Passa o mouse na célula pra ver detalhe.
+      </div>
     </div>
   );
 }
