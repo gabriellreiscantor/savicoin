@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
 import { orcamentoMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
-import { ExecBadge } from "@/components/ExecBadge";
+import { ExecBadge, isReal } from "@/components/ExecBadge";
 import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
 import { gerarPdfRelatorio } from "@/lib/pdf-relatorio";
 
