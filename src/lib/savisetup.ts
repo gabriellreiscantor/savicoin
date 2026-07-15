@@ -57,14 +57,19 @@ const EST_AI: EstDef        = { key: "ai",          camadas: 6, mult_volume: 1.5
 const EST_BULL_AI: EstDef   = { key: "bull_ai",     camadas: 6, mult_volume: 1.5, mult_desvio: 1.30, desvio_pct: 1.0, lados: "long" };
 const EST_MILLIONAIRE: EstDef = { key: "millionaire", camadas: 7, mult_volume: 2.0, mult_desvio: 1.25, desvio_pct: 1.0, lados: "long+short" };
 
-// Catálogo. Prioriza liquidez, mas coins de min-order baixo vêm antes porque
-// grades cheias em BTC/ETH exigem capital muito maior (min-order $110/$40 respectivamente).
-// Assim capitais pequenos escolhem SOL/DOGE/XRP naturalmente e capitais grandes vão preenchendo até BTC.
+// Catálogo por liquidez efetiva, mas ordenado pra que capitais pequenos peguem primeiro
+// as moedas com menor min-order real da Bybit (XRP/DOGE/ADA ≈ $5 vs SOL ≈ $18, BTC ≈ $110).
+// A ordem base é: cheap-tier ($5) por liquidez → mid-tier (BNB/LTC/SOL) → majors (ETH/BTC).
+// Se você trocar min-orders em validators.ts, ajuste aqui também.
 export const CATALOGO_POR_LIQUIDEZ = [
-  "SOLUSDT", "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT",
-  "AVAXUSDT", "DOTUSDT", "ATOMUSDT", "NEARUSDT", "LTCUSDT",
-  "BNBUSDT", "AAVEUSDT", "CRVUSDT", "MATICUSDT", "ARBUSDT",
-  "OPUSDT", "TRXUSDT", "SHIB1000USDT", "ETHUSDT", "BTCUSDT",
+  // $5-tier — priorizadas pra capital pequeno (< $1.5k). Ordem por liquidez interna.
+  "XRPUSDT", "DOGEUSDT", "ADAUSDT", "LINKUSDT", "AVAXUSDT",
+  "DOTUSDT", "ATOMUSDT", "NEARUSDT", "AAVEUSDT", "CRVUSDT",
+  "MATICUSDT", "ARBUSDT", "OPUSDT", "TRXUSDT", "SHIB1000USDT",
+  // Mid-tier
+  "BNBUSDT", "LTCUSDT", "SOLUSDT",
+  // Majors — exigem capital robusto pra grade cheia caber em 40%.
+  "ETHUSDT", "BTCUSDT",
 ];
 
 // Faixas nº de moedas alvo (min, max).
@@ -133,11 +138,36 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
 
     if (pct <= MAX_GRID_PCT * 100 + 0.01) {
       if (n < faixa.min) avisos.push(`operando com ${n} moeda(s) — abaixo do ideal (${faixa.min}) para este capital.`);
-      const moedas: SetupResultCoin[] = simbolos.map((s, i) => ({
-        symbol: s,
-        firstOrderUsd: Math.round(fos[i] * 100) / 100,
-        stopLossUsd: Math.round(fos[i] * 40 * 100) / 100,
-      }));
+      const equityGuardPct = 70;
+      const perdaMaxAteGuardUsd = capital * (1 - equityGuardPct / 100); // ex: cap 1000 → $300
+
+      const moedas: SetupResultCoin[] = simbolos.map((s, i) => {
+        let sl = Math.round(fos[i] * 40 * 100) / 100;
+        // Conflito: se o SL da moeda for >= perda que faz o equity guard disparar,
+        // ele nunca executa. Clampa a 0.8× esse limite para setups com 1-2 moedas
+        // (onde uma moeda ~= o portfólio inteiro).
+        if (sl >= perdaMaxAteGuardUsd && simbolos.length <= 2) {
+          sl = Math.round(0.8 * perdaMaxAteGuardUsd * 100) / 100;
+        }
+        return {
+          symbol: s,
+          firstOrderUsd: Math.round(fos[i] * 100) / 100,
+          stopLossUsd: sl,
+        };
+      });
+
+      // Aviso agregado: alguma moeda com SL ainda >= perda-até-guard.
+      const shadowed = moedas.filter((m) => m.stopLossUsd >= perdaMaxAteGuardUsd);
+      if (shadowed.length > 0) {
+        avisos.push(
+          `SL de ${shadowed.length} moeda(s) nunca dispara — equity guard age antes em -$${perdaMaxAteGuardUsd.toFixed(0)} (cap × ${100 - equityGuardPct}%). Reduza SL manualmente ou aumente equity guard.`,
+        );
+      } else if (moedas.some((m) => m.stopLossUsd < Math.round(fos[moedas.indexOf(m)] * 40 * 100) / 100)) {
+        avisos.push(
+          `SL clampado para 0.8× perda até equity guard ($${(0.8 * perdaMaxAteGuardUsd).toFixed(0)}) — setup com poucas moedas.`,
+        );
+      }
+
       return {
         valido: true,
         estrategia: est.key,
@@ -147,7 +177,7 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
         custoGradeTotal: Math.round(custoTotal * 100) / 100,
         pctCapitalEmGrade: Math.round(pct * 10) / 10,
         margemLivre: Math.round((capital - custoTotal) * 100) / 100,
-        guards: { equityGuardPct: 70, profitGuardPct: 130, perdaDiaPct: faixa.perdaDiaPct },
+        guards: { equityGuardPct, profitGuardPct: 130, perdaDiaPct: faixa.perdaDiaPct },
         avisos,
       };
     }
