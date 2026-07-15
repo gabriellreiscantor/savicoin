@@ -13,6 +13,7 @@ import { minOrderFor } from "@/lib/validators";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw, Plus } from "lucide-react";
+import { ResumeSafetyDialog } from "@/components/ResumeSafetyDialog";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
