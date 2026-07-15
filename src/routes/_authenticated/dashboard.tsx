@@ -449,9 +449,12 @@ function DashboardPage() {
 
       <div className="flex items-end justify-between">
         <h2 className="caps text-[12px]">portfólios</h2>
-        <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
-          <Plus size={13} /> novo
-        </Link>
+        <div className="flex items-center gap-3">
+          <ResetAllButton portfoliosAtivos={items.length} />
+          <Link to="/new" className="flex items-center gap-1 text-[11px] text-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold-hover)]">
+            <Plus size={13} /> novo
+          </Link>
+        </div>
       </div>
 
       {loading && (
