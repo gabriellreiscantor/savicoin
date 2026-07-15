@@ -44,6 +44,7 @@ function RelatoriosPage() {
   const [estrategias, setEstrategias] = useState<Record<string, any>>({});
   const [closedOrdersCount, setClosedOrdersCount] = useState<number>(0);
   const [loading, setLoading] = useState(true);
+  const [scope, setScope] = useState<"real" | "fake" | "tudo">("real");
   const navigate = useNavigate();
 
   useEffect(() => {
