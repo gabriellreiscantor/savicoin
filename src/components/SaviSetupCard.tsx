@@ -183,9 +183,15 @@ export function SaviSetupCard({ onApply, initialCapital = 1000 }: Props) {
             <span className="rounded-sm border border-[color:var(--accent-gold)] bg-[color:var(--accent-gold)]/10 px-2 py-0.5 caps text-[10px] text-[color:var(--accent-gold)]">
               {result.estrategia}
             </span>
-            <span className={`rounded-sm border px-2 py-0.5 caps text-[10px] ${result.hedge ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]" : "border-[color:var(--border)] text-[color:var(--fg-secondary)]"}`}>
-              {result.hedge ? "hedge" : "solo"}
-            </span>
+            {result.motor === "perp" ? (
+              <span className="rounded-sm border border-[color:var(--border)] bg-[color:var(--surface-muted)]/60 px-2 py-0.5 caps text-[10px] text-[color:var(--fg-secondary)]" title="Hyperliquid opera em modo one-way (netted) — hedge nativo indisponível. Setup em solo com freio de correlação ativo.">
+                one-way (Hyperliquid)
+              </span>
+            ) : (
+              <span className="rounded-sm border border-[color:var(--border)] px-2 py-0.5 caps text-[10px] text-[color:var(--fg-secondary)]">
+                spot · só long
+              </span>
+            )}
             <span className="rounded-sm border border-[color:var(--border)] px-2 py-0.5 caps text-[10px] text-[color:var(--fg-secondary)]">
               {result.leverage}x
             </span>
