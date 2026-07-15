@@ -206,7 +206,7 @@ function RelatoriosPage() {
         });
         
         // Ordens desta moeda neste portfolio
-        const os = ordens.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
+        const os = ordensView.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
         const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
         
         s.pnl += closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
