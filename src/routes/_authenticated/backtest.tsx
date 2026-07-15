@@ -106,7 +106,51 @@ function BacktestPage() {
     }, 50);
   }
 
-  return (
+  // Modo batch: roda TODAS as personas contra TODOS os cenários.
+  // Busca moedas_config em lote uma vez pra não explodir requests.
+  async function rodarTudo() {
+    if (portfolios.length === 0) return;
+    setBatchRunning(true);
+    setBatch(null);
+    const ativos = portfolios.filter((p) => p.ativo);
+    const { data: cfgAll } = await supabase
+      .from("moedas_config")
+      .select("portfolio_id, symbol, first_order_long_usd, first_order_short_usd, alavancagem, posicao, dobrar_long, dobrar_short")
+      .in("portfolio_id", ativos.map((p) => p.id));
+    const cfgByPort = new Map<string, MoedaCfg[]>();
+    for (const c of (cfgAll ?? []) as any[]) {
+      const arr = cfgByPort.get(c.portfolio_id) ?? [];
+      arr.push(c);
+      cfgByPort.set(c.portfolio_id, arr);
+    }
+
+    const rows: Array<{ portfolio: PortfolioRow; results: Array<{ scenario: Scenario; result: BacktestResult }> }> = [];
+    for (const p of ativos) {
+      const m = modos[p.modo];
+      const cfgs = cfgByPort.get(p.id) ?? [];
+      if (!m || cfgs.length === 0) continue;
+      const cfg: PortfolioSimConfig = {
+        capital_usd: Number(p.capital_usd),
+        hedge_mode: p.hedge_mode,
+        stop_loss_pct: Number(p.stop_loss_pct) || 7,
+        modo: { max_so: m.max_so, base_pct: m.base_pct, desvio_pct: m.desvio_pct, mult_desvio: m.mult_desvio, mult_volume: m.mult_volume, tp_pct: m.tp_pct },
+        moedas: cfgs.map((c) => ({
+          symbol: c.symbol,
+          first_order_long_usd: Number(c.first_order_long_usd) || 0,
+          first_order_short_usd: Number(c.first_order_short_usd) || 0,
+          alavancagem: Number(c.alavancagem) || 1,
+          posicao: (c.posicao as any) || "long",
+          dobrar_long: !!c.dobrar_long,
+          dobrar_short: !!c.dobrar_short,
+        })),
+      };
+      const results = SCENARIOS.map((sc) => ({ scenario: sc, result: simular(cfg, sc.precos, sc.altBeta) }));
+      rows.push({ portfolio: p, results });
+    }
+    setBatch({ rows });
+    setBatchRunning(false);
+  }
+
     <div className="pb-6">
       <div className="mb-5">
         <h1 className="flex items-center gap-2 font-display text-2xl text-[color:var(--foreground)]">
