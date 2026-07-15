@@ -296,6 +296,12 @@ function NewPortfolioWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
+          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} />
+          <div className="flex items-center gap-3">
+            <div className="h-px flex-1 bg-[color:var(--border)]" />
+            <span className="text-[10px] caps text-[color:var(--fg-muted)]">ou configure manualmente</span>
+            <div className="h-px flex-1 bg-[color:var(--border)]" />
+          </div>
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">preset</h2>
             <p className="mt-1 text-xs text-[color:var(--fg-secondary)]">
