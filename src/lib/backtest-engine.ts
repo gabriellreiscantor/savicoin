@@ -35,7 +35,15 @@ export type PortfolioSimConfig = {
     dobrar_long: boolean;
     dobrar_short: boolean;
   }>;
+  // Guardas top-level do engine real. Se omitidas, aplica padrões (70% / 15% / 7%).
+  guards?: {
+    equity_guard_cut_loss_usd?: number; // fecha tudo + kill_switch quando equity <= isso
+    trailing_dd_pct?: number;           // fecha tudo + kill_switch quando drawdown do pico >= isso
+    perda_maxima_dia_usd?: number;      // pausa aberturas por 24h quando perda do dia >= isso
+    candlesPerDay?: number;             // default 24 (candle horário)
+  };
 };
+
 
 type CicloState = {
   ativo: boolean;
@@ -72,11 +80,16 @@ export type BacktestResult = {
     max_dd_flutuante: number;
     sobreviveu: boolean; // false se equity caiu abaixo de 30% do capital em algum momento
     equityMinPct: number; // % do capital no pior momento
+    killSwitchTripped: boolean;
+    guardHit: null | "equity_guard" | "trailing_dd";
+    guardHitAtCandle: number | null;
+    diasPausados: number; // qtde de vezes que a perda máxima do dia parou aberturas
   };
   equityCurve: number[]; // por candle
   precoRelBTC: number[]; // reprisada
   precoRelAlt: number[]; // com beta aplicado
 };
+
 
 function novoCiclo(): CicloState {
   return { ativo: false, precoOpen: 0, qtdTotal: 0, usdSize: 0, avgPreco: 0, soUsadas: 0, ticksAbertos: 0 };
@@ -175,8 +188,74 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
   const tpFrac = cfg.modo.tp_pct / 100;
   const stopFrac = cfg.stop_loss_pct / 100;
 
+  // Guardas top-level (defaults iguais ao engine real).
+  const equityGuardCut = Number(cfg.guards?.equity_guard_cut_loss_usd ?? cfg.capital_usd * 0.70);
+  const trailPct = Number(cfg.guards?.trailing_dd_pct ?? 15);
+  const perdaMaxDia = Number(cfg.guards?.perda_maxima_dia_usd ?? cfg.capital_usd * 0.07);
+  const candlesPerDay = Math.max(1, Number(cfg.guards?.candlesPerDay ?? 24));
+
+  let killSwitch = false;
+  let guardHit: null | "equity_guard" | "trailing_dd" = null;
+  let guardHitAtCandle: number | null = null;
+  let peakEquity = cfg.capital_usd;
+  let diaAtual = 0;
+  let perdaDoDia = 0;
+  let pauseUntilCandle = -1;
+  let diasPausados = 0;
+
+  // Helper: fecha todas as pernas abertas realizando o flutuante e para de reabrir.
+  function fecharTudo(t: number, precoAtual: number, motivo: "equity_guard" | "trailing_dd") {
+    for (const st of states) {
+      if (st.ehLong && st.ciclo_long.ativo) {
+        const c = st.ciclo_long;
+        const movePct = (precoAtual - c.avgPreco) / c.avgPreco;
+        const pnl = c.usdSize * movePct * st.alav;
+        st.r.pnl_long += pnl;
+        pnlRealizadoAcum.valor += pnl;
+        st.r.eventos.push({ candle: t, tipo: "stop", lado: "long", preco: precoAtual, pnl });
+        c.ativo = false;
+      }
+      if (st.ehShort && st.ciclo_short.ativo) {
+        const c = st.ciclo_short;
+        const movePct = (c.avgPreco - precoAtual) / c.avgPreco;
+        const pnl = c.usdSize * movePct * st.alav;
+        st.r.pnl_short += pnl;
+        pnlRealizadoAcum.valor += pnl;
+        st.r.eventos.push({ candle: t, tipo: "stop", lado: "short", preco: precoAtual, pnl });
+        c.ativo = false;
+      }
+    }
+    killSwitch = true;
+    guardHit = motivo;
+    guardHitAtCandle = t;
+  }
+
+  // Registra prejuízo do dia. Se cruzar o limite, pausa aberturas até o próximo dia.
+  function registrarPerdaDia(t: number, pnl: number) {
+    if (pnl < 0) perdaDoDia += -pnl;
+    if (perdaMaxDia > 0 && perdaDoDia >= perdaMaxDia && pauseUntilCandle <= t) {
+      pauseUntilCandle = (diaAtual + 1) * candlesPerDay; // libera no início do próximo dia
+      diasPausados += 1;
+    }
+  }
+
+  // Reabre um ciclo respeitando kill_switch e pausa diária.
+  function tentarReabrir(c: CicloState, preco: number, usd: number, t: number) {
+    if (killSwitch) return;
+    if (t < pauseUntilCandle) return;
+    abrirFirst(c, preco, usd);
+  }
+
   for (let t = 1; t < precoAlt.length; t++) {
     const p = precoAlt[t];
+
+    // Reset diário de perda (mantém pausa em vigor até o candle marcado).
+    const novoDia = Math.floor(t / candlesPerDay);
+    if (novoDia !== diaAtual) {
+      diaAtual = novoDia;
+      perdaDoDia = 0;
+    }
+
     let pnlFlutuanteAgora = 0;
 
     for (const st of states) {
@@ -185,8 +264,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
         const c = st.ciclo_long;
         if (c.ativo) {
           c.ticksAbertos++;
-          const movePct = (p - c.avgPreco) / c.avgPreco; // positivo = a favor do long
-          // TP
+          const movePct = (p - c.avgPreco) / c.avgPreco;
           if (movePct >= tpFrac) {
             const pnl = c.usdSize * tpFrac * st.alav;
             st.r.pnl_long += pnl;
@@ -194,11 +272,10 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             pnlRealizadoAcum.valor += pnl;
             st.r.eventos.push({ candle: t, tipo: "tp", lado: "long", preco: p, pnl });
             st.r.sos_max_long = Math.max(st.r.sos_max_long, c.soUsadas);
-            // reabre no próximo tick
-            abrirFirst(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1));
+            c.ativo = false;
+            tentarReabrir(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1), t);
             continue;
           }
-          // Stop
           if (movePct <= -stopFrac) {
             const pnl = -c.usdSize * stopFrac * st.alav;
             st.r.pnl_long += pnl;
@@ -206,21 +283,25 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             pnlRealizadoAcum.valor += pnl;
             st.r.eventos.push({ candle: t, tipo: "stop", lado: "long", preco: p, pnl });
             st.r.sos_max_long = Math.max(st.r.sos_max_long, c.soUsadas);
-            abrirFirst(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1));
+            registrarPerdaDia(t, pnl);
+            c.ativo = false;
+            tentarReabrir(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1), t);
             continue;
           }
-          // SO? dispara quando queda cumulativa a partir do OPEN atinge distancia cumulativa da próxima SO
-          const dropFromOpen = (c.precoOpen - p) / c.precoOpen; // positivo se caiu
+          const dropFromOpen = (c.precoOpen - p) / c.precoOpen;
           const proxSO = c.soUsadas + 1;
           if (proxSO <= cfg.modo.max_so && dropFromOpen * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
             const soSize = st.firstOrderLong * Math.pow(cfg.modo.mult_volume, proxSO);
             aplicarSO(c, p, soSize);
             st.r.eventos.push({ candle: t, tipo: "so", lado: "long", preco: p });
           }
-          // PnL flutuante atual
           const flut = c.usdSize * movePct * st.alav;
           pnlFlutuanteAgora += flut;
           st.r.max_dd_flutuante = Math.min(st.r.max_dd_flutuante, flut);
+        } else if (!killSwitch && t >= pauseUntilCandle) {
+          // Ciclo fechado — reabre (respeitando guardas)
+          abrirFirst(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1));
+          st.r.eventos.push({ candle: t, tipo: "open", lado: "long", preco: p });
         }
       }
       // ============ SHORT ============
@@ -228,7 +309,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
         const c = st.ciclo_short;
         if (c.ativo) {
           c.ticksAbertos++;
-          const movePct = (c.avgPreco - p) / c.avgPreco; // positivo = a favor do short
+          const movePct = (c.avgPreco - p) / c.avgPreco;
           if (movePct >= tpFrac) {
             const pnl = c.usdSize * tpFrac * st.alav;
             st.r.pnl_short += pnl;
@@ -236,7 +317,8 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             pnlRealizadoAcum.valor += pnl;
             st.r.eventos.push({ candle: t, tipo: "tp", lado: "short", preco: p, pnl });
             st.r.sos_max_short = Math.max(st.r.sos_max_short, c.soUsadas);
-            abrirFirst(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1));
+            c.ativo = false;
+            tentarReabrir(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1), t);
             continue;
           }
           if (movePct <= -stopFrac) {
@@ -246,10 +328,11 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             pnlRealizadoAcum.valor += pnl;
             st.r.eventos.push({ candle: t, tipo: "stop", lado: "short", preco: p, pnl });
             st.r.sos_max_short = Math.max(st.r.sos_max_short, c.soUsadas);
-            abrirFirst(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1));
+            registrarPerdaDia(t, pnl);
+            c.ativo = false;
+            tentarReabrir(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1), t);
             continue;
           }
-          // SO short: dispara quando ALTA cumulativa a partir do OPEN atinge distancia cumulativa da próxima SO
           const riseFromOpen = (p - c.precoOpen) / c.precoOpen;
           const proxSO = c.soUsadas + 1;
           if (proxSO <= cfg.modo.max_so && riseFromOpen * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
@@ -260,17 +343,30 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
           const flut = c.usdSize * movePct * st.alav;
           pnlFlutuanteAgora += flut;
           st.r.max_dd_flutuante = Math.min(st.r.max_dd_flutuante, flut);
+        } else if (!killSwitch && t >= pauseUntilCandle) {
+          abrirFirst(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1));
+          st.r.eventos.push({ candle: t, tipo: "open", lado: "short", preco: p });
         }
       }
     }
+
     pnlFlutuantePorSim.push(pnlFlutuanteAgora);
-    equityCurve.push(cfg.capital_usd + pnlRealizadoAcum.valor + pnlFlutuanteAgora);
+    const equityAtual = cfg.capital_usd + pnlRealizadoAcum.valor + pnlFlutuanteAgora;
+    equityCurve.push(equityAtual);
+
+    // Guardas top-level. Só disparam uma vez.
+    if (!killSwitch) {
+      peakEquity = Math.max(peakEquity, equityAtual);
+      if (equityGuardCut > 0 && equityAtual <= equityGuardCut) {
+        fecharTudo(t, p, "equity_guard");
+      } else if (trailPct > 0 && peakEquity > cfg.capital_usd) {
+        const drawdown = ((peakEquity - equityAtual) / peakEquity) * 100;
+        if (drawdown >= trailPct) fecharTudo(t, p, "trailing_dd");
+      }
+    }
   }
 
-  // Fecha o que sobrou como flutuante ao final (marca a mercado — não realiza)
-  for (const st of states) {
-    sims.push(st.r);
-  }
+  for (const st of states) sims.push(st.r);
 
   const pnl_long = sims.reduce((s, x) => s + x.pnl_long, 0);
   const pnl_short = sims.reduce((s, x) => s + x.pnl_short, 0);
@@ -280,15 +376,22 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
   const max_dd_flutuante = Math.min(0, ...pnlFlutuantePorSim);
   const equityMin = Math.min(...equityCurve);
   const equityMinPct = (equityMin / cfg.capital_usd) * 100;
-  const sobreviveu = equityMinPct > 30;
-  // Descarta capitalPorMoeda — não é usado; evita warning
+  const sobreviveu = equityMinPct > 30 && !killSwitch;
   void capitalPorMoeda;
 
   return {
     simbolos: sims,
-    totais: { pnl_total, pnl_long, pnl_short, stops, tps, max_dd_flutuante, sobreviveu, equityMinPct },
+    totais: {
+      pnl_total, pnl_long, pnl_short, stops, tps, max_dd_flutuante,
+      sobreviveu, equityMinPct,
+      killSwitchTripped: killSwitch,
+      guardHit,
+      guardHitAtCandle,
+      diasPausados,
+    },
     equityCurve,
     precoRelBTC: precosRel,
     precoRelAlt: precoAlt,
   };
 }
+
