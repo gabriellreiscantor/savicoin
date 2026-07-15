@@ -21,7 +21,11 @@ type PortfolioRow = {
   execucao_modo: string | null;
   lucro_acumulado: number;
   ativo: boolean;
+  equity_guard_cut_loss_usd: number | null;
+  trailing_dd_pct: number | null;
+  perda_maxima_dia_usd: number | null;
 };
+
 
 type ModoRow = { modo: string; max_so: number; base_pct: number; desvio_pct: number; mult_desvio: number; mult_volume: number; tp_pct: number };
 type MoedaCfg = { symbol: string; first_order_long_usd: number; first_order_short_usd: number; alavancagem: number; posicao: "long" | "short" | "long+short"; dobrar_long: boolean; dobrar_short: boolean };
