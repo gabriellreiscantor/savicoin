@@ -259,6 +259,32 @@ function RelatoriosPage() {
         </button>
       </header>
 
+      {/* Escopo: real (mainnet) × fake (dry_run + testnet) × tudo. Não misturar taxas. */}
+      <div className="flex items-center gap-2 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-1 w-fit">
+        {([
+          { k: "real", label: "Real (mainnet)", count: portfolios.filter(p => isReal(p.execucao_modo)).length },
+          { k: "fake", label: "Fake (dry-run + testnet)", count: portfolios.filter(p => !isReal(p.execucao_modo)).length },
+          { k: "tudo", label: "Tudo", count: portfolios.length },
+        ] as const).map((opt) => (
+          <button
+            key={opt.k}
+            onClick={() => setScope(opt.k)}
+            className={`px-3 py-1.5 rounded-[8px] text-[11px] font-medium transition-colors ${
+              scope === opt.k
+                ? "bg-[color:var(--surface-muted)] text-[color:var(--foreground)]"
+                : "text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)]"
+            }`}
+          >
+            {opt.label} <span className="opacity-60">· {opt.count}</span>
+          </button>
+        ))}
+      </div>
+      {scope === "real" && portfoliosView.length === 0 && (
+        <div className="rounded-[10px] border border-dashed border-[color:var(--border)] p-4 text-center text-[11px] text-[color:var(--fg-muted)]">
+          Nenhum portfólio em mainnet ainda. Os dados abaixo aparecem quando você anexar credencial e promover algum portfólio pra real.
+        </div>
+      )}
+
 
       {/* Rankings customizados */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
