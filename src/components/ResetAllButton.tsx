@@ -1,0 +1,152 @@
+// Botão "Recomeçar do Zero" com modal de dupla confirmação.
+// Ação destrutiva: arquiva TODOS os portfólios ativos + fecha posições abertas.
+// PnL histórico e ordens_log ficam preservados.
+
+import { useState } from "react";
+import { toast } from "sonner";
+import { useNavigate } from "@tanstack/react-router";
+import { callEdge } from "@/lib/edge";
+import { AlertTriangle, RotateCcw, X } from "lucide-react";
+
+export function ResetAllButton({ portfoliosAtivos }: { portfoliosAtivos: number }) {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [typed, setTyped] = useState("");
+  const [rodando, setRodando] = useState(false);
+  const navigate = useNavigate();
+
+  function abrir() {
+    setStep(1);
+    setTyped("");
+    setOpen(true);
+  }
+  function fechar() {
+    if (rodando) return;
+    setOpen(false);
+    setStep(1);
+    setTyped("");
+  }
+
+  async function executar() {
+    if (typed !== "RESETAR") return;
+    setRodando(true);
+    try {
+      const r = await callEdge<{ ok: boolean; arquivados: number; posicoes_fechadas: number }>("reset-all", {});
+      toast.success(`${r.arquivados} portfólio(s) arquivado(s) · ${r.posicoes_fechadas} posição(ões) fechada(s)`);
+      setOpen(false);
+      navigate({ to: "/new" });
+    } catch (e) {
+      toast.error(`Falha no reset: ${(e as Error).message}`);
+    } finally {
+      setRodando(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={abrir}
+        disabled={portfoliosAtivos === 0}
+        className="inline-flex items-center gap-1.5 rounded-[8px] border border-[color:var(--loss)]/30 bg-transparent px-2.5 py-1.5 text-[10px] caps text-[color:var(--loss)]/80 transition hover:border-[color:var(--loss)] hover:text-[color:var(--loss)] disabled:opacity-30 disabled:cursor-not-allowed"
+        title={portfoliosAtivos === 0 ? "Nenhum portfólio ativo" : "Arquiva todos os portfólios e começa do zero"}
+      >
+        <RotateCcw size={11} /> recomeçar do zero
+      </button>
+
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={fechar}>
+          <div
+            className="w-full max-w-md rounded-[14px] border border-[color:var(--loss)]/40 bg-[color:var(--card)] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={20} className="mt-0.5 shrink-0 text-[color:var(--loss)]" />
+                <h3 className="font-display text-[15px]">Recomeçar do zero</h3>
+              </div>
+              <button
+                type="button"
+                onClick={fechar}
+                disabled={rodando}
+                className="text-[color:var(--fg-muted)] hover:text-[color:var(--foreground)] disabled:opacity-40"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {step === 1 && (
+              <>
+                <div className="mt-3 space-y-2 text-[12px] text-[color:var(--foreground)]">
+                  <p>Isso é uma ação destrutiva. Vai acontecer o seguinte, em ordem, para <b className="text-[color:var(--loss)]">{portfoliosAtivos}</b> portfólio(s):</p>
+                  <ol className="ml-1 space-y-1.5 text-[11.5px] text-[color:var(--fg-secondary)]">
+                    <li><span className="mono text-[color:var(--accent-gold)]">1.</span> <b>Kill-switch ativado</b> — engine para de operar imediatamente.</li>
+                    <li><span className="mono text-[color:var(--accent-gold)]">2.</span> <b>Todas as posições abertas são fechadas</b> a mercado (real ou simulação).</li>
+                    <li><span className="mono text-[color:var(--accent-gold)]">3.</span> <b>Portfólios arquivados</b> — somem do dashboard ativo.</li>
+                  </ol>
+                  <div className="mt-2 rounded-[8px] border border-[color:var(--profit)]/30 bg-[color:var(--profit)]/5 p-2 text-[11px] text-[color:var(--profit)]">
+                    ✓ PnL histórico e ordens_log são <b>preservados</b> (você continua vendo em relatórios/histórico).
+                  </div>
+                  <p className="text-[11px] text-[color:var(--fg-muted)]">
+                    Depois disso você vai pro wizard para começar um setup novo com o SaviSetup.
+                  </p>
+                </div>
+                <div className="mt-4 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={fechar}
+                    className="rounded-[8px] border border-[color:var(--border)] px-3 py-1.5 text-[11px] text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStep(2)}
+                    className="rounded-[8px] border border-[color:var(--loss)]/60 bg-[color:var(--loss)]/10 px-3 py-1.5 text-[11px] text-[color:var(--loss)] hover:bg-[color:var(--loss)]/20"
+                  >
+                    Entendi, prosseguir →
+                  </button>
+                </div>
+              </>
+            )}
+
+            {step === 2 && (
+              <>
+                <div className="mt-3 space-y-2 text-[12px]">
+                  <p>Para confirmar, digite <b className="mono text-[color:var(--loss)]">RESETAR</b> no campo abaixo:</p>
+                  <input
+                    type="text"
+                    autoFocus
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    disabled={rodando}
+                    placeholder="RESETAR"
+                    className="mono mt-1 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-sm outline-none focus:border-[color:var(--loss)] disabled:opacity-40"
+                  />
+                </div>
+                <div className="mt-4 flex justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    disabled={rodando}
+                    className="rounded-[8px] border border-[color:var(--border)] px-3 py-1.5 text-[11px] text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)] disabled:opacity-40"
+                  >
+                    ← Voltar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={executar}
+                    disabled={typed !== "RESETAR" || rodando}
+                    className="rounded-[8px] bg-[color:var(--loss)] px-3 py-1.5 text-[11px] font-medium text-white hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
+                  >
+                    {rodando ? "arquivando..." : "Confirmar reset"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
