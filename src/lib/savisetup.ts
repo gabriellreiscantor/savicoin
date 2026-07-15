@@ -147,7 +147,7 @@ function calcularSetup(input: SetupInput, est: EstDef, hedgeAlvo: boolean): Setu
         pctCapitalEmGrade: Math.round(pct * 10) / 10,
         margemLivre: Math.round((capital - custoTotal) * 100) / 100,
         guards: { equityGuardPct: 70, profitGuardPct: 130, perdaDiaPct: faixa.perdaDiaPct },
-        avisos,
+        if (n < faixa.min) avisos.push(`operando com ${n} moeda(s) — abaixo do ideal (${faixa.min}) para este capital.`);
       };
     }
   }
