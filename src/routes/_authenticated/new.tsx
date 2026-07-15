@@ -233,15 +233,18 @@ function NewPortfolioWizard() {
       ]));
       const { error: e2 } = await supabase.from("moedas_estado").insert(estados);
       if (e2) throw e2;
-      // Config default por moeda: alavancagem 2x, dobrar OFF, SL sugerido ~1.2× grade, estratégia AI.
+      // Config por moeda. Se o SaviSetup foi aplicado, usa FO/SL/estratégia dele.
+      // Caso contrário, defaults uniformes (alavancagem 2x, dobrar OFF, estratégia AI).
+      const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
       const cfgs = symbols.map((symbol) => {
-        const first = defaultFirstFor(symbol);
+        const savi = saviBySymbol.get(symbol);
+        const first = savi?.firstOrderUsd ?? defaultFirstFor(symbol);
         return {
           portfolio_id: p.id, symbol,
           posicao: posicaoEfetiva,
-          estrategia: DEFAULT_ESTRATEGIA,
+          estrategia: saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA,
           first_order_long_usd: first, first_order_short_usd: first,
-          alavancagem: 2, sl_usd: null,
+          alavancagem: saviSetup ? 1 : 2, sl_usd: savi?.stopLossUsd ?? null,
           dobrar_long: false, dobrar_short: false,
         };
       });
