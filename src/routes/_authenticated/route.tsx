@@ -24,6 +24,7 @@ const PRIMARY_ITEMS = [
 ] as const;
 
 const MORE_ITEMS = [
+  { to: "/backtest", icon: Skull, label: "backtest" },
   { to: "/comparativo", icon: Trophy, label: "comparar" },
   { to: "/relatorios", icon: FileBarChart2, label: "relatórios" },
   { to: "/estrategias", icon: BookMarked, label: "estratégias" },
