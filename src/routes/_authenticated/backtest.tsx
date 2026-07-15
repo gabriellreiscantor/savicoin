@@ -45,7 +45,7 @@ function BacktestPage() {
   useEffect(() => {
     (async () => {
       const [{ data: ps }, { data: ms }] = await Promise.all([
-        supabase.from("portfolios").select("id, nome, capital_usd, modo, hedge_mode, stop_loss_pct, execucao_modo, lucro_acumulado, ativo").order("lucro_acumulado", { ascending: false }),
+        supabase.from("portfolios").select("id, nome, capital_usd, modo, hedge_mode, stop_loss_pct, execucao_modo, lucro_acumulado, ativo, equity_guard_cut_loss_usd, trailing_dd_pct, perda_maxima_dia_usd").order("lucro_acumulado", { ascending: false }),
         supabase.from("config_modos").select("*"),
       ]);
       const ports = (ps ?? []) as PortfolioRow[];
