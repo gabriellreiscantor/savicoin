@@ -116,10 +116,14 @@ Deno.serve(async (req) => {
       so_usadas: 0, grade: null, first_order: false,
     }).eq("portfolio_id", p.id);
 
-    // 3) archived_at por último + parado + ativo=false
+    // Wipe ordens_log deste portfólio — PnL diário zera junto (reset total).
+    await sb.from("ordens_log").delete().eq("portfolio_id", p.id);
+
+    // 3) archived_at por último + zera contadores + parado + ativo=false
     await sb.from("portfolios").update({
-      lucro_acumulado: Number(p.lucro_acumulado) + pnlPortfolio,
-      taxas_acumuladas_usd: Number(p.taxas_acumuladas_usd ?? 0) + feesPortfolio,
+      lucro_acumulado: 0,
+      taxas_acumuladas_usd: 0,
+      perda_dia: 0,
       parado: true,
       ativo: false,
       archived_at: nowIso,
@@ -128,7 +132,7 @@ Deno.serve(async (req) => {
     await sb.from("eventos_log").insert({
       portfolio_id: p.id,
       nivel: "warn",
-      mensagem: `[RESET GERAL] portfólio arquivado. ${moedas?.length ?? 0} posição(ões) processadas, pnl ${pnlPortfolio.toFixed(2)}.`,
+      mensagem: `[RESET GERAL] portfólio arquivado e histórico apagado. ${moedas?.length ?? 0} posição(ões) processadas, pnl bruto ${pnlPortfolio.toFixed(2)}.`,
     });
   }
 

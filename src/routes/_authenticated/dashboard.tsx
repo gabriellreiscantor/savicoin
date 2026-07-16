@@ -413,6 +413,7 @@ function DashboardPage() {
               pnl diário {realItems.length === 0 && <FakeChip modo="testnet" />}
               <InfoTip text="PnL fechado por dia. Cor: verde = lucro, vermelho = prejuízo. Intensidade = magnitude no período." />
             </div>
+            <ResetAllButton portfoliosAtivos={items.length} />
           </div>
           <PnlCalendarMini ordens={realItems.length > 0 ? ordensReal : ordens} days={14} />
         </section>

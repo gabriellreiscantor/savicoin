@@ -83,9 +83,10 @@ export function ResetAllButton({ portfoliosAtivos }: { portfoliosAtivos: number 
                     <li><span className="mono text-[color:var(--accent-gold)]">1.</span> <b>Kill-switch ativado</b> — engine para de operar imediatamente.</li>
                     <li><span className="mono text-[color:var(--accent-gold)]">2.</span> <b>Todas as posições abertas são fechadas</b> a mercado (real ou simulação).</li>
                     <li><span className="mono text-[color:var(--accent-gold)]">3.</span> <b>Portfólios arquivados</b> — somem do dashboard ativo.</li>
+                    <li><span className="mono text-[color:var(--accent-gold)]">4.</span> <b>Histórico apagado</b> — ordens, PnL diário e contadores voltam a zero.</li>
                   </ol>
-                  <div className="mt-2 rounded-[8px] border border-[color:var(--profit)]/30 bg-[color:var(--profit)]/5 p-2 text-[11px] text-[color:var(--profit)]">
-                    ✓ PnL histórico e ordens_log são <b>preservados</b> (você continua vendo em relatórios/histórico).
+                  <div className="mt-2 rounded-[8px] border border-[color:var(--loss)]/30 bg-[color:var(--loss)]/5 p-2 text-[11px] text-[color:var(--loss)]">
+                    ⚠ Reset total: <b>não é reversível</b>. O calendário de PnL e o log de ordens serão esvaziados.
                   </div>
                   <p className="text-[11px] text-[color:var(--fg-muted)]">
                     Depois disso você vai pro wizard para começar um setup novo com o SaviSetup.
