@@ -647,9 +647,22 @@ function NewPortfolioWizard() {
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">risco e guards</h2>
             <div className="mt-3 space-y-4 text-sm">
-              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
-                slug="sl"
-                helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              {saviSetup ? (
+                <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold)]/5 p-3 text-[11px] text-[color:var(--fg-secondary)]">
+                  <div className="caps text-[10px] text-[color:var(--accent-gold)]">stop loss · sl_usd por moeda (SaviSetup)</div>
+                  <ul className="mt-1.5 mono space-y-0.5">
+                    {saviSetup.moedas.map((m) => (
+                      <li key={m.symbol}>· {m.symbol.replace("USDT", "")}: ${m.stopLossUsd.toFixed(2)}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-1.5 text-[10px] text-[color:var(--fg-muted)]">SL em USD absoluto (não %). Para trocar por SL %, clique em "editar manualmente" acima.</p>
+                </div>
+              ) : (
+                <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
+                  slug="sl"
+                  helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              )}
+
               <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%"
                 slug="equity-guard"
                 helper={`Se o portfólio cair até $${((capital * cutLossPct) / 100).toFixed(0)}, o robô fecha tudo e para sozinho. Sua perda máxima absoluta.`} />
