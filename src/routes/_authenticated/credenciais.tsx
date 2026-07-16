@@ -106,12 +106,12 @@ function CredsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !address.trim() || !privKey.trim()) return;
-    const addr = address.trim().toLowerCase();
+    const addr = address.replace(/\s+/g, "").toLowerCase();
     if (!/^0x[0-9a-f]{40}$/.test(addr)) {
       toast.error("Endereço inválido. Deve ser um endereço EVM 0x… com 42 caracteres (é o endereço da sua conta na Hyperliquid).");
       return;
     }
-    const pkClean = privKey.trim().replace(/^0x/i, "");
+    const pkClean = privKey.replace(/\s+/g, "").replace(/^0x/i, "");
     if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
       toast.error("Chave privada inválida. Cole os 64 caracteres hex mostrados uma única vez pela Hyperliquid (com ou sem 0x).");
       return;
