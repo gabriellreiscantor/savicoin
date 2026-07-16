@@ -115,8 +115,10 @@ function NewPortfolioWizard() {
     setSaviSetup(s);
     setPresetKey("custom");
     setUseCustom(true);
+    setCapital(s.capitalUsd);
     setCustomCoins(s.moedas.map((m) => m.symbol).join(","));
-    setHedgeMode(s.hedge);
+    // Hyperliquid one-way: hedge nunca ativo em setups do SaviSetup.
+    setHedgeMode(false);
     setCutLossPct(s.guards.equityGuardPct);
     setProfitPct(s.guards.profitGuardPct);
     setPerdaDiaPct(s.guards.perdaDiaPct);
@@ -129,6 +131,12 @@ function NewPortfolioWizard() {
     setStep(3);
     toast.success("SaviSetup aplicado — revise no wizard e confirme.");
   }
+
+  function limparSaviSetup() {
+    setSaviSetup(null);
+    toast.info("SaviSetup destravado — edite manualmente.");
+  }
+
 
   useEffect(() => {
     (async () => {
@@ -174,18 +182,24 @@ function NewPortfolioWizard() {
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
   const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
   const defaultEst = estrategias.find((e) => e.estrategia === DEFAULT_ESTRATEGIA);
-  const defaultCfgs: MoedaConfig[] = symbols.map((symbol, idx) => ({
-    portfolio_id: "",
-    symbol,
-    posicao: posicaoEfetiva,
-    estrategia: DEFAULT_ESTRATEGIA,
-    first_order_long_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
-    first_order_short_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
-    alavancagem: 2,
-    sl_usd: null,
-    dobrar_long: false,
-    dobrar_short: false,
-  }));
+  const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
+  const defaultCfgs: MoedaConfig[] = symbols.map((symbol, idx) => {
+    const savi = saviBySymbol.get(symbol);
+    const first = savi?.firstOrderUsd ?? defaultFirsts[idx] ?? defaultFirstFor(symbol);
+    return {
+      portfolio_id: "",
+      symbol,
+      posicao: posicaoEfetiva,
+      estrategia: saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA,
+      first_order_long_usd: first,
+      first_order_short_usd: first,
+      alavancagem: savi?.leverage ?? (saviSetup ? saviSetup.leverage : 2),
+      sl_usd: savi?.stopLossUsd ?? null,
+      dobrar_long: false,
+      dobrar_short: false,
+    };
+  });
+
   const piorCaso = defaultEst ? defaultCfgs.reduce((acc, cfg) => acc + orcamentoMoeda(cfg, defaultEst, effMaxSo), 0) : 0;
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
@@ -235,7 +249,8 @@ function NewPortfolioWizard() {
       if (e2) throw e2;
       // Config por moeda. Se o SaviSetup foi aplicado, usa FO/SL/estratégia dele.
       // Caso contrário, defaults uniformes (alavancagem 2x, dobrar OFF, estratégia AI).
-      const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
+      // saviBySymbol já declarado no escopo do componente (usado por defaultCfgs).
+
       const cfgs = symbols.map((symbol) => {
         const savi = saviBySymbol.get(symbol);
         const first = savi?.firstOrderUsd ?? defaultFirstFor(symbol);
@@ -561,24 +576,42 @@ function NewPortfolioWizard() {
             </dl>
           </div>
 
-          {/* Hedge toggle */}
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="caps text-[12px] flex items-center">
-                  hedge mode
-                  <InfoTip slug="hedge" text="Liga um grid comprado E um vendido ao mesmo tempo em cada moeda. Lucra dos dois lados na lateralização, mas dobra o orçamento necessário." />
-                </h2>
-                <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
+          {/* Hedge toggle — travado quando SaviSetup ativo (Hyperliquid one-way) */}
+          {saviSetup ? (
+            <div className="rounded-[14px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="caps text-[12px] text-[color:var(--accent-gold)]">hedge mode · travado</h2>
+                  <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">
+                    Hyperliquid opera em modo one-way (netted) — hedge indisponível. Setup em solo com freio de correlação ativo.
+                  </p>
+                </div>
+                <button type="button" onClick={limparSaviSetup}
+                  className="rounded-[6px] border border-[color:var(--border)] px-2 py-1 text-[10px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">
+                  editar manualmente
+                </button>
               </div>
-              <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
             </div>
-            {hedgeMode && (
-              <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
-                Experimental · valide one-way por 2–4 semanas antes de usar em capital sério.
-              </p>
-            )}
-          </div>
+          ) : (
+            <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="caps text-[12px] flex items-center">
+                    hedge mode
+                    <InfoTip slug="hedge" text="Liga um grid comprado E um vendido ao mesmo tempo em cada moeda. Lucra dos dois lados na lateralização, mas dobra o orçamento necessário." />
+                  </h2>
+                  <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
+                </div>
+                <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
+              </div>
+              {hedgeMode && (
+                <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
+                  Experimental · valide one-way por 2–4 semanas antes de usar em capital sério.
+                </p>
+              )}
+            </div>
+          )}
+
 
           {/* Budget bar */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
@@ -621,9 +654,22 @@ function NewPortfolioWizard() {
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">risco e guards</h2>
             <div className="mt-3 space-y-4 text-sm">
-              <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
-                slug="sl"
-                helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              {saviSetup ? (
+                <div className="rounded-[8px] border border-[color:var(--accent-gold)]/30 bg-[color:var(--accent-gold)]/5 p-3 text-[11px] text-[color:var(--fg-secondary)]">
+                  <div className="caps text-[10px] text-[color:var(--accent-gold)]">stop loss · sl_usd por moeda (SaviSetup)</div>
+                  <ul className="mt-1.5 mono space-y-0.5">
+                    {saviSetup.moedas.map((m) => (
+                      <li key={m.symbol}>· {m.symbol.replace("USDT", "")}: ${m.stopLossUsd.toFixed(2)}</li>
+                    ))}
+                  </ul>
+                  <p className="mt-1.5 text-[10px] text-[color:var(--fg-muted)]">SL em USD absoluto (não %). Para trocar por SL %, clique em "editar manualmente" acima.</p>
+                </div>
+              ) : (
+                <Slider label="stop loss por moeda" value={stopLossPct} onChange={setStopLossPct} min={3} max={15} suffix="%"
+                  slug="sl"
+                  helper={`Ciclo é cortado se cair ~${stopLossPct}% do preço médio ≈ perda de ~$${((capital * stopLossPct) / 100 / Math.max(1, symbols.length)).toFixed(0)} por ciclo no pior caso.`} />
+              )}
+
               <Slider label="cut loss (equity ≤)" value={cutLossPct} onChange={setCutLossPct} min={30} max={95} suffix="%"
                 slug="equity-guard"
                 helper={`Se o portfólio cair até $${((capital * cutLossPct) / 100).toFixed(0)}, o robô fecha tudo e para sozinho. Sua perda máxima absoluta.`} />
@@ -650,26 +696,72 @@ function NewPortfolioWizard() {
             </div>
           )}
 
-          {/* V4 · item 8 — transparência dos defaults do custom (1ª ordem = max($5, mínimo da exchange)) */}
+          {/* V4 · item 8 — transparência dos defaults; quando SaviSetup ativo, mostra valores herdados por moeda */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
-            <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
-              <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
-              <SpecRow label="alavancagem" value="2x" mono />
-              <SpecRow label="dobrar 1ª ordem" value="off" />
-              <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
-            </dl>
-            {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
-              <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
-                {symbols.map((s) => (
-                  <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
-                ))}
-              </ul>
+            <div className="flex items-center justify-between">
+              <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
+              {saviSetup && (
+                <button type="button" onClick={limparSaviSetup}
+                  className="rounded-[6px] border border-[color:var(--border)] px-2 py-0.5 text-[9px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">
+                  editar manualmente
+                </button>
+              )}
+            </div>
+            {saviSetup ? (
+              <>
+                <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
+                  <SpecRow label="estratégia" value={saviSetup.estrategia} />
+                  <SpecRow label="leverage médio" value={`${saviSetup.leverage}x`} mono />
+                  <SpecRow label="modo execução" value="one-way (Hyperliquid)" />
+                </dl>
+                <div className="mt-3 rounded-[8px] border border-[color:var(--hairline)] overflow-hidden">
+                  <table className="w-full text-[11px]">
+                    <thead className="bg-[color:var(--surface-muted)] text-[10px] caps text-[color:var(--fg-muted)]">
+                      <tr>
+                        <th className="px-2 py-1.5 text-left">moeda</th>
+                        <th className="px-2 py-1.5 text-right">1ª ordem</th>
+                        <th className="px-2 py-1.5 text-right">sl_usd</th>
+                        <th className="px-2 py-1.5 text-right">lev</th>
+                      </tr>
+                    </thead>
+                    <tbody className="mono">
+                      {saviSetup.moedas.map((m) => (
+                        <tr key={m.symbol} className="border-t border-[color:var(--hairline)]">
+                          <td className="px-2 py-1.5">{m.symbol.replace("USDT", "")}</td>
+                          <td className="px-2 py-1.5 text-right">${m.firstOrderUsd.toFixed(2)}</td>
+                          <td className="px-2 py-1.5 text-right text-[color:var(--fg-secondary)]">${m.stopLossUsd.toFixed(2)}</td>
+                          <td className="px-2 py-1.5 text-right text-[color:var(--fg-secondary)]">{m.leverage}x</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                  Valores herdados do SaviSetup — read-only. Salvos em moedas_config.alavancagem e sl_usd.
+                </p>
+              </>
+            ) : (
+              <>
+                <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
+                  <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
+                  <SpecRow label="alavancagem" value="2x" mono />
+                  <SpecRow label="dobrar 1ª ordem" value="off" />
+                  <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
+                </dl>
+                {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
+                  <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
+                    {symbols.map((s) => (
+                      <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                  1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
+                </p>
+              </>
             )}
-            <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
-              1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
-            </p>
           </div>
+
 
           <button onClick={salvar} disabled={saving || symbols.length === 0 || bloqueado}
             className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0 disabled:cursor-not-allowed">

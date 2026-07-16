@@ -49,9 +49,11 @@ export interface SetupResult {
   estrategia: string;
   hedge: boolean;
   motor: Motor;
+  capitalUsd: number;             // capital de origem do setup — herdado pelo wizard no Apply
   leverage: number;               // leverage médio do portfólio (o efetivamente aplicado por moeda pode variar quando o teto do ativo é menor)
   perfilRisco: PerfilRisco;
   moedas: SetupResultCoin[];
+
   custoGradeTotal: number;        // MARGEM total (grade cheia / leverage), soma
   pctCapitalEmGrade: number;      // 0..100 — % do capital em margem
   margemLivre: number;
@@ -226,6 +228,8 @@ function calcularSetup(
       estrategia: est.key,
       hedge: hedgeAlvo,
       motor: input.motor,
+      capitalUsd: capital,
+
       leverage: Math.round(levMedio * 10) / 10,
       perfilRisco: perfil,
       moedas,
@@ -299,6 +303,8 @@ function invalido(motivo: string, motor: Motor, perfil: PerfilRisco): SetupResul
     estrategia: motor === "spot" ? "bull_ai" : "ai",
     hedge: false,
     motor,
+    capitalUsd: 0,
+
     leverage: 1,
     perfilRisco: perfil,
     moedas: [],
