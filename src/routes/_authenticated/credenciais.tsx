@@ -117,24 +117,21 @@ function CredsPage() {
       return;
     }
     setSaving(true);
-    const { data: u } = await supabase.auth.getUser();
-    if (!u.user) { setSaving(false); return; }
-    const payload: Record<string, unknown> = {
-      user_id: u.user.id,
-      label: label.trim(),
-      exchange: "hyperliquid",
-      env,
-      api_key: `0x${pkClean.toLowerCase()}`,
-      api_secret: "",
-      api_passphrase: null,
-      wallet_address: addr,
-    };
-    const { error } = await (supabase as any).from("exchange_credentials").insert(payload);
-    setSaving(false);
-    if (error) { toast.error(error.message); return; }
-    toast.success(`Credencial Hyperliquid ${env} salva. Endereço e chave privada guardados — a chave privada nunca volta para o navegador.`);
-    setLabel(""); setAddress(""); setPrivKey(""); setEnv("testnet");
-    load();
+    try {
+      await callEdge("store-credential", {
+        label: label.trim(),
+        env,
+        wallet_address: addr,
+        api_key: `0x${pkClean.toLowerCase()}`,
+      });
+      toast.success(`Credencial Hyperliquid ${env} salva (chave privada criptografada AES-256-GCM em repouso).`);
+      setLabel(""); setAddress(""); setPrivKey(""); setEnv("testnet");
+      load();
+    } catch (err: any) {
+      toast.error(`Falha ao salvar: ${err?.message ?? err}`);
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function remove(id: string) {
@@ -173,10 +170,12 @@ function CredsPage() {
           Ligue o app à sua conta Hyperliquid para o motor mandar ordens. Toda credencial nova começa em <b>testnet</b>
           {" "}(USDC de faucet). A promoção para mainnet é manual, na página do portfólio.
         </p>
-        <p className="mt-2 rounded-[8px] border border-amber-400/30 bg-amber-400/5 p-2 text-[11px] text-amber-300">
-          <b>Fase 1 da migração Hyperliquid:</b> preços, candles e leitura de posições já funcionam em dry_run.
-          Envio real de ordens (assinatura EIP-712) chega na fase 2. Até lá, portfolios em testnet/mainnet pausam a
-          moeda com NATIVE_UNIMPLEMENTED — nada é enviado à Hyperliquid.
+        <p className="mt-2 rounded-[8px] border border-emerald-400/30 bg-emerald-400/5 p-2 text-[11px] text-emerald-300">
+          <b>Fase 1 — fundação segura ativa.</b> Chaves privadas são criptografadas em repouso (AES-256-GCM) e só
+          decifradas em memória durante o tick. O executor Hyperliquid nativo está atrás de uma flag global
+          (<code>native_hl_enabled</code>) — enquanto estiver desligado, portfolios em testnet/mainnet seguem
+          simulando. Assinatura EIP-712 validada contra 4 vetores canônicos do hyperliquid-python-sdk.
+          Ordens reais (placeOrder/cancel/TP-SL) entram na Fase 2, após validação da testnet.
         </p>
       </header>
 

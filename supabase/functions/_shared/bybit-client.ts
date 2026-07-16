@@ -249,10 +249,29 @@ export async function placeOrder(
   return { ...UNIMPL };
 }
 
-export async function setLeverage(_creds: BybitCreds, _args: { symbol: string; positionIdx: 0 | 1 | 2; leverage: number | string }) {
-  // Hyperliquid: leverage é setada via ação assinada `updateLeverage`. Fase 2.
-  // No-op OK aqui — o placeOrder ainda usaria a leverage default da conta.
-  return { retCode: 0, retMsg: "hyperliquid: leverage será definida por moeda na fase 2 (updateLeverage assinado).", result: {} };
+// Ação `updateLeverage` assinada — primeira chamada REAL do executor Hyperliquid.
+// Valida a stack de assinatura (msgpack canônico + EIP-712 L1 + secp256k1) na testnet
+// antes de habilitar placeOrder/cancelAll (Fase 2).
+export async function setLeverage(creds: BybitCreds, args: { symbol: string; positionIdx: 0 | 1 | 2; leverage: number | string }) {
+  try {
+    const { signL1Action } = await import("./hl-sign.ts");
+    const coin = toHl(args.symbol);
+    const assets = await getMeta(creds.env);
+    const assetIdx = assets.findIndex((a) => a.name === coin);
+    if (assetIdx < 0) return { retCode: -1, retMsg: `hyperliquid: asset ${coin} não encontrado no universe`, result: {} };
+    const lev = Math.max(1, Math.floor(Number(args.leverage) || 1));
+    const action = { type: "updateLeverage", asset: assetIdx, isCross: true, leverage: lev };
+    const nonce = Date.now();
+    const isMainnet = creds.env === "mainnet";
+    const sig = signL1Action(creds.api_key, action, nonce, null, isMainnet, null);
+    const body = { action, nonce, signature: sig, vaultAddress: null };
+    const r = await hlPost(creds.env, "/exchange", body);
+    const j = await r.json().catch(() => ({} as any));
+    if (j?.status === "ok") return { retCode: 0, retMsg: "updateLeverage ok", result: j };
+    return { retCode: -1, retMsg: `hyperliquid updateLeverage: ${JSON.stringify(j).slice(0, 200)}`, result: j };
+  } catch (e: any) {
+    return { retCode: -1, retMsg: `updateLeverage exception: ${String(e?.message ?? e).slice(0, 200)}`, result: {} };
+  }
 }
 
 export async function setTradingStop(_creds: BybitCreds, _args: {

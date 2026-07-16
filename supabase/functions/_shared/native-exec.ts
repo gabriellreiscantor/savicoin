@@ -42,7 +42,7 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb
     .from("exchange_credentials")
-    .select("api_key,api_secret,api_passphrase,env,exchange,wallet_address")
+    .select("id,api_key,api_key_version,api_secret,api_passphrase,env,exchange,wallet_address")
     .eq("id", portfolio.credential_id)
     .maybeSingle();
   if (error || !data) return null;
@@ -50,28 +50,79 @@ export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | nu
   // Hyperliquid é a exchange suportada. Qualquer coisa diferente cai em simulação.
   if (d.exchange && d.exchange !== "hyperliquid") {
     await sb.from("eventos_log").insert({
-      portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial exchange=${d.exchange} não é suportada (só Hyperliquid). Este tick roda em simulação; recadastre a credencial.`,
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ credencial exchange=${d.exchange} não suportada (só Hyperliquid). Ordens bloqueadas — recadastre.`,
     });
     return null;
   }
+  // Item 9 — hedge_mode + hyperliquid é incompatível (HL é one-way).
+  if (portfolio.hedge_mode && d.exchange === "hyperliquid") {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ hedge_mode ligado num portfólio Hyperliquid (one-way only). Ordens bloqueadas — desligue hedge ou recrie o portfólio.`,
+    });
+    return null;
+  }
+  // Escalado de warn→error: mismatch de env é bloqueio, não avisinho.
   if (d.env !== portfolio.execucao_modo) {
     await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ credencial env=${d.env} não bate com portfólio execucao_modo=${portfolio.execucao_modo}. Ordens BLOQUEADAS — ajuste em Credenciais → Trocar credencial.`,
+    });
+    return null;
+  }
+  // Feature-flag global do executor Hyperliquid nativo.
+  const { data: cfg } = await sb.from("internal_config").select("value").eq("key", "native_hl_enabled").maybeSingle();
+  const nativeEnabled = String((cfg as any)?.value ?? "false").toLowerCase() === "true";
+  if (!nativeEnabled) {
+    await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `execucao_modo=${portfolio.execucao_modo} não bate com credencial (env=${d.env}). Este tick roda em simulação.`,
+      mensagem: `native_hl_enabled=false → executor Hyperliquid pausado por flag global. Portfólio segue simulando.`,
+    });
+    return null;
+  }
+  // Mainnet exige criptografia v2 (defesa em profundidade).
+  const version = Number(d.api_key_version ?? 1);
+  if (portfolio.execucao_modo === "mainnet" && version < 2) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ credencial mainnet ainda em plaintext (v1). Recadastre a credencial para regravar como v2 (AES-GCM). Ordens bloqueadas.`,
     });
     return null;
   }
   // Hyperliquid exige endereço EVM (dono da conta 0x…) e chave privada da API Wallet.
   if (!d.wallet_address || !d.api_key) {
     await sb.from("eventos_log").insert({
-      portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `credencial Hyperliquid incompleta (falta endereço 0x… ou chave privada). Recadastre. Este tick roda em simulação.`,
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ credencial Hyperliquid incompleta (falta endereço 0x… ou chave privada). Recadastre.`,
+    });
+    return null;
+  }
+  // Descriptografa a private key (apenas em memória, nunca logada, nunca cacheada em disco).
+  let apiKeyPlain: string;
+  try {
+    const { decryptStoredKey, encryptV2 } = await import("./hl-crypto.ts");
+    apiKeyPlain = await decryptStoredKey(String(d.api_key), version);
+    // Migração silenciosa v1→v2 no primeiro uso (só em testnet — mainnet exige recadastro manual).
+    if (version < 2 && portfolio.execucao_modo === "testnet") {
+      try {
+        const encrypted = await encryptV2(apiKeyPlain);
+        await sb.from("exchange_credentials").update({ api_key: encrypted, api_key_version: 2 }).eq("id", d.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "info",
+          mensagem: `credencial ${String(d.id).slice(0, 8)} migrada v1→v2 (chave privada AES-GCM em repouso).`,
+        });
+      } catch { /* melhor esforço — próximo tick tenta de novo */ }
+    }
+  } catch (e: any) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "error",
+      mensagem: `❌ falha ao descriptografar credencial (${String(e?.message ?? e).slice(0, 160)}). Ordens bloqueadas — verifique HL_ENCRYPTION_KEY.`,
     });
     return null;
   }
   const creds: BybitCreds = {
-    api_key: d.api_key,
+    api_key: apiKeyPlain,
     api_secret: d.api_secret ?? "",
     api_passphrase: d.api_passphrase ?? "",
     env: d.env as BybitEnv,
