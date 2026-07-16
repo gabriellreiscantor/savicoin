@@ -11,6 +11,10 @@ const CORS = {
   "Content-Type": "application/json",
 };
 
+const cleanHexInput = (value: string) => value.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+const evmAddressRegex = /^0x[0-9a-f]{40}$/i;
+const privateKeyRegex = /^[0-9a-f]{64}$/i;
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
@@ -37,12 +41,12 @@ Deno.serve(async (req) => {
     if (env !== "testnet" && env !== "mainnet") {
       return new Response(JSON.stringify({ error: "env deve ser testnet ou mainnet" }), { status: 400, headers: CORS });
     }
-    const addr = String(wallet_address).replace(/\s+/g, "").toLowerCase();
-    if (!/^0x[0-9a-f]{40}$/.test(addr)) {
+    const addr = cleanHexInput(String(wallet_address)).toLowerCase();
+    if (!evmAddressRegex.test(addr)) {
       return new Response(JSON.stringify({ error: "wallet_address inválido (0x + 40 hex)" }), { status: 400, headers: CORS });
     }
-    const pkClean = String(api_key).replace(/\s+/g, "").replace(/^0x/i, "");
-    if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
+    const pkClean = cleanHexInput(String(api_key)).replace(/^0x/i, "");
+    if (!privateKeyRegex.test(pkClean)) {
       return new Response(JSON.stringify({ error: "api_key precisa ter 64 chars hex" }), { status: 400, headers: CORS });
     }
 
