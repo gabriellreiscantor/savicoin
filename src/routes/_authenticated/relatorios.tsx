@@ -143,7 +143,7 @@ function RelatoriosPage() {
 
       const pior = cfgList.reduce((a, c) => {
         const est = estrategias[c.estrategia];
-        return est ? a + orcamentoMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
+        return est ? a + piorCasoMargemMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
       }, 0);
       const util = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       const now = Date.now();
