@@ -37,9 +37,20 @@ function DashboardPage() {
   const [loading, setLoading] = useState(true);
 
   async function loadAll() {
-    const [{ data: pd }, { data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
-      supabase.from("portfolios").select("*").eq("ativo", true).is("archived_at", null).order("created_at", { ascending: false }),
-      supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").order("created_at", { ascending: false }).limit(200),
+    // Portfólios ativos NÃO arquivados primeiro — depois filtramos ordens por eles.
+    // Sem esse filtro, ordens de portfólios arquivados (pré-reset ou reset antigo) ainda aparecem no calendário de PnL.
+    const { data: pd } = await supabase
+      .from("portfolios").select("*")
+      .eq("ativo", true).is("archived_at", null)
+      .order("created_at", { ascending: false });
+    const pids = (pd ?? []).map((p: any) => p.id);
+
+    const ordensQuery = pids.length > 0
+      ? supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").in("portfolio_id", pids).order("created_at", { ascending: false }).limit(200)
+      : Promise.resolve({ data: [] as any[] });
+
+    const [{ data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
+      ordensQuery,
       supabase.from("eventos_log").select("created_at").order("created_at", { ascending: false }).limit(1),
       supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
       supabase.from("config_estrategias").select("*"),
@@ -64,6 +75,7 @@ function DashboardPage() {
     setLastTickAt(cands.length ? Math.max(...cands) : null);
     setLoading(false);
   }
+
 
   useEffect(() => {
     loadAll();
