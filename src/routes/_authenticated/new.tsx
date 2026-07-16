@@ -182,18 +182,24 @@ function NewPortfolioWizard() {
   const posicaoEfetiva = effectivePosicao(modoObj, hedgeMode);
   const defaultFirsts = symbols.map((s) => defaultFirstFor(s));
   const defaultEst = estrategias.find((e) => e.estrategia === DEFAULT_ESTRATEGIA);
-  const defaultCfgs: MoedaConfig[] = symbols.map((symbol, idx) => ({
-    portfolio_id: "",
-    symbol,
-    posicao: posicaoEfetiva,
-    estrategia: DEFAULT_ESTRATEGIA,
-    first_order_long_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
-    first_order_short_usd: defaultFirsts[idx] ?? defaultFirstFor(symbol),
-    alavancagem: 2,
-    sl_usd: null,
-    dobrar_long: false,
-    dobrar_short: false,
-  }));
+  const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
+  const defaultCfgs: MoedaConfig[] = symbols.map((symbol, idx) => {
+    const savi = saviBySymbol.get(symbol);
+    const first = savi?.firstOrderUsd ?? defaultFirsts[idx] ?? defaultFirstFor(symbol);
+    return {
+      portfolio_id: "",
+      symbol,
+      posicao: posicaoEfetiva,
+      estrategia: saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA,
+      first_order_long_usd: first,
+      first_order_short_usd: first,
+      alavancagem: savi?.leverage ?? (saviSetup ? saviSetup.leverage : 2),
+      sl_usd: savi?.stopLossUsd ?? null,
+      dobrar_long: false,
+      dobrar_short: false,
+    };
+  });
+
   const piorCaso = defaultEst ? defaultCfgs.reduce((acc, cfg) => acc + orcamentoMoeda(cfg, defaultEst, effMaxSo), 0) : 0;
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
