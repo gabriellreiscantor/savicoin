@@ -20,6 +20,10 @@ export const Route = createFileRoute("/_authenticated/credenciais")({
 type Cred = { id: string; label: string; exchange: string; env: string; api_key_masked: string; wallet_address_masked: string | null; created_at: string };
 type Port = { id: string; nome: string; execucao_modo: string; credential_id: string | null };
 
+const cleanHexInput = (value: string) => value.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+const evmAddressRegex = /^0x[0-9a-f]{40}$/i;
+const privateKeyRegex = /^[0-9a-f]{64}$/i;
+
 function CredsPage() {
   const [items, setItems] = useState<Cred[]>([]);
   const [ports, setPorts] = useState<Port[]>([]);
@@ -106,14 +110,18 @@ function CredsPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!label.trim() || !address.trim() || !privKey.trim()) return;
-    const addr = address.replace(/\s+/g, "").toLowerCase();
-    if (!/^0x[0-9a-f]{40}$/.test(addr)) {
+    const addr = cleanHexInput(address).toLowerCase();
+    if (!evmAddressRegex.test(addr)) {
       toast.error("Endereço inválido. Deve ser um endereço EVM 0x… com 42 caracteres (é o endereço da sua conta na Hyperliquid).");
       return;
     }
-    const pkClean = privKey.replace(/\s+/g, "").replace(/^0x/i, "");
-    if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
-      toast.error("Chave privada inválida. Cole os 64 caracteres hex mostrados uma única vez pela Hyperliquid (com ou sem 0x).");
+    const pkRaw = cleanHexInput(privKey);
+    const pkClean = pkRaw.replace(/^0x/i, "");
+    if (!privateKeyRegex.test(pkClean)) {
+      const detail = evmAddressRegex.test(pkRaw)
+        ? "Esse valor parece um endereço 0x… de 42 caracteres, não a private key da API Wallet."
+        : `Após remover espaços/quebras, vieram ${pkClean.length}/64 caracteres hex.`;
+      toast.error(`Chave privada inválida. ${detail}`);
       return;
     }
     setSaving(true);
@@ -215,13 +223,13 @@ function CredsPage() {
           </label>
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Seu endereço EVM (dono da conta)</span>
-            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" placeholder="0x…40 hex…"
+            <input value={address} onChange={(e) => setAddress(cleanHexInput(e.target.value))} autoComplete="off" placeholder="0x…40 hex…"
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
             <span className="text-[11px] text-[#8A8F9E]">É o endereço da wallet que você conectou na Hyperliquid (canto superior direito) — não o "API Wallet Address" da chave.</span>
           </label>
           <label className="grid gap-1">
             <span className="text-[11px] text-[color:var(--fg-secondary)]">Chave privada da API Wallet</span>
-            <input type="password" value={privKey} onChange={(e) => setPrivKey(e.target.value)} autoComplete="new-password" placeholder="0x…64 hex…"
+            <input type="password" value={privKey} onChange={(e) => setPrivKey(cleanHexInput(e.target.value))} autoComplete="new-password" placeholder="0x…64 hex…"
               className="rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 font-mono text-[12px]" />
             <span className="text-[11px] text-[#8A8F9E]">64 caracteres hex, com ou sem 0x. A Hyperliquid mostra uma única vez ao gerar — guarde num password manager também.</span>
           </label>
