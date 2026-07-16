@@ -303,6 +303,8 @@ function invalido(motivo: string, motor: Motor, perfil: PerfilRisco): SetupResul
     estrategia: motor === "spot" ? "bull_ai" : "ai",
     hedge: false,
     motor,
+    capitalUsd: 0,
+
     leverage: 1,
     perfilRisco: perfil,
     moedas: [],
