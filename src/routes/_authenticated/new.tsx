@@ -200,7 +200,20 @@ function NewPortfolioWizard() {
     };
   });
 
-  const piorCaso = defaultEst ? defaultCfgs.reduce((acc, cfg) => acc + orcamentoMoeda(cfg, defaultEst, effMaxSo), 0) : 0;
+  // Orçamento pior caso = MARGEM (não notional). Para cada moeda, usa a estratégia
+  // efetivamente configurada (SaviSetup pode ter escolhido "ai" em vez do default) e
+  // divide o total da grade pela alavancagem — a mesma régua do allocator/engine.
+  // Quando SaviSetup ativo, respeita as camadas da estratégia (não sobrescreve com
+  // max_so do modo, que só existe fora do fluxo SaviSetup).
+  const estByKey = new Map(estrategias.map((e) => [e.estrategia, e]));
+  const piorCaso = defaultCfgs.reduce((acc, cfg) => {
+    const est = estByKey.get(cfg.estrategia) ?? defaultEst;
+    if (!est) return acc;
+    const soOv = saviSetup ? null : effMaxSo;
+    const notional = orcamentoMoeda(cfg, est, soOv);
+    const lev = Math.max(1, Number(cfg.alavancagem) || 1);
+    return acc + notional / lev;
+  }, 0);
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
   const noLimite = orcPct >= 85 && orcPct <= 100;
