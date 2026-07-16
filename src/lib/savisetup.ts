@@ -228,6 +228,8 @@ function calcularSetup(
       estrategia: est.key,
       hedge: hedgeAlvo,
       motor: input.motor,
+      capitalUsd: capital,
+
       leverage: Math.round(levMedio * 10) / 10,
       perfilRisco: perfil,
       moedas,
