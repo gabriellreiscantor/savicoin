@@ -6,7 +6,7 @@ import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
 import { PnlCalendarMini } from "@/components/PnlCalendar";
-import { orcamentoMoeda } from "@/lib/estrategias";
+import { piorCasoMargemMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle, Wallet } from "lucide-react";
 import { ResetAllButton } from "@/components/ResetAllButton";
 
