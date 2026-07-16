@@ -49,9 +49,11 @@ export interface SetupResult {
   estrategia: string;
   hedge: boolean;
   motor: Motor;
+  capitalUsd: number;             // capital de origem do setup — herdado pelo wizard no Apply
   leverage: number;               // leverage médio do portfólio (o efetivamente aplicado por moeda pode variar quando o teto do ativo é menor)
   perfilRisco: PerfilRisco;
   moedas: SetupResultCoin[];
+
   custoGradeTotal: number;        // MARGEM total (grade cheia / leverage), soma
   pctCapitalEmGrade: number;      // 0..100 — % do capital em margem
   margemLivre: number;
