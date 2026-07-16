@@ -165,12 +165,12 @@ function PortfolioPage() {
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
-  // V4 · item 10 — orçamento de pior caso derivado das configs ATUAIS (respeita edições por moeda).
-  // max_so_override é número de SOs e é passado cru para a mesma montarGrade() usada pelo engine.
+  // V4 · item 10 — orçamento de pior caso = MARGEM comprometida por moeda (notional ÷ leverage),
+  // com camadas travadas no teto da estratégia. Mesma régua do allocator SaviSetup e do wizard.
   const maxSoOverride = p.max_so_override != null ? Number(p.max_so_override) : null;
   const orcamentoAtual = Object.values(configs).reduce((acc: number, cfg: any) => {
     const est = estrategias[cfg.estrategia];
-    return est ? acc + orcamentoMoeda(cfg, est, maxSoOverride) : acc;
+    return est ? acc + piorCasoMargemMoeda(cfg, est, maxSoOverride) : acc;
   }, 0);
   const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
   const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
