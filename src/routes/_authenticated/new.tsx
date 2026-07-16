@@ -210,9 +210,7 @@ function NewPortfolioWizard() {
     const est = estByKey.get(cfg.estrategia) ?? defaultEst;
     if (!est) return acc;
     const soOv = saviSetup ? null : effMaxSo;
-    const notional = orcamentoMoeda(cfg, est, soOv);
-    const lev = Math.max(1, Number(cfg.alavancagem) || 1);
-    return acc + notional / lev;
+    return acc + piorCasoMargemMoeda(cfg, est, soOv);
   }, 0);
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
