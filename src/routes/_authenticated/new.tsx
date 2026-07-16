@@ -249,7 +249,8 @@ function NewPortfolioWizard() {
       if (e2) throw e2;
       // Config por moeda. Se o SaviSetup foi aplicado, usa FO/SL/estratégia dele.
       // Caso contrário, defaults uniformes (alavancagem 2x, dobrar OFF, estratégia AI).
-      const saviBySymbol = new Map(saviSetup?.moedas.map((m) => [m.symbol, m]) ?? []);
+      // saviBySymbol já declarado no escopo do componente (usado por defaultCfgs).
+
       const cfgs = symbols.map((symbol) => {
         const savi = saviBySymbol.get(symbol);
         const first = savi?.firstOrderUsd ?? defaultFirstFor(symbol);
