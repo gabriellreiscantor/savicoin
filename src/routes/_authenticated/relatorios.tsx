@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
-import { orcamentoMoeda } from "@/lib/estrategias";
+import { piorCasoMargemMoeda } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, isReal } from "@/components/ExecBadge";
 import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
@@ -143,7 +143,7 @@ function RelatoriosPage() {
 
       const pior = cfgList.reduce((a, c) => {
         const est = estrategias[c.estrategia];
-        return est ? a + orcamentoMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
+        return est ? a + piorCasoMargemMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
       }, 0);
       const util = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       const now = Date.now();
@@ -214,7 +214,7 @@ function RelatoriosPage() {
         s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
         s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
         
-        const piorMoeda = orcamentoMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        const piorMoeda = piorCasoMargemMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
         s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
         s.portCount++;
       }

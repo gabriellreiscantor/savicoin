@@ -6,7 +6,7 @@ import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
 import { PnlCalendarMini } from "@/components/PnlCalendar";
-import { orcamentoMoeda } from "@/lib/estrategias";
+import { piorCasoMargemMoeda } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle, Wallet } from "lucide-react";
 import { ResetAllButton } from "@/components/ResetAllButton";
 
@@ -195,7 +195,7 @@ function DashboardPage() {
       if (!list || list.length === 0) continue;
       const pior = list.reduce((acc, cfg) => {
         const est = estrategias[cfg.estrategia];
-        return est ? acc + orcamentoMoeda(cfg, est, p.max_so_override != null ? Number(p.max_so_override) : null) : acc;
+        return est ? acc + piorCasoMargemMoeda(cfg, est, p.max_so_override != null ? Number(p.max_so_override) : null) : acc;
       }, 0);
       const pct = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       if (pct < 40) sub.push({ p, pct });

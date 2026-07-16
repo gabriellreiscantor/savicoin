@@ -6,7 +6,7 @@ import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
 import { InfoTip, Helper } from "@/lib/glossary";
 import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
-import { orcamentoMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { piorCasoMargemMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 import { SaviSetupCard } from "@/components/SaviSetupCard";
 import type { SetupResult } from "@/lib/savisetup";
@@ -210,9 +210,7 @@ function NewPortfolioWizard() {
     const est = estByKey.get(cfg.estrategia) ?? defaultEst;
     if (!est) return acc;
     const soOv = saviSetup ? null : effMaxSo;
-    const notional = orcamentoMoeda(cfg, est, soOv);
-    const lev = Math.max(1, Number(cfg.alavancagem) || 1);
-    return acc + notional / lev;
+    return acc + piorCasoMargemMoeda(cfg, est, soOv);
   }, 0);
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
@@ -245,7 +243,15 @@ function NewPortfolioWizard() {
         // base_pct_override é legado do wizard antigo; o engine não lê base_pct.
         base_pct_override: null,
         // Converte o modo escolhido para o campo que o engine realmente lê.
-        max_so_override: effMaxSo,
+        // Quando SaviSetup ativo, o teto de camadas é o da própria estratégia (ai=6 → 5 SOs).
+        // Sem essa trava, o modo (ex.: moderado.max_so=6) faria o engine rodar 7 SOs e
+        // extrapolar o orçamento que o allocator dimensionou em 40% do capital.
+        max_so_override: (() => {
+          const saviEst = saviSetup ? estByKey.get(saviSetup.estrategia) : null;
+          if (!saviEst) return effMaxSo;
+          const teto = Math.max(1, Math.floor(Number(saviEst.camadas) || 1)) - 1;
+          return Math.min(effMaxSo, teto);
+        })(),
         tp_pct_override: tpPctOv,
         stop_loss_pct: stopLossPct,
         equity_guard_cut_loss_usd: capital * (cutLossPct / 100),

@@ -44,6 +44,21 @@ export function orcamentoMoeda(cfg: MoedaConfig, est: Estrategia, maxSoOverride?
   return long + short;
 }
 
+// Orçamento de MARGEM (capital comprometido) — diferente do notional acima.
+// Para portfólios perp, o capital "no pior caso" é a soma da grade ÷ alavancagem por moeda.
+// Para spot (leverage = 1), notional = margem, então cai no mesmo número. É a mesma régua
+// usada pelo SaviSetup allocator e pelo engine ao dimensionar 40% do capital.
+// Também respeita o teto da estratégia: se o override do portfólio pedir mais camadas do que
+// a estratégia define (ex.: modo moderado.max_so=6 sobre estratégia 'ai' de 6 camadas totais),
+// a régua trava em `est.camadas - 1` para casar com o dimensionamento do allocator.
+export function piorCasoMargemMoeda(cfg: MoedaConfig, est: Estrategia, maxSoOverride?: number | null): number {
+  const teto = Math.max(1, Math.floor(Number(est.camadas) || 1)) - 1;
+  const effOv = maxSoOverride == null ? null : Math.min(Number(maxSoOverride), teto);
+  const notional = orcamentoMoeda(cfg, est, effOv);
+  const lev = Math.max(1, Number(cfg.alavancagem) || 1);
+  return notional / lev;
+}
+
 // Proporção SL / grade → tom.
 export function slTone(slUsd: number | null | undefined, orc: number): "safe" | "warn" | "danger" | "empty" {
   if (!slUsd || orc <= 0) return "empty";
