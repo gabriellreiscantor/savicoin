@@ -569,24 +569,42 @@ function NewPortfolioWizard() {
             </dl>
           </div>
 
-          {/* Hedge toggle */}
-          <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="caps text-[12px] flex items-center">
-                  hedge mode
-                  <InfoTip slug="hedge" text="Liga um grid comprado E um vendido ao mesmo tempo em cada moeda. Lucra dos dois lados na lateralização, mas dobra o orçamento necessário." />
-                </h2>
-                <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
+          {/* Hedge toggle — travado quando SaviSetup ativo (Hyperliquid one-way) */}
+          {saviSetup ? (
+            <div className="rounded-[14px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-5">
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="caps text-[12px] text-[color:var(--accent-gold)]">hedge mode · travado</h2>
+                  <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">
+                    Hyperliquid opera em modo one-way (netted) — hedge indisponível. Setup em solo com freio de correlação ativo.
+                  </p>
+                </div>
+                <button type="button" onClick={limparSaviSetup}
+                  className="rounded-[6px] border border-[color:var(--border)] px-2 py-1 text-[10px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">
+                  editar manualmente
+                </button>
               </div>
-              <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
             </div>
-            {hedgeMode && (
-              <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
-                Experimental · valide one-way por 2–4 semanas antes de usar em capital sério.
-              </p>
-            )}
-          </div>
+          ) : (
+            <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="caps text-[12px] flex items-center">
+                    hedge mode
+                    <InfoTip slug="hedge" text="Liga um grid comprado E um vendido ao mesmo tempo em cada moeda. Lucra dos dois lados na lateralização, mas dobra o orçamento necessário." />
+                  </h2>
+                  <p className="mt-1 text-[11px] text-[color:var(--fg-secondary)]">Long + short simultâneos por moeda. Dobra ciclos e orçamento.</p>
+                </div>
+                <PillSwitch value={hedgeMode} onChange={setHedgeMode} />
+              </div>
+              {hedgeMode && (
+                <p className="mt-3 text-[11px] text-[color:var(--accent-gold)]">
+                  Experimental · valide one-way por 2–4 semanas antes de usar em capital sério.
+                </p>
+              )}
+            </div>
+          )}
+
 
           {/* Budget bar */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
