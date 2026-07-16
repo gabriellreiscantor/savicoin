@@ -115,8 +115,10 @@ function NewPortfolioWizard() {
     setSaviSetup(s);
     setPresetKey("custom");
     setUseCustom(true);
+    setCapital(s.capitalUsd);
     setCustomCoins(s.moedas.map((m) => m.symbol).join(","));
-    setHedgeMode(s.hedge);
+    // Hyperliquid one-way: hedge nunca ativo em setups do SaviSetup.
+    setHedgeMode(false);
     setCutLossPct(s.guards.equityGuardPct);
     setProfitPct(s.guards.profitGuardPct);
     setPerdaDiaPct(s.guards.perdaDiaPct);
@@ -129,6 +131,12 @@ function NewPortfolioWizard() {
     setStep(3);
     toast.success("SaviSetup aplicado — revise no wizard e confirme.");
   }
+
+  function limparSaviSetup() {
+    setSaviSetup(null);
+    toast.info("SaviSetup destravado — edite manualmente.");
+  }
+
 
   useEffect(() => {
     (async () => {
