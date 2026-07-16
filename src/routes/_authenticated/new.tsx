@@ -689,26 +689,72 @@ function NewPortfolioWizard() {
             </div>
           )}
 
-          {/* V4 · item 8 — transparência dos defaults do custom (1ª ordem = max($5, mínimo da exchange)) */}
+          {/* V4 · item 8 — transparência dos defaults; quando SaviSetup ativo, mostra valores herdados por moeda */}
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
-            <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
-            <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
-              <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
-              <SpecRow label="alavancagem" value="2x" mono />
-              <SpecRow label="dobrar 1ª ordem" value="off" />
-              <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
-            </dl>
-            {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
-              <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
-                {symbols.map((s) => (
-                  <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
-                ))}
-              </ul>
+            <div className="flex items-center justify-between">
+              <h2 className="caps text-[12px]">padrões por moeda <InfoTip text="Valores aplicados automaticamente. Você edita cada um depois em /portfolio/:id/coin/:symbol." /></h2>
+              {saviSetup && (
+                <button type="button" onClick={limparSaviSetup}
+                  className="rounded-[6px] border border-[color:var(--border)] px-2 py-0.5 text-[9px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)]">
+                  editar manualmente
+                </button>
+              )}
+            </div>
+            {saviSetup ? (
+              <>
+                <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
+                  <SpecRow label="estratégia" value={saviSetup.estrategia} />
+                  <SpecRow label="leverage médio" value={`${saviSetup.leverage}x`} mono />
+                  <SpecRow label="modo execução" value="one-way (Hyperliquid)" />
+                </dl>
+                <div className="mt-3 rounded-[8px] border border-[color:var(--hairline)] overflow-hidden">
+                  <table className="w-full text-[11px]">
+                    <thead className="bg-[color:var(--surface-muted)] text-[10px] caps text-[color:var(--fg-muted)]">
+                      <tr>
+                        <th className="px-2 py-1.5 text-left">moeda</th>
+                        <th className="px-2 py-1.5 text-right">1ª ordem</th>
+                        <th className="px-2 py-1.5 text-right">sl_usd</th>
+                        <th className="px-2 py-1.5 text-right">lev</th>
+                      </tr>
+                    </thead>
+                    <tbody className="mono">
+                      {saviSetup.moedas.map((m) => (
+                        <tr key={m.symbol} className="border-t border-[color:var(--hairline)]">
+                          <td className="px-2 py-1.5">{m.symbol.replace("USDT", "")}</td>
+                          <td className="px-2 py-1.5 text-right">${m.firstOrderUsd.toFixed(2)}</td>
+                          <td className="px-2 py-1.5 text-right text-[color:var(--fg-secondary)]">${m.stopLossUsd.toFixed(2)}</td>
+                          <td className="px-2 py-1.5 text-right text-[color:var(--fg-secondary)]">{m.leverage}x</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                  Valores herdados do SaviSetup — read-only. Salvos em moedas_config.alavancagem e sl_usd.
+                </p>
+              </>
+            ) : (
+              <>
+                <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-[12px]">
+                  <SpecRow label="1ª ordem (long/short)" value={firstOrderLabel} mono />
+                  <SpecRow label="alavancagem" value="2x" mono />
+                  <SpecRow label="dobrar 1ª ordem" value="off" />
+                  <SpecRow label="estratégia" value="AI (padrão CoinTech2u)" />
+                </dl>
+                {symbols.length > 0 && minFirstUsd !== maxFirstUsd && (
+                  <ul className="mt-2 text-[10px] mono text-[color:var(--fg-muted)] space-y-0.5">
+                    {symbols.map((s) => (
+                      <li key={s}>· {s}: ${defaultFirstFor(s)}</li>
+                    ))}
+                  </ul>
+                )}
+                <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
+                  1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
+                </p>
+              </>
             )}
-            <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
-              1ª ordem = max($5, mínimo da exchange). Editáveis por moeda depois de criado.
-            </p>
           </div>
+
 
           <button onClick={salvar} disabled={saving || symbols.length === 0 || bloqueado}
             className="w-full rounded-[10px] bg-[color:var(--accent-gold)] py-3 font-display text-sm text-[color:var(--gold-ink)] transition hover:bg-[color:var(--accent-gold-hover)] hover:-translate-y-px disabled:opacity-40 disabled:hover:translate-y-0 disabled:cursor-not-allowed">
