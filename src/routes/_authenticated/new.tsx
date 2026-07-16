@@ -574,7 +574,15 @@ function NewPortfolioWizard() {
           <div className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
             <h2 className="caps text-[12px]">resumo</h2>
             <dl className="mt-3 divide-y divide-[color:var(--hairline)] text-sm">
-              <SpecRow label="nome" value={nome} />
+              <div className="flex items-center justify-between py-2.5 gap-3">
+                <dt className="caps text-[10px] text-[color:var(--fg-secondary)]">nome</dt>
+                <input
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  className="min-w-0 flex-1 max-w-[65%] rounded-[8px] border border-[color:var(--hairline)] bg-transparent px-2 py-1 text-right text-sm focus:border-[color:var(--accent-gold)] focus:outline-none"
+                  placeholder="nome do portfólio"
+                />
+              </div>
               <SpecRow label="capital" value={`$${capital.toLocaleString("en-US")}`} mono />
               <SpecRow label="modo" value={MODOS_META.find((m) => m.key === modo)?.label ?? modo} />
               <SpecRow label="moedas" value={`${symbols.length}${hedgeMode ? " × 2 (hedge)" : ""}`} mono />
