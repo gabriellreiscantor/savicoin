@@ -6,17 +6,18 @@
 // para o cliente nem é logada. Legacy v1 (plaintext) é aceita SOMENTE em testnet
 // e recifrada silenciosamente no primeiro uso (loadCreds).
 
-const MASTER_HEX = Deno.env.get("HL_ENCRYPTION_KEY") ?? "";
+const MASTER_RAW = Deno.env.get("HL_ENCRYPTION_KEY") ?? "";
 
 let _key: CryptoKey | null = null;
 async function getMasterKey(): Promise<CryptoKey> {
   if (_key) return _key;
-  if (!/^[0-9a-fA-F]{64}$/.test(MASTER_HEX)) {
-    throw new Error("HL_ENCRYPTION_KEY ausente ou inválida (precisa 64 chars hex)");
+  if (!MASTER_RAW || MASTER_RAW.length < 16) {
+    throw new Error("HL_ENCRYPTION_KEY ausente ou muito curta (>=16 chars)");
   }
-  const raw = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) raw[i] = parseInt(MASTER_HEX.slice(i * 2, i * 2 + 2), 16);
-  _key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  // Deriva 32 bytes por SHA-256 do valor bruto do secret — aceita qualquer
+  // formato (hex, base64, alfanumérico) desde que o valor permaneça constante.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(MASTER_RAW));
+  _key = await crypto.subtle.importKey("raw", new Uint8Array(digest), "AES-GCM", false, ["encrypt", "decrypt"]);
   return _key;
 }
 
