@@ -37,11 +37,11 @@ Deno.serve(async (req) => {
     if (env !== "testnet" && env !== "mainnet") {
       return new Response(JSON.stringify({ error: "env deve ser testnet ou mainnet" }), { status: 400, headers: CORS });
     }
-    const addr = String(wallet_address).trim().toLowerCase();
+    const addr = String(wallet_address).replace(/\s+/g, "").toLowerCase();
     if (!/^0x[0-9a-f]{40}$/.test(addr)) {
       return new Response(JSON.stringify({ error: "wallet_address inválido (0x + 40 hex)" }), { status: 400, headers: CORS });
     }
-    const pkClean = String(api_key).trim().replace(/^0x/i, "");
+    const pkClean = String(api_key).replace(/\s+/g, "").replace(/^0x/i, "");
     if (!/^[0-9a-fA-F]{64}$/.test(pkClean)) {
       return new Response(JSON.stringify({ error: "api_key precisa ter 64 chars hex" }), { status: 400, headers: CORS });
     }
