@@ -1,23 +1,25 @@
 // Pisos e mínimos compartilhados entre wizard, tela da moeda e motor.
+//
+// App hoje é Hyperliquid-only. Piso da HL para minOrderValue por trade é ~$10 USDC
+// (item 7 da auditoria). Bumpei todo o floor de $5→$10 e ajustei as majors quando
+// o piso do notional já é maior que $10.
 
-// Base taker Bybit linear ≈ 0.055%; TP limit maker ≈ 0.02%. Ida+volta ≈ 0.075%.
-// Piso = 2× isso para garantir margem sobre custos (não apenas empatar).
+// Taker HL perps ≈ 0.035%, maker ≈ 0.010%. Ida+volta ≈ 0.045% taker+maker.
+// Piso = 2× isso, arredondado, pra garantir margem sobre custos.
 export const TP_FLOOR_PCT = 0.15;
 
-// Ordem mínima aprox. em USDT (Bybit linear perp): notional = minOrderQty × preço de referência,
-// respeitando o piso de $5 do minOrderValue da exchange. Valores baseados em getInstrumentInfo
-// (qtyStep × preço médio recente). Atualizar se preços deslocarem >30%.
-// Nota: allocator SaviSetup consome desta fonte única — não duplicar.
+// notional mínimo em USDC. HL: $10 hard floor + qty_step × preço de referência.
+// SaviSetup usa esta fonte para checar a primeira ordem.
 export const MIN_ORDER_USDT: Record<string, number> = {
-  BTCUSDT: 110, ETHUSDT: 40, SOLUSDT: 18, BNBUSDT: 6, LTCUSDT: 10,
-  XRPUSDT: 5, DOGEUSDT: 5, ADAUSDT: 5, LINKUSDT: 5, AVAXUSDT: 5,
-  DOTUSDT: 5, ATOMUSDT: 5, NEARUSDT: 5, UNIUSDT: 5, AAVEUSDT: 5,
-  CRVUSDT: 5, MATICUSDT: 5, ARBUSDT: 5, OPUSDT: 5, TRXUSDT: 5,
-  SHIB1000USDT: 5,
+  BTCUSDT: 110, ETHUSDT: 40, SOLUSDT: 18, BNBUSDT: 10, LTCUSDT: 10,
+  XRPUSDT: 10, DOGEUSDT: 10, ADAUSDT: 10, LINKUSDT: 10, AVAXUSDT: 10,
+  DOTUSDT: 10, ATOMUSDT: 10, NEARUSDT: 10, UNIUSDT: 10, AAVEUSDT: 10,
+  CRVUSDT: 10, MATICUSDT: 10, ARBUSDT: 10, OPUSDT: 10, TRXUSDT: 10,
+  SHIB1000USDT: 10,
 };
 
 export function minOrderFor(symbol: string): number {
-  return MIN_ORDER_USDT[symbol] ?? 5;
+  return MIN_ORDER_USDT[symbol] ?? 10;
 }
 
 // TP válido no wizard / tela da moeda.
