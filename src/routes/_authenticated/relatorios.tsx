@@ -214,7 +214,7 @@ function RelatoriosPage() {
         s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
         s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
         
-        const piorMoeda = orcamentoMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        const piorMoeda = piorCasoMargemMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
         s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
         s.portCount++;
       }
