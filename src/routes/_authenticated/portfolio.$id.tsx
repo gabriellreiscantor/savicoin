@@ -709,8 +709,13 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
 
   async function setCred(id: string) {
     const cred = creds.find((c) => c.id === id);
-    // Anexar credencial → auto-vira testnet (nunca mainnet direto).
-    const nextModo = cred ? "testnet" : "dry_run";
+    // Sem credencial → dry_run. Credencial testnet anexada em dry_run → promove testnet.
+    // Credencial mainnet → só vincula; promoção pra mainnet é manual (mainnet_ramp_guard bloqueia pulo direto).
+    // Se já está num modo != dry_run, mantém o modo atual se casar com o env da cred; senão volta pra dry_run.
+    let nextModo: string;
+    if (!cred) nextModo = "dry_run";
+    else if (modo === "dry_run") nextModo = cred.env === "testnet" ? "testnet" : "dry_run";
+    else nextModo = modo === cred.env ? modo : "dry_run";
     await patch(
       { credential_id: id || null, execucao_modo: nextModo },
       { credential_id: id || null, execucao_modo: nextModo },

@@ -42,7 +42,7 @@ function ComparativoPage() {
     else since.setFullYear(since.getFullYear() - 10);
 
     const [{ data: portfolios }, { data: ordens }, { data: pausadas }] = await Promise.all([
-      supabase.from("portfolios").select("id, nome, modo, execucao_modo, capital_usd, taxas_acumuladas_usd").eq("ativo", true).order("created_at"),
+      supabase.from("portfolios").select("id, nome, modo, execucao_modo, capital_usd, taxas_acumuladas_usd").eq("ativo", true).is("archived_at", null).order("created_at"),
       supabase.from("ordens_log").select("portfolio_id, tipo, pnl_usd, created_at")
         .gte("created_at", since.toISOString()).order("created_at", { ascending: true }).limit(20000),
       supabase.from("moedas_estado").select("portfolio_id, pausada").eq("pausada", true),

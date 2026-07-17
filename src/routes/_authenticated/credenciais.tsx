@@ -44,6 +44,7 @@ function CredsPage() {
     const { data: pdata } = await (supabase as any)
       .from("portfolios")
       .select("id, nome, execucao_modo, credential_id")
+      .is("archived_at", null)
       .order("nome", { ascending: true });
     setPorts((pdata as Port[]) ?? []);
   }
@@ -54,19 +55,54 @@ function CredsPage() {
     if (ids.length === 0) { toast.error("Nenhum portfólio selecionado."); return; }
     const cred = items.find((c) => c.id === targetCred);
     if (!cred) return;
-    const targetsRealPromotion = ids.some((id) => {
-      const p = ports.find((x) => x.id === id);
-      return p && p.execucao_modo === "dry_run" && cred.env === "mainnet";
+    const targets = ids
+      .map((id) => ports.find((x) => x.id === id))
+      .filter((p): p is Port => !!p);
+
+    // Guard de env: bloquear mismatch quando não há promoção possível.
+    // - cred testnet em portfolio já mainnet → mismatch (loadCreds rejeitaria em runtime)
+    // - cred mainnet em portfolio já em testnet → mismatch (mainnet_ramp_guard força passar por testnet só na página individual)
+    const conflicts = targets.filter((p) => {
+      if (p.execucao_modo === "dry_run") return false; // dry_run: promoção ou continua dry_run, sem conflito
+      return p.execucao_modo !== cred.env;
     });
-    const desc = targetsRealPromotion
-      ? `Vou trocar a credencial de ${ids.length} portfólio(s) para "${cred.label}" (${cred.env}). Portfólios em dry_run continuam em dry_run — a promoção para mainnet é feita manualmente na página do portfólio.`
-      : `Vou trocar a credencial de ${ids.length} portfólio(s) para "${cred.label}" (${cred.env}).`;
-    if (!(await confirm({ title: "Trocar credencial em massa?", description: desc, confirmText: "Trocar", tone: cred.env === "mainnet" ? "danger" : "default" }))) return;
+    if (conflicts.length > 0) {
+      toast.error(
+        `Conflito de ambiente: ${conflicts.length} portfólio(s) já rodam em modo diferente da credencial "${cred.env}" (${conflicts.slice(0, 3).map((c) => `${c.nome} · ${c.execucao_modo}`).join(", ")}${conflicts.length > 3 ? "…" : ""}). Ajuste o modo desses portfólios primeiro na página individual.`,
+      );
+      return;
+    }
+
+    // Promover dry_run → testnet só para credencial testnet (mesma regra da página do portfólio).
+    // Mainnet continua manual portfólio a portfólio (mainnet_ramp_guard bloqueia pulo direto).
+    const willPromote = cred.env === "testnet"
+      ? targets.filter((p) => p.execucao_modo === "dry_run").map((p) => p.id)
+      : [];
+
+    const descBase = `Vou vincular a credencial "${cred.label}" (${cred.env}) a ${ids.length} portfólio(s).`;
+    const descPromote = willPromote.length > 0
+      ? ` ${willPromote.length} portfólio(s) em dry_run serão promovidos para testnet (mesma regra da página individual).`
+      : cred.env === "mainnet"
+        ? " Portfólios em dry_run continuam em dry_run — promoção para mainnet é manual, portfólio a portfólio."
+        : "";
+    if (!(await confirm({
+      title: "Trocar credencial em massa?",
+      description: descBase + descPromote,
+      confirmText: "Trocar",
+      tone: cred.env === "mainnet" ? "danger" : "default",
+    }))) return;
+
     setApplying(true);
     const { error } = await (supabase as any).from("portfolios").update({ credential_id: targetCred }).in("id", ids);
+    if (!error && willPromote.length > 0) {
+      const { error: pErr } = await (supabase as any).from("portfolios").update({ execucao_modo: "testnet" }).in("id", willPromote);
+      if (pErr) { setApplying(false); toast.error(`Credencial vinculada, mas promoção falhou: ${pErr.message}`); load(); return; }
+    }
     setApplying(false);
     if (error) { toast.error(error.message); return; }
-    toast.success(`Credencial trocada em ${ids.length} portfólio(s).`);
+    toast.success(
+      `Credencial trocada em ${ids.length} portfólio(s)${willPromote.length > 0 ? ` · ${willPromote.length} promovido(s) pra testnet` : ""}.`,
+    );
     setSelected({});
     load();
   }
@@ -244,7 +280,7 @@ function CredsPage() {
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
           <div className="mb-2 flex items-center gap-2 text-[13px]"><Repeat2 size={15} /> Trocar credencial em massa</div>
           <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
-            Escolha a credencial de destino (teste ou real) e aplique em todos ou só nos selecionados. Portfólios em <b>dry_run</b> permanecem em dry_run — a promoção para mainnet continua sendo feita manualmente na página do portfólio.
+            Escolha a credencial de destino e aplique em todos ou só nos selecionados. Credencial <b>testnet</b> vinculada a um portfólio em <b>dry_run</b> promove automático pra <b>testnet</b> (mesma regra da página individual). Credencial <b>mainnet</b> só vincula — promoção pra mainnet segue manual, portfólio a portfólio. Portfólios com modo diferente do env da credencial são bloqueados (evita mismatch em runtime).
           </p>
           <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <select value={targetCred} onChange={(e) => setTargetCred(e.target.value)}
@@ -285,7 +321,7 @@ function CredsPage() {
                 <label key={p.id} className="flex items-center gap-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[12px]">
                   <input type="checkbox" checked={!!selected[p.id]} onChange={(e) => setSelected((s) => ({ ...s, [p.id]: e.target.checked }))} />
                   <span className="flex-1 truncate">{p.nome}</span>
-                  <span className={p.execucao_modo === "mainnet" ? "text-amber-400" : "text-emerald-400"}>{p.execucao_modo}</span>
+                  <span className={p.execucao_modo === "mainnet" ? "text-amber-400" : p.execucao_modo === "testnet" ? "text-emerald-400" : "text-[color:var(--fg-secondary)]"}>{p.execucao_modo}</span>
                   <span className="text-[color:var(--fg-secondary)] truncate max-w-[180px]">
                     {cur ? `${cur.label} · ${cur.env}` : "sem credencial"}
                   </span>
