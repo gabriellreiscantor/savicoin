@@ -317,6 +317,7 @@ export type Database = {
         Row: {
           ciclo_ativo: boolean
           ciclo_iniciado_em: string | null
+          ciclo_origem: string | null
           ciclos: number
           erro: string | null
           first_order: boolean
@@ -344,6 +345,7 @@ export type Database = {
         Insert: {
           ciclo_ativo?: boolean
           ciclo_iniciado_em?: string | null
+          ciclo_origem?: string | null
           ciclos?: number
           erro?: string | null
           first_order?: boolean
@@ -371,6 +373,7 @@ export type Database = {
         Update: {
           ciclo_ativo?: boolean
           ciclo_iniciado_em?: string | null
+          ciclo_origem?: string | null
           ciclos?: number
           erro?: string | null
           first_order?: boolean

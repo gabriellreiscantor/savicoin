@@ -409,7 +409,9 @@ export async function nativeOpenCycle(
       ciclo_ativo: true, lado: side, preco_medio: price,
       qtd_total: parseFloat(qtyBase), so_usadas: 0, grade,
       ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
+      ciclo_origem: "native",
     }).eq("id", moeda.id);
+
     return true;
   } catch (err) {
     if (isAuthError(err)) {
@@ -477,16 +479,27 @@ export async function nativeReconcile(
         const retry = await getLastClosedPnl(creds, symbol, lado, cicloStart);
         if (retry != null && retry !== 0) historyPnl = retry;
       }
-      const closedPnl = historyPnl != null
-        ? historyPnl
-        : parseFloat(pos?.curRealisedPnl ?? "0");
-      const pnlUnknown = historyPnl == null && !Number.isFinite(parseFloat(pos?.curRealisedPnl ?? "NaN"));
+      const curReal = parseFloat(pos?.curRealisedPnl ?? "NaN");
+      const pnlUnknown = historyPnl == null && !Number.isFinite(curReal);
+      // Guard anti-fantasma: se a HL não tem NENHUM fill no ciclo e curRealisedPnl
+      // também não veio, a posição provavelmente nunca existiu na exchange (ciclo
+      // simulado marcado como nativo por engano, ou credencial trocada). Não
+      // fecha nem carimba TP mentiroso — só loga pro usuário resolver à mão.
+      if (historyPnl == null && !Number.isFinite(curReal)) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `${symbol}[${lado}]: HL diz size=0 mas não há fills no ciclo (início ${new Date(cicloStart).toISOString()}). Ciclo NÃO foi fechado — provável divergência de origem (sim vs native). Verifique manualmente antes de reabrir.`,
+        });
+        return;
+      }
+      const closedPnl = historyPnl != null ? historyPnl : curReal;
       const tipo = closedPnl >= 0 ? "tp" : "stop";
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo,
         lado, qtd: localQty, preco: avgPrice || Number(moeda.preco_medio),
         pnl_usd: pnlUnknown ? null : closedPnl, dry_run: false,
       });
+
       if (pnlUnknown) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",

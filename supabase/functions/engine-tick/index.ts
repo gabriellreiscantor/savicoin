@@ -200,11 +200,31 @@ async function processLado(
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
-    if (native) {
+    // Rota pela ORIGEM do ciclo, não pela config atual do portfólio. Um ciclo
+    // aberto em simfill (executor pausado, credencial ausente, dry_run) precisa
+    // continuar em simfill até fechar, mesmo que a flag native_hl_enabled tenha
+    // sido ligada no meio do caminho — caso contrário nativeReconcile vê size=0
+    // na HL, acha que a posição fechou e carimba um TP fantasma com pnl=0.
+    const origem: "sim" | "native" =
+      moeda.ciclo_origem === "native" ? "native"
+      : moeda.ciclo_origem === "sim" ? "sim"
+      : (native ? "native" : "sim"); // legado (coluna nula) usa a config atual
+    if (origem === "native" && native) {
       await nativeReconcile(sb, portfolio, moeda, est, creds!);
       await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
       return;
     }
+    if (origem === "native" && !native) {
+      // Ciclo nasceu nativo mas o executor está desligado agora. Não simfilla
+      // por cima — só marca last_tick e avisa. O usuário precisa religar a flag.
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `${symbol}[${lado}]: ciclo nativo em espera · executor Hyperliquid desligado. Religue native_hl_enabled ou feche manualmente.`,
+      });
+      await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
+      return;
+    }
+
 
     // V4 · B1 — Fills a partir do kline entre o último tick e agora, não do preço instantâneo.
     const avg = Number(moeda.preco_medio);
@@ -519,7 +539,9 @@ async function processLado(
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
     last_tick_at: new Date().toISOString(),
     ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false, // Tier 1 · D
+    ciclo_origem: "sim",
   }).eq("id", moeda.id);
+
 }
 
 async function processPortfolio(
