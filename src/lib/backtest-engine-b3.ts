@@ -44,29 +44,36 @@ export type B3SimConfig = {
   };
   moeda: {
     instrumento: Instrumento;
-    first_order_brl: number; // alvo de margem na 1a ordem
+    first_order_brl: number;
   };
-  fee_por_contrato_round_trip: number; // BRL, default R$0.75 (corretagem zero + emolumentos B3 ida+volta)
+  fee_por_contrato_round_trip: number;
   guards?: {
     equity_guard_cut_loss_brl?: number;
     trailing_dd_pct?: number;
     perda_maxima_dia_brl?: number;
     candlesPerDay?: number;
   };
+  // Rodada 2:
+  side_selector?: "long_only" | "sma168"; // sma168 = decide LONG/SHORT no open pelo preço vs SMA168.
+  skip_open_if_gap_pct?: number; // ex: -3 → não abre novo ciclo em barra com gap <= -3%.
 };
+
+type Side = "long" | "short";
 
 type CicloState = {
   ativo: boolean;
+  side: Side;
   precoOpen: number;
   contratosTotais: number;
   precoMedio: number;
   soUsadas: number;
-  contratosPorCamada: number[]; // pra rastrear e cobrar fee de cada uma
+  contratosPorCamada: number[];
 };
 
 export type B3Evento = {
   candle: number;
   tipo: "open" | "so" | "tp" | "stop" | "guard_close";
+  side?: Side;
   preco: number;
   contratos?: number;
   pnl?: number;
@@ -85,14 +92,17 @@ export type B3Result = {
   ganhos_via_gap_brl: number;
   ganhos_intraday_brl: number;
   gaps_totais: number;
-  gaps_que_pularam_so: number; // gaps onde uma SO que "cairia" foi skipada
+  gaps_que_pularam_so: number;
   circuit_breaker_candles: number;
   tps: number;
   stops: number;
   sos_max: number;
   guards_pausas_dia: number;
+  ciclos_long: number;
+  ciclos_short: number;
+  aberturas_skipadas_gap: number;
   eventos: B3Evento[];
-  equityCurve: number[]; // BRL por candle
+  equityCurve: number[];
   sobreviveu: boolean;
   killSwitchTripped: boolean;
   guardHit: null | "equity_guard" | "trailing_dd";
@@ -104,6 +114,7 @@ export type B3Result = {
 function novoCiclo(): CicloState {
   return {
     ativo: false,
+    side: "long",
     precoOpen: 0,
     contratosTotais: 0,
     precoMedio: 0,
@@ -112,8 +123,9 @@ function novoCiclo(): CicloState {
   };
 }
 
-function abrirFirst(c: CicloState, preco: number, contratos: number) {
+function abrirFirst(c: CicloState, side: Side, preco: number, contratos: number) {
   c.ativo = true;
+  c.side = side;
   c.precoOpen = preco;
   c.contratosTotais = contratos;
   c.precoMedio = preco;
@@ -140,6 +152,8 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
   const instr = cfg.moeda.instrumento;
   const vpt = instr.valor_por_ponto;
   const fee = cfg.fee_por_contrato_round_trip;
+  const sideSelector = cfg.side_selector ?? "long_only";
+  const skipGapPct = cfg.skip_open_if_gap_pct; // ex: -3 → não abrir em gap <= -3%
 
   const ciclo = novoCiclo();
   const r: B3Result = {
@@ -158,6 +172,9 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
     stops: 0,
     sos_max: 0,
     guards_pausas_dia: 0,
+    ciclos_long: 0,
+    ciclos_short: 0,
+    aberturas_skipadas_gap: 0,
     eventos: [],
     equityCurve: [],
     sobreviveu: true,
@@ -175,6 +192,7 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
   const trailPct = cfg.guards?.trailing_dd_pct ?? 15;
   const perdaMaxDia = cfg.guards?.perda_maxima_dia_brl ?? cfg.capital_brl * 0.07;
   const candlesPerDay = Math.max(1, cfg.guards?.candlesPerDay ?? 6);
+  const SMA_WINDOW = 168; // ~1 semana em barras horárias, ~28 dias em 6-por-dia
 
   let killSwitch = false;
   let peakEquity = cfg.capital_brl;
@@ -182,11 +200,39 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
   let perdaDoDia = 0;
   let pauseUntilCandle = -1;
 
-  // First-order (1a camada) — abre no preço do candle 0
+  function pickSide(idx: number, precoAtual: number): Side {
+    if (sideSelector === "long_only") return "long";
+    // SMA168: se preço atual > SMA168 → LONG, senão SHORT
+    const start = Math.max(0, idx - SMA_WINDOW);
+    let sum = 0;
+    let n = 0;
+    for (let k = start; k < idx; k++) { sum += candles[k].price; n += 1; }
+    if (n < 20) return "long"; // amostra insuficiente
+    const sma = sum / n;
+    return precoAtual > sma ? "long" : "short";
+  }
+
+  function tentarAbrir(t: number, preco: number, isGap: boolean, gapPct: number) {
+    if (killSwitch || t < pauseUntilCandle) return;
+    if (skipGapPct !== undefined && isGap && gapPct * 100 <= skipGapPct) {
+      r.aberturas_skipadas_gap += 1;
+      return;
+    }
+    const s = sizeParaMercado(cfg.moeda.first_order_brl, instr, preco);
+    if (s.contratos <= 0) return;
+    const side = pickSide(t, preco);
+    abrirFirst(ciclo, side, preco, s.contratos);
+    if (side === "long") r.ciclos_long += 1; else r.ciclos_short += 1;
+    r.eventos.push({ candle: t, tipo: "open", side, preco, contratos: s.contratos });
+  }
+
+  // First-order — abre no candle 0 sem filtro de gap (não há gap contra o "prev")
   const firstSize = sizeParaMercado(cfg.moeda.first_order_brl, instr, candles[0].price);
   if (firstSize.contratos > 0) {
-    abrirFirst(ciclo, candles[0].price, firstSize.contratos);
-    r.eventos.push({ candle: 0, tipo: "open", preco: candles[0].price, contratos: firstSize.contratos });
+    const side0 = pickSide(0, candles[0].price);
+    abrirFirst(ciclo, side0, candles[0].price, firstSize.contratos);
+    if (side0 === "long") r.ciclos_long += 1; else r.ciclos_short += 1;
+    r.eventos.push({ candle: 0, tipo: "open", side: side0, preco: candles[0].price, contratos: firstSize.contratos });
   }
 
   const registrarPnl = (pnl: number, viaGap: boolean, gapPct = 0) => {
@@ -203,12 +249,12 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
 
   const fecharTudo = (t: number, precoAtual: number, motivo: "equity_guard" | "trailing_dd") => {
     if (ciclo.ativo) {
-      const movePct = (precoAtual - ciclo.precoMedio) / ciclo.precoMedio;
-      const pontos = movePct * ciclo.precoMedio;
+      const dir = ciclo.side === "long" ? 1 : -1;
+      const pontos = dir * (precoAtual - ciclo.precoMedio);
       const feesTotal = ciclo.contratosTotais * fee;
       const pnl = ciclo.contratosTotais * pontos * vpt - feesTotal;
       registrarPnl(pnl, false);
-      r.eventos.push({ candle: t, tipo: "guard_close", preco: precoAtual, contratos: ciclo.contratosTotais, pnl, motivoGuard: motivo });
+      r.eventos.push({ candle: t, tipo: "guard_close", side: ciclo.side, preco: precoAtual, contratos: ciclo.contratosTotais, pnl, motivoGuard: motivo });
       ciclo.ativo = false;
     }
     killSwitch = true;
@@ -221,39 +267,36 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
     const candle = candles[t];
     const p = candle.price;
 
-    // reset diário
     const novoDia = Math.floor(t / candlesPerDay);
     if (novoDia !== diaAtual) {
       diaAtual = novoDia;
       perdaDoDia = 0;
     }
 
-    // ==== CIRCUIT BREAKER: pregão congelado ====
     if (candle.circuitBreaker) {
       r.circuit_breaker_candles += 1;
-      // Equity curve mantém marcação a mercado, mas nenhuma ordem executa
+      const dir = ciclo.side === "long" ? 1 : -1;
       const flut = ciclo.ativo
-        ? ciclo.contratosTotais * (p - ciclo.precoMedio) * vpt
+        ? ciclo.contratosTotais * dir * (p - ciclo.precoMedio) * vpt
         : 0;
       r.equityCurve.push(cfg.capital_brl + r.pnl_realizado_brl + flut);
       continue;
     }
 
-    // ==== GAP DE ABERTURA: pula camadas ====
     const isGapCandle = candle.isDayOpen && candle.gapFromPrev !== 0;
     if (isGapCandle && ciclo.ativo) {
       r.gaps_totais += 1;
-      // Detecta SOs que "cairiam" no meio do gap sem fillar
-      const dropFromOpen = (ciclo.precoOpen - p) / ciclo.precoOpen;
+      const dir = ciclo.side === "long" ? 1 : -1;
+      const adverseMove = dir * (ciclo.precoOpen - p) / ciclo.precoOpen;
       const proxSO = ciclo.soUsadas + 1;
-      if (proxSO <= cfg.modo.max_so && dropFromOpen * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
+      if (proxSO <= cfg.modo.max_so && adverseMove * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
         r.gaps_que_pularam_so += 1;
       }
     }
 
     if (ciclo.ativo) {
-      const movePct = (p - ciclo.precoMedio) / ciclo.precoMedio;
-      // TP
+      const dir = ciclo.side === "long" ? 1 : -1;
+      const movePct = dir * (p - ciclo.precoMedio) / ciclo.precoMedio;
       if (movePct >= tpFrac) {
         const pontos = tpFrac * ciclo.precoMedio;
         const feesTotal = ciclo.contratosTotais * fee;
@@ -261,25 +304,17 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
         r.tps += 1;
         r.sos_max = Math.max(r.sos_max, ciclo.soUsadas);
         registrarPnl(pnl, isGapCandle, candle.gapFromPrev);
-        r.eventos.push({ candle: t, tipo: "tp", preco: p, contratos: ciclo.contratosTotais, pnl, viaGap: isGapCandle, gapPct: candle.gapFromPrev });
+        r.eventos.push({ candle: t, tipo: "tp", side: ciclo.side, preco: p, contratos: ciclo.contratosTotais, pnl, viaGap: isGapCandle, gapPct: candle.gapFromPrev });
         ciclo.ativo = false;
-        if (!killSwitch && t >= pauseUntilCandle) {
-          const s = sizeParaMercado(cfg.moeda.first_order_brl, instr, p);
-          if (s.contratos > 0) {
-            abrirFirst(ciclo, p, s.contratos);
-            r.eventos.push({ candle: t, tipo: "open", preco: p, contratos: s.contratos });
-          }
-        }
-      }
-      // STOP
-      else if (movePct <= -stopFrac) {
+        tentarAbrir(t, p, isGapCandle, candle.gapFromPrev);
+      } else if (movePct <= -stopFrac) {
         const pontos = -stopFrac * ciclo.precoMedio;
         const feesTotal = ciclo.contratosTotais * fee;
         const pnl = ciclo.contratosTotais * pontos * vpt - feesTotal;
         r.stops += 1;
         r.sos_max = Math.max(r.sos_max, ciclo.soUsadas);
         registrarPnl(pnl, isGapCandle, candle.gapFromPrev);
-        r.eventos.push({ candle: t, tipo: "stop", preco: p, contratos: ciclo.contratosTotais, pnl, viaGap: isGapCandle, gapPct: candle.gapFromPrev });
+        r.eventos.push({ candle: t, tipo: "stop", side: ciclo.side, preco: p, contratos: ciclo.contratosTotais, pnl, viaGap: isGapCandle, gapPct: candle.gapFromPrev });
         if (pnl < 0) {
           perdaDoDia += -pnl;
           if (perdaMaxDia > 0 && perdaDoDia >= perdaMaxDia && pauseUntilCandle <= t) {
@@ -288,38 +323,26 @@ export function simularB3(cfg: B3SimConfig, candles: IntradayCandle[]): B3Result
           }
         }
         ciclo.ativo = false;
-        if (!killSwitch && t >= pauseUntilCandle) {
-          const s = sizeParaMercado(cfg.moeda.first_order_brl, instr, p);
-          if (s.contratos > 0) {
-            abrirFirst(ciclo, p, s.contratos);
-            r.eventos.push({ candle: t, tipo: "open", preco: p, contratos: s.contratos });
-          }
-        }
-      }
-      // SO — só dispara em candle NÃO-gap (grid intraday); gap pula camada
-      else if (!isGapCandle) {
-        const dropFromOpen = (ciclo.precoOpen - p) / ciclo.precoOpen;
+        tentarAbrir(t, p, isGapCandle, candle.gapFromPrev);
+      } else if (!isGapCandle) {
+        const adverseMove = dir * (ciclo.precoOpen - p) / ciclo.precoOpen;
         const proxSO = ciclo.soUsadas + 1;
-        if (proxSO <= cfg.modo.max_so && dropFromOpen * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
+        if (proxSO <= cfg.modo.max_so && adverseMove * 100 >= distanciaCumulativaSO(cfg, proxSO)) {
           const soAlvo = cfg.moeda.first_order_brl * Math.pow(cfg.modo.mult_volume, proxSO);
           const s = sizeParaMercado(soAlvo, instr, p);
           if (s.contratos > 0) {
             aplicarSO(ciclo, p, s.contratos);
-            r.eventos.push({ candle: t, tipo: "so", preco: p, contratos: s.contratos });
+            r.eventos.push({ candle: t, tipo: "so", side: ciclo.side, preco: p, contratos: s.contratos });
           }
         }
       }
-    } else if (!killSwitch && t >= pauseUntilCandle) {
-      const s = sizeParaMercado(cfg.moeda.first_order_brl, instr, p);
-      if (s.contratos > 0) {
-        abrirFirst(ciclo, p, s.contratos);
-        r.eventos.push({ candle: t, tipo: "open", preco: p, contratos: s.contratos });
-      }
+    } else {
+      tentarAbrir(t, p, isGapCandle, candle.gapFromPrev);
     }
 
-    // Equity + guards
+    const dirEq = ciclo.side === "long" ? 1 : -1;
     const flut = ciclo.ativo
-      ? ciclo.contratosTotais * (p - ciclo.precoMedio) * vpt
+      ? ciclo.contratosTotais * dirEq * (p - ciclo.precoMedio) * vpt
       : 0;
     const equity = cfg.capital_brl + r.pnl_realizado_brl + flut;
     r.equityCurve.push(equity);

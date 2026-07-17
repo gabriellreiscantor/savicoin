@@ -11,6 +11,7 @@
 // Motor 3 exploratório. Não toca em produção.
 
 import ibovDaily from "./b3-data/ibov-daily.json";
+import ibovHourly from "./b3-data/bvsp-1h.json";
 
 export type DailyBar = { t: number; o: number; h: number; l: number; c: number };
 
@@ -129,18 +130,106 @@ const SCENARIOS_REAIS: B3Scenario[] = [
   ),
   fromDaily(
     daily.baseline_2y,
-    "Baseline 1 ano — 2024",
-    "baseline-ibov-recente",
+    "Baseline 1 ano — 2024 (diário)",
+    "baseline-ibov-diario",
     "01/11/2023 → 14/11/2024",
-    "Base recente. IBOV lateral entre 120k e 135k. Serve pra medir o custo operacional / rendimento base do grid num ano SEM crash.",
+    "Base recente com granularidade diária expandida em 6 candles determinísticos. Serve pra comparar contra a versão 1h real.",
     "lateral",
   ),
   fromDaily(
     daily.lateral_recente,
-    "Lateral Calmo — últimos 60 pregões",
-    "lateral-ibov-60d",
+    "Lateral Calmo — 60 pregões (diário)",
+    "lateral-ibov-diario",
     "últimos 60 pregões",
-    "Sub-janela ainda mais tranquila do baseline. Piso do que o grid deveria render em regime calmo.",
+    "Sub-janela do baseline expandida a partir de OHLC diário. Referência pra medir o artefato de granularidade.",
+    "lateral",
+  ),
+];
+
+// ==== Cenários com klines 1h REAIS do Yahoo (Rodada 2) ====
+// A diferença crítica: cada barra é uma hora efetiva de pregão, com wicks e
+// oscilações que o expandir determinístico apaga. Se o grid rende no 1h real
+// mas apanha no diário-expandido, a granularidade estava mascarando o sinal.
+const hourly = ibovHourly as { baseline_1h: DailyBar[]; lateral_1h: DailyBar[] };
+
+function fromHourly(
+  bars: DailyBar[],
+  nome: string,
+  key: string,
+  data: string,
+  descricao: string,
+  direcao: B3Scenario["direcao"],
+): B3Scenario {
+  // Estima candles/dia observando o timestamp: agrupa por data local BR e usa a média.
+  const perDay = new Map<string, number>();
+  for (const b of bars) {
+    const day = new Date(b.t * 1000).toISOString().slice(0, 10);
+    perDay.set(day, (perDay.get(day) ?? 0) + 1);
+  }
+  const candlesPerDay = Math.max(1, Math.round([...perDay.values()].reduce((a, b) => a + b, 0) / perDay.size));
+
+  const candles: IntradayCandle[] = [];
+  let prevDay: string | null = null;
+  let prevDayClose: number | null = null;
+  let closeOfCurrentDay = 0;
+  let currentDay: string | null = null;
+  let currentDayLow = Infinity;
+
+  for (let i = 0; i < bars.length; i++) {
+    const b = bars[i];
+    const day = new Date(b.t * 1000).toISOString().slice(0, 10);
+    const isOpen = day !== currentDay;
+    if (isOpen) {
+      if (currentDay !== null) {
+        prevDay = currentDay;
+        prevDayClose = closeOfCurrentDay;
+      }
+      currentDay = day;
+      currentDayLow = b.l;
+    } else {
+      currentDayLow = Math.min(currentDayLow, b.l);
+    }
+    closeOfCurrentDay = b.c;
+
+    const gapPct = isOpen && prevDayClose !== null ? (b.o - prevDayClose) / prevDayClose : 0;
+    // Circuit breaker: intraday low <= -10% do fechamento do dia anterior.
+    const cb = prevDayClose !== null && (prevDayClose - b.l) / prevDayClose >= 0.10;
+    candles.push({
+      timestamp: b.t,
+      price: b.c, // usamos close da hora como preço de referência do candle
+      isDayOpen: isOpen,
+      gapFromPrev: gapPct,
+      circuitBreaker: cb,
+    });
+    void prevDay;
+  }
+  return {
+    key,
+    nome,
+    data,
+    descricao,
+    candlesPerDay,
+    candles,
+    precoInicial: bars[0]?.o ?? 100000,
+    direcao,
+  };
+}
+
+const SCENARIOS_1H: B3Scenario[] = [
+  fromHourly(
+    hourly.baseline_1h,
+    "Baseline 1 ano — 1h real",
+    "baseline-ibov-1h",
+    "últimos ~260 pregões",
+    "260 pregões (~1 ano) com klines 1h reais do Yahoo. Preserva os wicks intraday que o dia-expandido apaga.",
+    "lateral",
+  ),
+  fromHourly(
+    hourly.lateral_1h,
+    "Lateral Calmo — 60 pregões 1h real",
+    "lateral-ibov-1h",
+    "últimos 60 pregões",
+    "60 pregões recentes em granularidade horária real. Teste-chave da hipótese 'lateral perdedor é artefato de granularidade'.",
     "lateral",
   ),
 ];
@@ -176,6 +265,7 @@ function stressCircuitBreakerDia(): B3Scenario {
 export const B3_SCENARIOS: B3Scenario[] = [
   stressCircuitBreakerDia(),
   ...SCENARIOS_REAIS,
+  ...SCENARIOS_1H,
 ];
 
 export function getB3Scenario(key: string): B3Scenario | null {
