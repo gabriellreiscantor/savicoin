@@ -116,6 +116,26 @@ function NewPortfolioWizard() {
   // (FO/SL/estratégia) em vez dos defaults uniformes.
   const [saviSetup, setSaviSetup] = useState<SetupResult | null>(null);
 
+  // Prefill vindo de /estrategias (playbook ou otimizador) — capital + perfil pro SaviSetupCard.
+  // Ler no primeiro render pra evitar 1º pintar 1000 e depois trocar.
+  const [prefill, setPrefill] = useState<Prefill | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem(PREFILL_KEY);
+      if (!raw) return null;
+      sessionStorage.removeItem(PREFILL_KEY);
+      const p = JSON.parse(raw) as Prefill;
+      if (!p || !Number.isFinite(p.capital) || p.capital <= 0) return null;
+      return p;
+    } catch { return null; }
+  });
+  useEffect(() => {
+    if (!prefill) return;
+    setCapital(prefill.capital);
+    toast.info(`prefill ${prefill.origem ?? "estratégias"}: banca $${prefill.capital.toLocaleString("en-US")}, perfil ${prefill.perfil}`);
+  }, [prefill]);
+
+
   function aplicarSaviSetup(s: SetupResult) {
     setSaviSetup(s);
     setPresetKey("custom");
