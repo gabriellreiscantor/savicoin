@@ -211,7 +211,8 @@ function RelatoriosPage() {
         s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
         s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
         
-        const piorMoeda = piorCasoMargemMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        // Passa portfolio inteiro (via wrapper de 1 moeda) pra respeitar hedge_mode / one-way.
+        const piorMoeda = piorCasoMargemPortfolio(p.p as any, [c] as any, estrategias as any);
         s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
         s.portCount++;
       }
