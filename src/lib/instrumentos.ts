@@ -52,6 +52,26 @@ export const INSTRUMENTOS: Record<string, Instrumento> = {
     timezone: "America/Sao_Paulo",
     moeda: "BRL",
   },
+  // BIT — Futuro de Bitcoin B3. Contrato de 0.1 BTC, cotado em USD/BTC com
+  // liquidação em BRL via referência CME BRR × PTAX. Simplificação exploratória:
+  // preço em USD e valor_por_ponto aproximado em BRL/USD (0.1 BTC × ~R$5.10 ≈
+  // R$0.51 por dólar de variação de BTC). Margem retail típica ~R$2500. Liquidez
+  // historicamente baixa (~centenas de contratos/dia) — risco de execução real
+  // documentado no relatório, não modelado no backtest.
+  BIT: {
+    mercado: "b3",
+    symbol: "BIT",
+    nome: "Futuro de Bitcoin B3 (0.1 BTC)",
+    tick_size: 5,
+    valor_por_ponto: 0.51,
+    tamanho_min_lote: 1,
+    lote_incremento: 1,
+    margem_por_lote_estimada: 2500,
+    horario_abertura: "09:00",
+    horario_fechamento: "18:00",
+    timezone: "America/Sao_Paulo",
+    moeda: "BRL",
+  },
 };
 
 export function getInstrumento(symbol: string): Instrumento | null {

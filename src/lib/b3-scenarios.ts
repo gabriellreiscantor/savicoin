@@ -262,10 +262,34 @@ function stressCircuitBreakerDia(): B3Scenario {
   );
 }
 
+// ==== Rodada 3: cenários WDO (USDBRL 1h Yahoo) + BIT (BTC-USD 1h com máscara B3) ====
+import wdoBitData from "./b3-data/wdo-bit-1h.json";
+
+const wb = wdoBitData as {
+  usdbrl_1h_b3masked: DailyBar[];
+  usdbrl_1h_b3masked_lateral: DailyBar[];
+  usdbrl_1h_b3masked_stress: DailyBar[];
+  btcusd_1h_24_7_baseline: DailyBar[];
+  btcusd_1h_b3masked_baseline: DailyBar[];
+  btcusd_1h_24_7_crash: DailyBar[];
+  btcusd_1h_b3masked_crash: DailyBar[];
+};
+
+const SCENARIOS_V3: B3Scenario[] = [
+  fromHourly(wb.usdbrl_1h_b3masked, "WDO Baseline 1 ano — USDBRL 1h (B3 mask)", "wdo-baseline-1h", "últimos ~260 pregões", "USDBRL 1h Yahoo mascarado à sessão B3 (12h-21h UTC).", "lateral"),
+  fromHourly(wb.usdbrl_1h_b3masked_lateral, "WDO Lateral 60d — USDBRL 1h (B3 mask)", "wdo-lateral-1h", "últimos 60 pregões", "Sub-janela lateral do USDBRL 1h em horário B3.", "lateral"),
+  fromHourly(wb.usdbrl_1h_b3masked_stress, "WDO Stress — maior janela de queda 120h", "wdo-stress-1h", "janela de maior drawdown", "Pior janela contínua de USDBRL na amostra (~180 barras).", "queda"),
+  fromHourly(wb.btcusd_1h_24_7_baseline, "BIT Baseline 24/7 — BTC-USD 1h sem máscara", "bit-baseline-24-7", "últimos ~260 dias 24/7", "Controle: BTC 24/7 sem máscara B3.", "lateral"),
+  fromHourly(wb.btcusd_1h_b3masked_baseline, "BIT Baseline B3 — BTC-USD 1h com máscara sessão", "bit-baseline-b3", "últimos ~260 pregões B3", "BTC-USD filtrado ao horário B3 (9h-18h BR): fora do pregão vira gap na próxima abertura.", "lateral"),
+  fromHourly(wb.btcusd_1h_24_7_crash, "BIT Crash 24/7 — pior janela BTC", "bit-crash-24-7", "janela do maior drawdown de 168h", "BTC no pior stretch de 168h 24/7 (~-29%).", "queda"),
+  fromHourly(wb.btcusd_1h_b3masked_crash, "BIT Crash B3-masked — mesmo choque em janela B3", "bit-crash-b3", "mesma janela filtrada ao pregão", "Mesmo choque, mas o bot só age em horário B3. Delta mede o custo do fechamento noturno.", "queda"),
+];
+
 export const B3_SCENARIOS: B3Scenario[] = [
   stressCircuitBreakerDia(),
   ...SCENARIOS_REAIS,
   ...SCENARIOS_1H,
+  ...SCENARIOS_V3,
 ];
 
 export function getB3Scenario(key: string): B3Scenario | null {
