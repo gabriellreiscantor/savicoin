@@ -1,6 +1,6 @@
 # Backtest Motor 3 — B3 Mini Índice (Rodada 2)
 
-_Gerado por `bun scripts/backtest-b3.ts` · 2026-07-17T17:45:59Z_
+_Gerado por `bun scripts/backtest-b3.ts` · 2026-07-17T17:46:16Z_
 
 ## Diferenças-chave vs Rodada 1
 
