@@ -216,6 +216,8 @@ export function CandleChart({
         if (cancelled) return;
         seriesRef.current?.setData(candles);
         chartRef.current?.timeScale().fitContent();
+        const lp = candles.length ? candles[candles.length - 1].close : null;
+        setLastPrice(lp);
 
         const rows = (ordRes.data ?? []) as OrdemRow[];
         const mmap = new Map<string, SeriesMarker<Time>>();
@@ -225,6 +227,10 @@ export function CandleChart({
         }
         markersRef.current = mmap;
         applyMarkers();
+
+        // Última ordem de fechamento (tp / stop / close_manual) — usada quando não há ciclo aberto.
+        const closer = rows.find((r) => r.tipo === "tp" || r.tipo === "stop" || r.tipo === "close_manual");
+        setLastClosed(closer ? { tipo: closer.tipo, pnl: closer.pnl_usd, at: closer.created_at } : null);
 
         setEstado((meRes.data as MoedaEstado) ?? null);
         setEstrategia(((cfgRes.data as any)?.estrategia as string) ?? null);
