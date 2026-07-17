@@ -362,14 +362,6 @@ function SnapshotsPanel({ portfolios, groups }: { portfolios: Portfolio[]; group
   );
 }
 
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-2 mb-3">
-      <div className="caps text-[10px] text-[color:var(--fg-secondary)] shrink-0" style={{ letterSpacing: "0.15em" }}>{label}</div>
-      <div className="h-px flex-1 bg-[color:var(--hairline)]" />
-    </div>
-  );
-}
 
 // ============================================================================
 // Painel POSIÇÕES · tabela estilo Bybit com ciclos ativos dos dois portfólios.
