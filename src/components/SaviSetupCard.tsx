@@ -15,6 +15,7 @@ export type SaviBacktestSummary = {
 interface Props {
   onApply: (setup: SetupResult) => void;
   initialCapital?: number;
+  initialPerfil?: PerfilRisco;
 }
 
 const PERFIS: { key: PerfilRisco; label: string; hint: string }[] = [
@@ -24,11 +25,11 @@ const PERFIS: { key: PerfilRisco; label: string; hint: string }[] = [
 ];
 const LEV_PADRAO: Record<PerfilRisco, number> = { seguro: 2, medio: 3, ousado: 5 };
 
-export function SaviSetupCard({ onApply, initialCapital = 1000 }: Props) {
+export function SaviSetupCard({ onApply, initialCapital = 1000, initialPerfil }: Props) {
   const [capital, setCapital] = useState<number>(initialCapital);
   const [motor, setMotor] = useState<"spot" | "perp">("perp");
-  const [perfil, setPerfil] = useState<PerfilRisco>("medio");
-  const [leverage, setLeverage] = useState<number>(LEV_PADRAO["medio"]);
+  const [perfil, setPerfil] = useState<PerfilRisco>(initialPerfil ?? "medio");
+  const [leverage, setLeverage] = useState<number>(LEV_PADRAO[initialPerfil ?? "medio"]);
   const [result, setResult] = useState<SetupResult | null>(null);
   const [bt, setBt] = useState<SaviBacktestSummary | null>(null);
   const [rodando, setRodando] = useState(false);
