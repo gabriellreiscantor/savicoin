@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
-import { piorCasoMargemMoeda } from "@/lib/estrategias";
+import { piorCasoMargemMoeda, piorCasoMargemPortfolio } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, isReal } from "@/components/ExecBadge";
 import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
