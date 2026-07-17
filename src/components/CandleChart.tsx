@@ -290,6 +290,9 @@ export function CandleChart({
             markersRef.current = new Map(sorted.slice(0, MAX_MARKERS));
           }
           applyMarkers();
+          if (row.tipo === "tp" || row.tipo === "stop" || row.tipo === "close_manual") {
+            setLastClosed({ tipo: row.tipo, pnl: row.pnl_usd, at: row.created_at });
+          }
         },
       )
       .on(
