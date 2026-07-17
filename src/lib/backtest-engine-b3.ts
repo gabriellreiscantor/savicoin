@@ -58,18 +58,22 @@ export type B3SimConfig = {
   skip_open_if_gap_pct?: number; // ex: -3 → não abre novo ciclo em barra com gap <= -3%.
 };
 
+type Side = "long" | "short";
+
 type CicloState = {
   ativo: boolean;
+  side: Side;
   precoOpen: number;
   contratosTotais: number;
   precoMedio: number;
   soUsadas: number;
-  contratosPorCamada: number[]; // pra rastrear e cobrar fee de cada uma
+  contratosPorCamada: number[];
 };
 
 export type B3Evento = {
   candle: number;
   tipo: "open" | "so" | "tp" | "stop" | "guard_close";
+  side?: Side;
   preco: number;
   contratos?: number;
   pnl?: number;
@@ -88,14 +92,17 @@ export type B3Result = {
   ganhos_via_gap_brl: number;
   ganhos_intraday_brl: number;
   gaps_totais: number;
-  gaps_que_pularam_so: number; // gaps onde uma SO que "cairia" foi skipada
+  gaps_que_pularam_so: number;
   circuit_breaker_candles: number;
   tps: number;
   stops: number;
   sos_max: number;
   guards_pausas_dia: number;
+  ciclos_long: number;
+  ciclos_short: number;
+  aberturas_skipadas_gap: number;
   eventos: B3Evento[];
-  equityCurve: number[]; // BRL por candle
+  equityCurve: number[];
   sobreviveu: boolean;
   killSwitchTripped: boolean;
   guardHit: null | "equity_guard" | "trailing_dd";
@@ -107,6 +114,7 @@ export type B3Result = {
 function novoCiclo(): CicloState {
   return {
     ativo: false,
+    side: "long",
     precoOpen: 0,
     contratosTotais: 0,
     precoMedio: 0,
@@ -115,8 +123,9 @@ function novoCiclo(): CicloState {
   };
 }
 
-function abrirFirst(c: CicloState, preco: number, contratos: number) {
+function abrirFirst(c: CicloState, side: Side, preco: number, contratos: number) {
   c.ativo = true;
+  c.side = side;
   c.precoOpen = preco;
   c.contratosTotais = contratos;
   c.precoMedio = preco;
