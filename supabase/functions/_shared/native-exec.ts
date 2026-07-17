@@ -468,27 +468,39 @@ export async function nativeReconcile(
 
     // Ciclo fechou (TP ou SL nativo bateu).
     if (size === 0 && localQty > 0) {
-      // A posição atual já está zerada; `curRealisedPnl` do endpoint de posição
-      // aberta vem 0. Buscamos o PnL líquido no histórico de posições fechadas.
-      const historyPnl = await getLastClosedPnl(creds, symbol, lado);
-      // Fallback: se histórico não trouxer nada, ao menos estima pelo avg local × preço da última order
+      // Janela do ciclo: se temos ciclo_iniciado_em, busca fills desde lá; senão janela ampla (2h).
+      const cicloStart = moeda.ciclo_iniciado_em ? new Date(moeda.ciclo_iniciado_em).getTime() : (Date.now() - 2 * 3600_000);
+      let historyPnl = await getLastClosedPnl(creds, symbol, lado, cicloStart);
+      // Retry curto: HL às vezes demora ~1s para popular userFillsByTime.
+      if (historyPnl == null || historyPnl === 0) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const retry = await getLastClosedPnl(creds, symbol, lado, cicloStart);
+        if (retry != null && retry !== 0) historyPnl = retry;
+      }
       const closedPnl = historyPnl != null
         ? historyPnl
         : parseFloat(pos?.curRealisedPnl ?? "0");
+      const pnlUnknown = historyPnl == null && !Number.isFinite(parseFloat(pos?.curRealisedPnl ?? "NaN"));
       const tipo = closedPnl >= 0 ? "tp" : "stop";
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo,
         lado, qtd: localQty, preco: avgPrice || Number(moeda.preco_medio),
-        pnl_usd: closedPnl, dry_run: false,
+        pnl_usd: pnlUnknown ? null : closedPnl, dry_run: false,
       });
+      if (pnlUnknown) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `${symbol}[${lado}]: ciclo fechou mas PnL realizado não veio da HL (fills atrasados). Registrado como ${tipo} sem valor — será reconciliado no próximo ciclo.`,
+        });
+      }
       await sb.from("portfolios").update({
-        lucro_acumulado: Number(portfolio.lucro_acumulado) + closedPnl,
-        ...(closedPnl < 0 ? { perda_dia: Number(portfolio.perda_dia) + Math.abs(closedPnl) } : {}),
+        lucro_acumulado: Number(portfolio.lucro_acumulado) + (pnlUnknown ? 0 : closedPnl),
+        ...((!pnlUnknown && closedPnl < 0) ? { perda_dia: Number(portfolio.perda_dia) + Math.abs(closedPnl) } : {}),
       }).eq("id", portfolio.id);
       const patch: any = {
         ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0,
         grade: null,
-        lucro_moeda: Number(moeda.lucro_moeda) + closedPnl,
+        lucro_moeda: Number(moeda.lucro_moeda) + (pnlUnknown ? 0 : closedPnl),
       };
       if (tipo === "tp") { patch.ciclos = moeda.ciclos + 1; patch.recuperacao_ativa = false; }
       else { patch.stops = moeda.stops + 1; }

@@ -356,6 +356,29 @@ async function processLado(
   const pausado = portfolio.pausado_ate && new Date(portfolio.pausado_ate) > new Date();
   if (portfolio.parado || pausado) return;
 
+  // ONE-WAY NETTING: em portfólios sem hedge (ex: Hyperliquid), a mesma moeda
+  // não pode ter LONG e SHORT abertos simultaneamente. Se o lado oposto já está
+  // ativo, aborta a abertura deste tick — a estratégia decide qual lado abrir
+  // via SMA168 quando o ciclo oposto fechar.
+  if (!portfolio.hedge_mode) {
+    const oppHint = isShort ? "long" : "short";
+    const { data: opp } = await sb
+      .from("moedas_estado")
+      .select("ciclo_ativo")
+      .eq("portfolio_id", portfolio.id)
+      .eq("symbol", symbol)
+      .eq("lado_hint", oppHint)
+      .maybeSingle();
+    if (opp?.ciclo_ativo) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[${lado}]: abertura bloqueada · one-way (lado ${oppHint} já aberto)`,
+      });
+      return;
+    }
+  }
+
+
   // V4 · Piso de TP (item 9a): base taker 0.055% + TP maker 0.02% = 0.075%; piso = 2× = 0.15%.
   // Se a estratégia definir TP abaixo disso, pausa a moeda com erro específico — evita
   // loop de logs e força o usuário a corrigir o TP antes que ordens custem mais que rendem.
