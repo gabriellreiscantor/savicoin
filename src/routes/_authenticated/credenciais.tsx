@@ -280,7 +280,7 @@ function CredsPage() {
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
           <div className="mb-2 flex items-center gap-2 text-[13px]"><Repeat2 size={15} /> Trocar credencial em massa</div>
           <p className="mb-3 text-[11px] text-[color:var(--fg-secondary)]">
-            Escolha a credencial de destino (teste ou real) e aplique em todos ou só nos selecionados. Portfólios em <b>dry_run</b> permanecem em dry_run — a promoção para mainnet continua sendo feita manualmente na página do portfólio.
+            Escolha a credencial de destino e aplique em todos ou só nos selecionados. Credencial <b>testnet</b> vinculada a um portfólio em <b>dry_run</b> promove automático pra <b>testnet</b> (mesma regra da página individual). Credencial <b>mainnet</b> só vincula — promoção pra mainnet segue manual, portfólio a portfólio. Portfólios com modo diferente do env da credencial são bloqueados (evita mismatch em runtime).
           </p>
           <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_auto_auto]">
             <select value={targetCred} onChange={(e) => setTargetCred(e.target.value)}
