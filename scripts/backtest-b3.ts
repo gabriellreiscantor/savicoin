@@ -176,10 +176,12 @@ md.push(`4. **Sem funding, sem taxa de rolagem, sem custo de corretora premium**
 md.push(`5. **One-way**: sem hedge long+short. Só long.\n`);
 
 md.push(`## Tabela de sobrevivência\n`);
-md.push(`| Cenário | Capital | 1ª ordem | Contratos | Sobreviveu? | PnL (R$) | PnL % | Eq.Min% | TPs | Stops | SOmax | Guard | Gaps | Skipped SOs | % perdas via gap |`);
+md.push(`_Status: **OK** = sem guard disparado · **PROTEGIDO** = trailing_dd fechou tudo (proteção funcionou; PnL final é o realizado até então) · **MORREU** = equity_guard 70% cortou ou equity caiu abaixo de 30% do capital._\n`);
+md.push(`| Cenário | Capital | 1ª ordem | Contratos | Status | PnL (R$) | PnL % | Eq.Min% | TPs | Stops | SOmax | Guard | Gaps | Skipped SOs | % perdas via gap |`);
 md.push(`|---|---:|---:|---:|:---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|`);
 for (const r of rows) {
-  md.push(`| ${r.cenario} | ${r.capital.toLocaleString("pt-BR")} | ${r.first_order} | ${r.contratos_first} | ${r.sobreviveu ? "✅" : "❌"} | ${r.pnl_brl.toFixed(0)} | ${r.pnl_pct.toFixed(1)}% | ${r.equity_min_pct.toFixed(1)}% | ${r.tps} | ${r.stops} | ${r.sos_max} | ${r.guard}${r.guard_at !== null ? " @" + r.guard_at : ""} | ${r.gaps_totais} | ${r.gaps_pularam_so} | ${r.pct_perdas_via_gap.toFixed(0)}% |`);
+  const icon = r.status === "MORREU" ? "❌" : r.status === "PROTEGIDO" ? "🟡" : "✅";
+  md.push(`| ${r.cenario} | ${r.capital.toLocaleString("pt-BR")} | ${r.first_order} | ${r.contratos_first} | ${icon} ${r.status} | ${r.pnl_brl.toFixed(0)} | ${r.pnl_pct.toFixed(1)}% | ${r.equity_min_pct.toFixed(1)}% | ${r.tps} | ${r.stops} | ${r.sos_max} | ${r.guard}${r.guard_at !== null ? " @" + r.guard_at : ""} | ${r.gaps_totais} | ${r.gaps_pularam_so} | ${r.pct_perdas_via_gap.toFixed(0)}% |`);
 }
 
 md.push(`\n## Autópsia dos gaps\n`);
