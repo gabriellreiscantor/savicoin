@@ -1,117 +1,22 @@
-// Motor puro do Otimizador de banca e da Anatomia do lucro.
-// Sem side-effects; só matemática. Consumido por /estrategias e /dashboard.
+// Anatomia do lucro — única sobrevivente do optimizer antigo.
+// Não tem PERFIS/CORE_COINS/optimizeBank/rulerScale próprios: aquilo era 3ª cópia da
+// matemática de grade e contradizia o SaviSetup (BUDGET_CAP 70% vs 40%, MIN $5 vs HL $10,
+// leverage fixo 2x, hedge toggle impossível em one-way). Toda escolha de estratégia,
+// número de moedas e leverage vive em `savisetup.ts` → `gerarSetup()`; toda montagem de
+// grade vive em `_shared/grade.ts` → `montarGrade()`. Esta função consome os dois.
+//
+// Chamadas legadas (`anatomiaLucro(first, perfil, ...)`) foram substituídas por
+// `anatomiaLucro(first, est, ...)` passando a estratégia real do config_estrategias.
 
-export type Perfil = "conservador" | "moderado";
-export type PerfilCfg = {
-  camadas: number;
-  mult_desvio: number;
-  mult_volume: number;
-  tp_pct: number;    // %
-  desvio_pct: number; // % (1º passo)
-  sl_pct: number;    // % da posição em stop
-};
+import { montarGrade, type GradeStrategy } from "../../supabase/functions/_shared/grade";
 
-export const PERFIS: Record<Perfil, PerfilCfg> = {
-  conservador: { camadas: 6, mult_desvio: 1.4, mult_volume: 1.5, tp_pct: 1.5, desvio_pct: 1.8, sl_pct: 6 },
-  moderado:    { camadas: 7, mult_desvio: 1.5, mult_volume: 1.7, tp_pct: 1.3, desvio_pct: 1.6, sl_pct: 7 },
-};
+// Taxa Hyperliquid perps (ida + volta, taker+maker): ~0.045% ao ciclo.
+// Fonte: docs HL + validators.ts. Substitui o antigo chute de 0.04%.
+export const HL_FEE_ROUNDTRIP = 0.00045;
 
-// Ordem por liquidez (Bybit linear USDT perps, top do livro).
-export const CORE_COINS = [
-  "BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
-  "ADAUSDT", "AVAXUSDT", "LINKUSDT", "DOTUSDT",  "LTCUSDT",
-];
-
-import { minOrderFor } from "./validators";
-
-const MIN_FIRST_USD = 5;
-const BUDGET_CAP = 0.7;   // pior caso ≤ 70% da banca
-const BASE_PCT   = 0.008; // 0.8% da banca por moeda (1ª ordem alvo)
-
-// Notional total de UM lado, somando 1ª ordem + safety orders.
-export function notionalCiclo(first: number, p: PerfilCfg): number {
-  let total = 0;
-  for (let i = 0; i < p.camadas; i++) total += first * Math.pow(p.mult_volume, i);
-  return total;
-}
-
-// Notional cumulativo até k camadas usadas (inclui a base).
-export function notionalAteCamada(first: number, p: PerfilCfg, k: number): number {
-  let total = 0;
-  for (let i = 0; i <= k; i++) total += first * Math.pow(p.mult_volume, i);
-  return total;
-}
-
-export type Otimizado = {
-  n_moedas: number;
-  first_order: number;
-  moedas: string[];
-  pior_caso_usd: number;
-  banca: number;
-  comprometimento_pct: number;
-  ciclos_mes_est: number;
-  status: "sub" | "ok" | "sobre";
-};
-
-export function optimizeBank(banca: number, perfil: Perfil, hedge: boolean, maxCoins = CORE_COINS.length): Otimizado {
-  const p = PERFIS[perfil];
-  const hedgeMult = hedge ? 2 : 1;
-  let best: Otimizado | null = null;
-  for (let n = 1; n <= maxCoins; n++) {
-    const coins = CORE_COINS.slice(0, n);
-    const perCoinMin = Math.max(MIN_FIRST_USD, ...coins.map(minOrderFor));
-    const first = Math.max(perCoinMin, (banca * BASE_PCT) / Math.max(1, n));
-    const pior = n * notionalCiclo(first, p) * hedgeMult;
-    if (pior <= banca * BUDGET_CAP) {
-      best = {
-        n_moedas: n, first_order: first,
-        moedas: coins,
-        pior_caso_usd: pior, banca,
-        comprometimento_pct: (pior / Math.max(1, banca)) * 100,
-        ciclos_mes_est: n * 60,
-        status: "ok",
-      };
-    }
-  }
-  if (!best) {
-    // Nem 1 moeda cabe → devolve config mínima e marca como sobre.
-    const coins = CORE_COINS.slice(0, 1);
-    const first = Math.max(MIN_FIRST_USD, ...coins.map(minOrderFor));
-    const pior = notionalCiclo(first, p) * hedgeMult;
-    return {
-      n_moedas: 1, first_order: first, moedas: coins,
-      pior_caso_usd: pior, banca,
-      comprometimento_pct: (pior / Math.max(1, banca)) * 100,
-      ciclos_mes_est: 60, status: "sobre",
-    };
-  }
-  // Ajusta status: se comprometimento < 40% → sub-utilizado.
-  if (best.comprometimento_pct < 40) best.status = "sub";
-  if (best.comprometimento_pct > 85) best.status = "sobre";
-  return best;
-}
-
-// Régua de escala — mesma config em bancas de referência.
-export const RULER_BANDS = [200, 500, 1000, 2500, 5000];
-
-export type RulerPoint = {
-  banca: number; n_moedas: number; first_order: number;
-  lucro_min: number; lucro_max: number; // faixa em $/mês
-  lucro_min_pct: number; lucro_max_pct: number;
-};
-
-export function rulerScale(perfil: Perfil, hedge: boolean): RulerPoint[] {
-  return RULER_BANDS.map((banca) => {
-    const o = optimizeBank(banca, perfil, hedge);
-    return {
-      banca, n_moedas: o.n_moedas, first_order: o.first_order,
-      lucro_min: banca * 0.01, lucro_max: banca * 0.03,
-      lucro_min_pct: 1, lucro_max_pct: 3,
-    };
-  });
-}
-
-// ===== Anatomia do lucro =====
+// Stop padrão como fração do notional cheio da grade. Aproximação usada só na
+// anatomia: cada moeda tem SL configurável em USD; aqui não temos essa info.
+const STOP_PCT_DEFAULT = 0.07;
 
 export type Anatomia = {
   tp_direto_usd: number;
@@ -128,22 +33,41 @@ export type Anatomia = {
   resultado_pct_banca: number;
 };
 
-// Aproximação da "conta do mês" — pensada para dar noção de ordem de grandeza,
-// nunca previsão. Freq. típica: TP direto 70%, TP c/ camadas 28%, Stop 2%.
-export function anatomiaLucro(first: number, perfil: Perfil, n_moedas: number, banca: number, hedge: boolean, ciclosPorMoeda = 60): Anatomia {
-  const p = PERFIS[perfil];
-  const hedgeMult = hedge ? 2 : 1;
-  const tp = p.tp_pct / 100;
+// Notional cumulativo até a camada k (base incluída), usando o mesmo motor da execução.
+function notionalAteCamada(first: number, est: GradeStrategy, k: number): number {
+  const g = montarGrade({ firstOrderUsd: first, estrategia: est });
+  let total = g.firstUsd;
+  for (const lv of g.levels) {
+    if (lv.idx > k) break;
+    total += lv.valor_usd;
+  }
+  return total;
+}
 
+/**
+ * Estimativa mensal para "de onde sai o lucro" — ordem de grandeza, não previsão.
+ * Frequências (70% TP direto, 28% TP após camadas, 2% stop) são heurísticas exibidas
+ * como estimativa na UI; ciclos/moeda ~ 60/mês em oscilação normal.
+ */
+export function anatomiaLucro(
+  first: number,
+  est: GradeStrategy & { tp_pct?: number | string | null },
+  n_moedas: number,
+  banca: number,
+  hedge: boolean,
+  ciclosPorMoeda = 60,
+): Anatomia {
+  const g = montarGrade({ firstOrderUsd: first, estrategia: est });
+  const tp = Math.max(0, Number(est.tp_pct ?? 1.0)) / 100;
+  const notFull = g.totalUsd;
+  const notMin = notionalAteCamada(first, est, 2);
+  const notMax = notionalAteCamada(first, est, 4);
   const tp_direto = first * tp;
-  // Após 2 camadas = notional pequeno; após 4 = notional grande. Faixa min/max.
-  const notMin = notionalAteCamada(first, p, 2);
-  const notMax = notionalAteCamada(first, p, 4);
   const tp_camadas_min = notMin * tp;
   const tp_camadas_max = notMax * tp;
-  const notFull = notionalCiclo(first, p);
-  const stop_usd = notFull * (p.sl_pct / 100);
+  const stop_usd = notFull * STOP_PCT_DEFAULT;
 
+  const hedgeMult = hedge ? 2 : 1;
   const ciclos_mes = n_moedas * ciclosPorMoeda * hedgeMult;
   const n_win_direto = ciclos_mes * 0.70;
   const n_win_cam    = ciclos_mes * 0.28;
@@ -152,9 +76,8 @@ export function anatomiaLucro(first: number, perfil: Perfil, n_moedas: number, b
 
   const lucro_bruto = n_win_direto * tp_direto + n_win_cam * ((tp_camadas_min + tp_camadas_max) / 2);
   const perda_bruta = n_stop * stop_usd;
-  // Taxa aproximada: 0.02% (maker) × notional médio × 2 (abertura + fechamento).
   const notMedio = (first + notFull) / 2;
-  const taxas = ciclos_mes * notMedio * 0.0002 * 2;
+  const taxas = ciclos_mes * notMedio * HL_FEE_ROUNDTRIP;
   const resultado = lucro_bruto - perda_bruta - taxas;
   return {
     tp_direto_usd: tp_direto,
@@ -164,11 +87,3 @@ export function anatomiaLucro(first: number, perfil: Perfil, n_moedas: number, b
     resultado_pct_banca: (resultado / Math.max(1, banca)) * 100,
   };
 }
-
-// Utilização real de um portfólio já criado (banner do dashboard).
-// Recebe capital_usd, hedge_mode e lista de configs [{first_order_long_usd, first_order_short_usd, ...}].
-// Aproxima com perfil "moderado" (7 camadas, mult 1.7) — é conservador o suficiente.
-// ⚠️ Removido `utilPortfolio` — não usar. Use `piorCasoMargemPortfolio` de `@/lib/estrategias`
-// como FONTE ÚNICA de agregação (respeita one-way de Hyperliquid). O cálculo antigo aqui
-// somava notional × hedge sem dividir pela alavancagem e sem tratar one-way, o que causou
-// o bug do aviso de super-alocação em 3 lugares diferentes antes de ser unificado.
