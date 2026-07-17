@@ -1,6 +1,6 @@
 # Backtest Motor 3 — B3 Mini Índice (Fase 1, exploratória)
 
-_Gerado por `bun scripts/backtest-b3.ts` · 2026-07-17T08:20:40Z_
+_Gerado por `bun scripts/backtest-b3.ts` · 2026-07-17T17:39:40Z_
 
 ## Setup
 
