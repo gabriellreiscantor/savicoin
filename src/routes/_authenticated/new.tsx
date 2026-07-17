@@ -10,6 +10,7 @@ import { piorCasoMargemPortfolio, type Estrategia, type MoedaConfig } from "@/li
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 import { SaviSetupCard } from "@/components/SaviSetupCard";
 import type { SetupResult } from "@/lib/savisetup";
+import { PREFILL_KEY, type Prefill } from "@/lib/playbooks";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
