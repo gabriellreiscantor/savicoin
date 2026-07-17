@@ -327,8 +327,8 @@ export async function nativeOpenCycle(
 
     const resTs = await setTradingStop(creds, {
       symbol, positionIdx,
-      takeProfit: tpPrice.toPrecision(6),
-      stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+      takeProfit: tpPrice.toString(),
+      stopLoss: slPrice ? slPrice.toString() : "0",
       tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
     });
     if (!bybitOk(resTs)) {
@@ -359,7 +359,7 @@ export async function nativeOpenCycle(
       const link = `sav-${moeda.id}-s${g.idx}-${Date.now()}`;
       const resLim = await placeOrder(creds, {
         symbol, side: orderSide, orderType: "Limit",
-        qty, price: trigger.toPrecision(6),
+        qty, price: trigger.toString(),
         positionIdx, orderLinkId: link, timeInForce: "PostOnly",
       });
       if (!bybitOk(resLim)) {
@@ -494,8 +494,8 @@ export async function nativeReconcile(
         : undefined;
       const resTs = await setTradingStop(creds, {
         symbol, positionIdx,
-        takeProfit: tpPrice.toPrecision(6),
-        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        takeProfit: tpPrice.toString(),
+        stopLoss: slPrice ? slPrice.toString() : "0",
         tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
       });
       if (!bybitOk(resTs)) {
@@ -546,7 +546,7 @@ export async function nativeReconcile(
           ? { symbol, side: orderSide as "Buy" | "Sell", orderType: "Market" as const,
               qty, positionIdx, orderLinkId: newLink, timeInForce: "IOC" as const }
           : { symbol, side: orderSide as "Buy" | "Sell", orderType: "Limit" as const,
-              qty, price: g.price!.toPrecision(6), positionIdx,
+              qty, price: g.price!.toString(), positionIdx,
               orderLinkId: newLink, timeInForce: "PostOnly" as const };
 
         const resRe = await placeOrder(creds, args);
@@ -671,8 +671,8 @@ export async function nativeAdoptOrphan(
         : undefined;
       await setTradingStop(creds, {
         symbol, positionIdx: idx,
-        takeProfit: tpPrice.toPrecision(6),
-        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        takeProfit: tpPrice.toString(),
+        stopLoss: slPrice ? slPrice.toString() : "0",
         tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
       });
 
