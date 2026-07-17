@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { ChevronLeft, Check, AlertTriangle, Info } from "lucide-react";
 import { gradeTotalUsd, orcamentoMoeda, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { InfoTip, Helper } from "@/lib/glossary";
-import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
+import { anatomiaLucro } from "@/lib/optimizer";
 import { TP_FLOOR_PCT, tpBelowFloor } from "@/lib/validators";
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id/coin/$symbol")({
@@ -295,10 +295,9 @@ function CoinConfigPage() {
       <Section title="anatomia do lucro (desta moeda)" hint="Estimativa mensal desta moeda isolada, dado o tamanho da 1ª ordem, a estratégia escolhida e o capital do portfólio. Ordem de grandeza, não previsão.">
         {(() => {
           const first = Math.max(cfg.first_order_long_usd || 0, cfg.first_order_short_usd || 0) || 1;
-          const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
           const banca = Number(portfolio?.capital_usd ?? 0) || first * 20;
           const hedge = cfg.posicao === "long+short";
-          const a = anatomiaLucro(first, perfil, 1, banca, hedge);
+          const a = anatomiaLucro(first, est, 1, banca, hedge);
           const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
           return (
             <>

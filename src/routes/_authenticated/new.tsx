@@ -10,6 +10,7 @@ import { piorCasoMargemPortfolio, type Estrategia, type MoedaConfig } from "@/li
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 import { SaviSetupCard } from "@/components/SaviSetupCard";
 import type { SetupResult } from "@/lib/savisetup";
+import { PREFILL_KEY, type Prefill } from "@/lib/playbooks";
 
 export const Route = createFileRoute("/_authenticated/new")({
   ssr: false,
@@ -114,6 +115,26 @@ function NewPortfolioWizard() {
   // Override do SaviSetup: quando aplicado, salvar() usa estas configs por moeda
   // (FO/SL/estratégia) em vez dos defaults uniformes.
   const [saviSetup, setSaviSetup] = useState<SetupResult | null>(null);
+
+  // Prefill vindo de /estrategias (playbook ou otimizador) — capital + perfil pro SaviSetupCard.
+  // Ler no primeiro render pra evitar 1º pintar 1000 e depois trocar.
+  const [prefill, setPrefill] = useState<Prefill | null>(() => {
+    if (typeof window === "undefined") return null;
+    try {
+      const raw = sessionStorage.getItem(PREFILL_KEY);
+      if (!raw) return null;
+      sessionStorage.removeItem(PREFILL_KEY);
+      const p = JSON.parse(raw) as Prefill;
+      if (!p || !Number.isFinite(p.capital) || p.capital <= 0) return null;
+      return p;
+    } catch { return null; }
+  });
+  useEffect(() => {
+    if (!prefill) return;
+    setCapital(prefill.capital);
+    toast.info(`prefill ${prefill.origem ?? "estratégias"}: banca $${prefill.capital.toLocaleString("en-US")}, perfil ${prefill.perfil}`);
+  }, [prefill]);
+
 
   function aplicarSaviSetup(s: SetupResult) {
     setSaviSetup(s);
@@ -334,7 +355,7 @@ function NewPortfolioWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} />
+          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} initialPerfil={prefill?.perfil} />
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-[color:var(--border)]" />
             <span className="text-[10px] caps text-[color:var(--fg-muted)]">ou configure manualmente</span>
