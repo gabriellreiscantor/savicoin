@@ -440,6 +440,8 @@ export async function nativeReconcile(
   const orderSide = isShort ? "Sell" : "Buy";
 
   try {
+    // Funding accrual (~8h por moeda com posição aberta).
+    if (moeda.ciclo_ativo) await maybeAccrueFunding(sb, portfolio, moeda, creds);
     const pos = await getPositionByIdx(creds, symbol, positionIdx);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
