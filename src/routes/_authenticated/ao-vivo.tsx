@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Radar, ArrowUp, ArrowDown, Check, AlertTriangle } from "lucide-react";
 import { ExecBadge, FakeChip, isReal, type ExecMode } from "@/components/ExecBadge";
 import { camadasTotais, type Estrategia } from "@/lib/estrategias";
+import { CandleChart } from "@/components/CandleChart";
 
 export const Route = createFileRoute("/_authenticated/ao-vivo")({
   ssr: false,
@@ -203,6 +204,21 @@ function AoVivo() {
         snaps={snaps}
         estMap={estMap}
       />
+
+      {/* 1b. GRÁFICO DE VELAS por portfólio */}
+      {portfolios.map((p) => {
+        const syms = Array.from(new Set(cfgs.filter((c) => c.portfolio_id === p.id).map((c) => c.symbol))).sort();
+        if (syms.length === 0) return null;
+        return (
+          <section key={`chart-${p.id}`} className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{p.nome} · velas</span>
+              <ExecBadge modo={p.execucao_modo} />
+            </div>
+            <CandleChart portfolioId={p.id} symbols={syms} estMap={estMap} />
+          </section>
+        );
+      })}
 
       {/* 2. SNAPSHOTS + FEED */}
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
