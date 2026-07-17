@@ -130,6 +130,8 @@ export function CandleChart({
   const [estado, setEstado] = useState<MoedaEstado | null>(null);
   const [estrategia, setEstrategia] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
+  const [lastPrice, setLastPrice] = useState<number | null>(null);
+  const [lastClosed, setLastClosed] = useState<{ tipo: string; pnl: number | null; at: string } | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
