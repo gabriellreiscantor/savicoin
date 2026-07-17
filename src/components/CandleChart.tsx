@@ -169,7 +169,7 @@ export function CandleChart({
     });
     chartRef.current = chart;
     seriesRef.current = series;
-    markersApiRef.current = createSeriesMarkers(series, []);
+    markersApiRef.current = createSeriesMarkers<UTCTimestamp>(series, []);
     return () => {
       chart.remove();
       chartRef.current = null;
