@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Radar, ArrowUp, ArrowDown, Check, AlertTriangle } from "lucide-react";
 import { ExecBadge, FakeChip, isReal, type ExecMode } from "@/components/ExecBadge";
 import { camadasTotais, type Estrategia } from "@/lib/estrategias";
+import { CandleChart } from "@/components/CandleChart";
 
 export const Route = createFileRoute("/_authenticated/ao-vivo")({
   ssr: false,
