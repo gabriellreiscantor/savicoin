@@ -38,6 +38,7 @@ type MoedaEstado = {
   symbol: string;
   lado: string | null;
   preco_medio: number | null;
+  qtd_total: number | null;
   ciclo_ativo: boolean;
 };
 
@@ -129,6 +130,8 @@ export function CandleChart({
   const [estado, setEstado] = useState<MoedaEstado | null>(null);
   const [estrategia, setEstrategia] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
+  const [lastPrice, setLastPrice] = useState<number | null>(null);
+  const [lastClosed, setLastClosed] = useState<{ tipo: string; pnl: number | null; at: string } | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -199,7 +202,7 @@ export function CandleChart({
             .limit(MAX_MARKERS),
           supabase
             .from("moedas_estado")
-            .select("portfolio_id, symbol, lado, preco_medio, ciclo_ativo")
+            .select("portfolio_id, symbol, lado, preco_medio, qtd_total, ciclo_ativo")
             .eq("portfolio_id", portfolioId)
             .eq("symbol", symbol)
             .maybeSingle(),
@@ -213,6 +216,8 @@ export function CandleChart({
         if (cancelled) return;
         seriesRef.current?.setData(candles);
         chartRef.current?.timeScale().fitContent();
+        const lp = candles.length ? candles[candles.length - 1].close : null;
+        setLastPrice(lp);
 
         const rows = (ordRes.data ?? []) as OrdemRow[];
         const mmap = new Map<string, SeriesMarker<Time>>();
@@ -222,6 +227,10 @@ export function CandleChart({
         }
         markersRef.current = mmap;
         applyMarkers();
+
+        // Última ordem de fechamento (tp / stop / close_manual) — usada quando não há ciclo aberto.
+        const closer = rows.find((r) => r.tipo === "tp" || r.tipo === "stop" || r.tipo === "close_manual");
+        setLastClosed(closer ? { tipo: closer.tipo, pnl: closer.pnl_usd, at: closer.created_at } : null);
 
         setEstado((meRes.data as MoedaEstado) ?? null);
         setEstrategia(((cfgRes.data as any)?.estrategia as string) ?? null);
@@ -246,6 +255,7 @@ export function CandleChart({
           // Atualiza somente as últimas ~3 velas p/ evitar rescroll.
           const tail = candles.slice(-3);
           for (const c of tail) seriesRef.current.update(c);
+          setLastPrice(candles[candles.length - 1].close);
         }
       } catch { /* silent */ }
     }, 45_000);
@@ -280,6 +290,9 @@ export function CandleChart({
             markersRef.current = new Map(sorted.slice(0, MAX_MARKERS));
           }
           applyMarkers();
+          if (row.tipo === "tp" || row.tipo === "stop" || row.tipo === "close_manual") {
+            setLastClosed({ tipo: row.tipo, pnl: row.pnl_usd, at: row.created_at });
+          }
         },
       )
       .on(
@@ -347,13 +360,42 @@ export function CandleChart({
     markersApiRef.current?.setMarkers(arr);
   }
 
-  const sideBadge = useMemo(() => {
-    if (!estado?.ciclo_ativo) return { label: "sem posição", color: "var(--fg-secondary)" };
-    const l = (estado.lado ?? "").toLowerCase();
-    return l === "long"
-      ? { label: "LONG aberta", color: "#2FBF71" }
-      : { label: "SHORT aberta", color: "#E5484D" };
-  }, [estado]);
+  // Status da posição — aberta (com PnL não-realizado) ou fechada (com resultado do último ciclo).
+  const posStatus = useMemo(() => {
+    const open = !!(estado?.ciclo_ativo && estado?.preco_medio && estado?.lado);
+    if (open) {
+      const pm = Number(estado!.preco_medio);
+      const qtd = Number(estado!.qtd_total ?? 0);
+      const isLong = (estado!.lado ?? "").toLowerCase() === "long";
+      const price = lastPrice ?? pm;
+      const pnlPct = ((price - pm) / pm) * 100 * (isLong ? 1 : -1);
+      const pnlUsd = qtd > 0 ? (isLong ? (price - pm) : (pm - price)) * qtd : null;
+      const winning = pnlPct >= 0;
+      return {
+        state: "aberta" as const,
+        side: isLong ? "LONG" : "SHORT",
+        color: winning ? "#2FBF71" : "#E5484D",
+        pnlPct, pnlUsd, price, pm,
+      };
+    }
+    // Fechada: usa último tp/stop/close_manual, se houver.
+    if (lastClosed) {
+      const won = (lastClosed.pnl ?? 0) >= 0;
+      const tipoLabel = lastClosed.tipo === "tp" ? "TP" : lastClosed.tipo === "stop" ? "STOP" : "manual";
+      return {
+        state: "fechada" as const,
+        side: tipoLabel,
+        color: won ? "#2FBF71" : "#E5484D",
+        pnlPct: null,
+        pnlUsd: lastClosed.pnl,
+        price: null, pm: null,
+      };
+    }
+    return { state: "vazia" as const, side: "—", color: "var(--fg-secondary)", pnlPct: null, pnlUsd: null, price: null, pm: null };
+  }, [estado, lastPrice, lastClosed]);
+
+  const fmtUsd = (n: number) => `${n >= 0 ? "+" : ""}$${n.toFixed(2)}`;
+  const fmtPct = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`;
 
   return (
     <div className="rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-3">
@@ -383,14 +425,41 @@ export function CandleChart({
             </button>
           ))}
         </div>
-        <span
-          className="caps ml-auto text-[10px]"
-          style={{ color: sideBadge.color }}
+        {/* PILL grande de status — direita, alto contraste */}
+        <div
+          className="ml-auto flex items-center gap-2 rounded-[8px] border px-2.5 py-1"
+          style={{
+            borderColor: posStatus.color,
+            background: posStatus.state === "vazia" ? "transparent" : `${posStatus.color}14`,
+          }}
         >
-          {sideBadge.label}
-          {estado?.preco_medio ? ` · PM ${estado.preco_medio}` : ""}
-        </span>
+          {posStatus.state === "aberta" && (
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: posStatus.color }} />
+              <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: posStatus.color }} />
+            </span>
+          )}
+          <span className="caps text-[10px]" style={{ color: posStatus.color }}>
+            {posStatus.state === "aberta" ? `${posStatus.side} aberta` : posStatus.state === "fechada" ? `fechada · ${posStatus.side}` : "sem posição"}
+          </span>
+          {posStatus.pnlUsd != null && (
+            <span className="tabular text-[12px] font-semibold" style={{ color: posStatus.color }}>
+              {fmtUsd(posStatus.pnlUsd)}
+            </span>
+          )}
+          {posStatus.pnlPct != null && (
+            <span className="tabular text-[10px]" style={{ color: posStatus.color, opacity: 0.85 }}>
+              {fmtPct(posStatus.pnlPct)}
+            </span>
+          )}
+        </div>
       </div>
+      {posStatus.state === "aberta" && posStatus.pm != null && posStatus.price != null && (
+        <div className="mb-2 flex flex-wrap items-center gap-3 text-[10px] text-[color:var(--fg-secondary)]">
+          <span>PM <span className="tabular text-[color:var(--foreground)]">{posStatus.pm}</span></span>
+          <span>preço <span className="tabular text-[color:var(--foreground)]">{posStatus.price}</span></span>
+        </div>
+      )}
       <div ref={containerRef} className="h-[360px] w-full" />
       {status === "loading" && (
         <div className="mt-2 text-center text-[10px] text-[color:var(--fg-secondary)]">carregando velas…</div>
