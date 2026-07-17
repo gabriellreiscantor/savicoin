@@ -8,7 +8,7 @@ import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip } from "@/components/ExecBadge";
 import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
-import { gradeTotalUsd, orcamentoMoeda, piorCasoMargemMoeda, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { gradeTotalUsd, orcamentoMoeda, piorCasoMargemPortfolio, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { minOrderFor } from "@/lib/validators";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
