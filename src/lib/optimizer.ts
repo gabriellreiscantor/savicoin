@@ -168,15 +168,7 @@ export function anatomiaLucro(first: number, perfil: Perfil, n_moedas: number, b
 // Utilização real de um portfólio já criado (banner do dashboard).
 // Recebe capital_usd, hedge_mode e lista de configs [{first_order_long_usd, first_order_short_usd, ...}].
 // Aproxima com perfil "moderado" (7 camadas, mult 1.7) — é conservador o suficiente.
-export function utilPortfolio(capital: number, hedge: boolean, cfgs: { first_order_long_usd?: number; first_order_short_usd?: number }[]) {
-  const p = PERFIS.moderado;
-  let pior = 0;
-  for (const c of cfgs) {
-    const fl = Number(c.first_order_long_usd ?? 0);
-    const fs = Number(c.first_order_short_usd ?? 0);
-    if (fl > 0) pior += notionalCiclo(fl, p);
-    if (hedge && fs > 0) pior += notionalCiclo(fs, p);
-  }
-  const pct = (pior / Math.max(1, capital)) * 100;
-  return { pior, pct, status: pct < 40 ? "sub" : pct > 85 ? "sobre" : "ok" as "sub" | "ok" | "sobre" };
-}
+// ⚠️ Removido `utilPortfolio` — não usar. Use `piorCasoMargemPortfolio` de `@/lib/estrategias`
+// como FONTE ÚNICA de agregação (respeita one-way de Hyperliquid). O cálculo antigo aqui
+// somava notional × hedge sem dividir pela alavancagem e sem tratar one-way, o que causou
+// o bug do aviso de super-alocação em 3 lugares diferentes antes de ser unificado.

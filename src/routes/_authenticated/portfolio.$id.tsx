@@ -8,7 +8,7 @@ import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip } from "@/components/ExecBadge";
 import { PnlCalendarMonth } from "@/components/PnlCalendar";
 import { anatomiaLucro, type Perfil } from "@/lib/optimizer";
-import { gradeTotalUsd, orcamentoMoeda, piorCasoMargemMoeda, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { gradeTotalUsd, orcamentoMoeda, piorCasoMargemPortfolio, camadasTotais, slTone, liquidacaoPct, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { minOrderFor } from "@/lib/validators";
 import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
@@ -165,13 +165,11 @@ function PortfolioPage() {
   const stressPct = totalCoins > 0 ? stressed / totalCoins : 0;
   const correlacaoAtiva = totalCoins >= 2 && stressPct >= 0.6;
 
-  // V4 · item 10 — orçamento de pior caso = MARGEM comprometida por moeda (notional ÷ leverage),
-  // com camadas travadas no teto da estratégia. Mesma régua do allocator SaviSetup e do wizard.
+  // V4 · item 10 — orçamento de pior caso = MARGEM comprometida por portfólio (respeita
+  // one-way vs hedge). Usa a fonte única `piorCasoMargemPortfolio` que trata Hyperliquid
+  // one-way como MAX(long, short) — não dobra quando posicao=long+short.
   const maxSoOverride = p.max_so_override != null ? Number(p.max_so_override) : null;
-  const orcamentoAtual = Object.values(configs).reduce((acc: number, cfg: any) => {
-    const est = estrategias[cfg.estrategia];
-    return est ? acc + piorCasoMargemMoeda(cfg, est, maxSoOverride) : acc;
-  }, 0);
+  const orcamentoAtual = piorCasoMargemPortfolio(p as any, Object.values(configs) as any, estrategias as any);
   const orcPctCapital = capital > 0 ? (orcamentoAtual / capital) * 100 : 0;
   const orcTone = orcPctCapital > 100 ? "loss" : orcPctCapital >= 85 ? "warn" : "ok";
 

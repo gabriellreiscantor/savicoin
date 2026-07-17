@@ -2,7 +2,7 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor } from "@/lib/modos";
-import { piorCasoMargemMoeda } from "@/lib/estrategias";
+import { piorCasoMargemMoeda, piorCasoMargemPortfolio } from "@/lib/estrategias";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, isReal } from "@/components/ExecBadge";
 import { AlertTriangle, TrendingUp, TrendingDown, Sparkles, Target, Activity, ChevronRight, Download, Trophy, Wallet } from "lucide-react";
@@ -141,10 +141,7 @@ function RelatoriosPage() {
       const unrealized = openLegs.reduce((a, l) => a + l.pnl, 0);
       const abertas = openLegs.length;
 
-      const pior = cfgList.reduce((a, c) => {
-        const est = estrategias[c.estrategia];
-        return est ? a + piorCasoMargemMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
-      }, 0);
+      const pior = piorCasoMargemPortfolio(p as any, cfgList as any, estrategias as any);
       const util = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       const now = Date.now();
       const days = Math.max(1, (now - new Date(p.created_at).getTime()) / 86400000);
@@ -214,7 +211,8 @@ function RelatoriosPage() {
         s.wins += closed.filter(o => Number(o.pnl_usd) > 0).length;
         s.losses += closed.filter(o => Number(o.pnl_usd) < 0).length;
         
-        const piorMoeda = piorCasoMargemMoeda(c, est, p.p.max_so_override != null ? Number(p.p.max_so_override) : null);
+        // Passa portfolio inteiro (via wrapper de 1 moeda) pra respeitar hedge_mode / one-way.
+        const piorMoeda = piorCasoMargemPortfolio(p.p as any, [c] as any, estrategias as any);
         s.riskSum += (piorMoeda / Math.max(1, Number(p.p.capital_usd))) * 100;
         s.portCount++;
       }

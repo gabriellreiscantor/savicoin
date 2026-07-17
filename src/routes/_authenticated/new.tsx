@@ -6,7 +6,7 @@ import { MODOS_META, riskColor } from "@/lib/modos";
 import { RiskDots } from "@/lib/ui";
 import { InfoTip, Helper } from "@/lib/glossary";
 import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor } from "@/lib/validators";
-import { piorCasoMargemMoeda, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
+import { piorCasoMargemPortfolio, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 import { SaviSetupCard } from "@/components/SaviSetupCard";
 import type { SetupResult } from "@/lib/savisetup";
@@ -209,13 +209,12 @@ function NewPortfolioWizard() {
   // divide o total da grade pela alavancagem — a mesma régua do allocator/engine.
   // Quando SaviSetup ativo, respeita as camadas da estratégia (não sobrescreve com
   // max_so do modo, que só existe fora do fluxo SaviSetup).
-  const estByKey = new Map(estrategias.map((e) => [e.estrategia, e]));
-  const piorCaso = defaultCfgs.reduce((acc, cfg) => {
-    const est = estByKey.get(cfg.estrategia) ?? defaultEst;
-    if (!est) return acc;
-    const soOv = saviSetup ? null : effMaxSo;
-    return acc + piorCasoMargemMoeda(cfg, est, soOv);
-  }, 0);
+  const estByKey = Object.fromEntries(estrategias.map((e) => [e.estrategia, e]));
+  const piorCaso = piorCasoMargemPortfolio(
+    { hedge_mode: hedgeMode, max_so_override: saviSetup ? null : effMaxSo },
+    defaultCfgs as any,
+    estByKey as any,
+  );
   const excede = piorCaso > capital;
   const orcPct = capital > 0 ? (piorCaso / capital) * 100 : 0;
   const noLimite = orcPct >= 85 && orcPct <= 100;
@@ -251,7 +250,7 @@ function NewPortfolioWizard() {
         // Sem essa trava, o modo (ex.: moderado.max_so=6) faria o engine rodar 7 SOs e
         // extrapolar o orçamento que o allocator dimensionou em 40% do capital.
         max_so_override: (() => {
-          const saviEst = saviSetup ? estByKey.get(saviSetup.estrategia) : null;
+          const saviEst = saviSetup ? estByKey[saviSetup.estrategia] : null;
           if (!saviEst) return effMaxSo;
           const teto = Math.max(1, Math.floor(Number(saviEst.camadas) || 1)) - 1;
           return Math.min(effMaxSo, teto);

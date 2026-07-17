@@ -6,7 +6,7 @@ import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
 import { InfoTip } from "@/lib/glossary";
 import { ExecBadge, FakeChip, isReal } from "@/components/ExecBadge";
 import { PnlCalendarMini } from "@/components/PnlCalendar";
-import { piorCasoMargemMoeda } from "@/lib/estrategias";
+import { piorCasoMargemPortfolio } from "@/lib/estrategias";
 import { ChevronRight, Plus, TrendingUp, AlertTriangle, Wallet } from "lucide-react";
 import { ResetAllButton } from "@/components/ResetAllButton";
 
@@ -205,10 +205,7 @@ function DashboardPage() {
     for (const p of items) {
       const list = cfgs[p.id];
       if (!list || list.length === 0) continue;
-      const pior = list.reduce((acc, cfg) => {
-        const est = estrategias[cfg.estrategia];
-        return est ? acc + piorCasoMargemMoeda(cfg, est, p.max_so_override != null ? Number(p.max_so_override) : null) : acc;
-      }, 0);
+      const pior = piorCasoMargemPortfolio(p, list as any, estrategias as any);
       const pct = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       if (pct < 40) sub.push({ p, pct });
       else if (pct > 85) sobre.push({ p, pct });
@@ -218,10 +215,13 @@ function DashboardPage() {
 
   return (
     <div className="space-y-5">
-      {/* HERO — só dinheiro real */}
+      {/* HERO — dinheiro real. Se ainda não há portfólio real, mostra estado vazio
+          elegante contando a história ("aguardando ativação · testnet em validação") */}
       <section
         className={`rounded-[14px] border p-5 transition-colors ${
-          pnlReal > 0
+          realItems.length === 0
+            ? "border-dashed border-[color:var(--border)] bg-[color:var(--card)]/60"
+            : pnlReal > 0
             ? "border-[color:var(--profit)]/40 bg-[color:var(--profit)]/5"
             : pnlReal < 0
             ? "border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5"
@@ -234,111 +234,95 @@ function DashboardPage() {
               lucro / prejuízo — dinheiro real
               <InfoTip slug="pnl" text="Resultado já fechado das operações em mainnet. Verde = ganhamos, vermelho = perdemos. Posições abertas só entram aqui quando fecharem." />
             </div>
-            <div className="mt-1 flex items-baseline gap-3">
-              <CountUpNumber
-                value={pnlReal}
-                format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
-                className={`font-mono text-[40px] font-medium leading-none ${pnlColor(pnlReal)}`}
-              />
-              <span className={`font-mono text-xs ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "▲" : "▼"} ganho acumulado</span>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[color:var(--fg-muted)]">
-              <span className="flex items-center">
-                capital investido {formatUsd(capitalReal)}
-                <InfoTip slug="equity" text="Total apostado em dinheiro real (mainnet). Testnet e simulação não entram aqui." />
-              </span>
-              <span>·</span>
-              <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
-              <span>·</span>
-              <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
-            </div>
-            {/* Realizado × Não-realizado (real) */}
-            <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
-              <div>
-                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
-                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
-              </div>
-              <div>
-                <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
-                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
-                <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
-              </div>
-              <div>
-                <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
-                <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
-              </div>
-            </div>
-            {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
-              <div className="mt-2 flex items-start gap-2 rounded-md border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 px-2.5 py-1.5 text-[11px] text-[color:var(--loss)]">
-                <AlertTriangle size={12} className="mt-0.5 shrink-0" />
-                <span>ATENÇÃO: lucro no papel — posições abertas somam {formatUsd(unrealReal)}, maior que o realizado ({formatUsd(pnlReal)}).</span>
-              </div>
+            {realItems.length === 0 ? (
+              <>
+                <div className="mt-1 flex items-baseline gap-3">
+                  <span className="font-mono text-[40px] font-medium leading-none text-[color:var(--fg-muted)]">—</span>
+                  <span className="text-[11px] text-[color:var(--fg-secondary)]">aguardando ativação · testnet em validação</span>
+                </div>
+                <div className="mt-2 text-[11px] text-[color:var(--fg-muted)]">
+                  Nenhuma operação em mainnet ainda. Fase 4 (portão pré-mainnet) roda em testnet — quando aprovado, o mainnet liga e este card sai do zero.
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mt-1 flex items-baseline gap-3">
+                  <CountUpNumber
+                    value={pnlReal}
+                    format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
+                    className={`font-mono text-[40px] font-medium leading-none ${pnlColor(pnlReal)}`}
+                  />
+                  <span className={`font-mono text-xs ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "▲" : "▼"} ganho acumulado</span>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[color:var(--fg-muted)]">
+                  <span className="flex items-center">
+                    capital investido {formatUsd(capitalReal)}
+                    <InfoTip slug="equity" text="Total apostado em dinheiro real (mainnet). Testnet e simulação não entram aqui." />
+                  </span>
+                  <span>·</span>
+                  <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
+                  <span>·</span>
+                  <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
+                </div>
+                {/* Realizado × Não-realizado (real) */}
+                <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
+                  <div>
+                    <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
+                  </div>
+                  <div>
+                    <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
+                    <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
+                  </div>
+                  <div>
+                    <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
+                  </div>
+                </div>
+                {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
+                  <div className="mt-2 flex items-start gap-2 rounded-md border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 px-2.5 py-1.5 text-[11px] text-[color:var(--loss)]">
+                    <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                    <span>ATENÇÃO: lucro no papel — posições abertas somam {formatUsd(unrealReal)}, maior que o realizado ({formatUsd(pnlReal)}).</span>
+                  </div>
+                )}
+              </>
             )}
-
           </div>
           <div className="hidden sm:block">
-            {sparkPoints.length >= 2 && (
+            {realItems.length > 0 && sparkPoints.length >= 2 && (
               <Sparkline data={sparkPoints} width={160} height={44} />
             )}
           </div>
         </div>
 
-        {/* Compra/venda fechadas — real */}
-        <div className="mt-4 grid gap-2 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/35 p-3 sm:grid-cols-4">
-          <div>
-            <div className="caps text-[9px] text-[color:var(--fg-muted)]">operações fechadas</div>
-            <div className="mono mt-0.5 text-[17px] font-medium">{closedStatsReal.total}</div>
-          </div>
-          <div>
-            <div className="caps text-[9px] text-[color:var(--fg-muted)]">ganhas</div>
-            <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--profit)]">
-              {closedStatsReal.wins} <span className="text-[10px] text-[color:var(--fg-muted)]">+{formatUsd(closedStatsReal.grossWin)}</span>
+        {/* Compra/venda fechadas — real (só quando há real ativo) */}
+        {realItems.length > 0 && (
+          <div className="mt-4 grid gap-2 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/35 p-3 sm:grid-cols-4">
+            <div>
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">operações fechadas</div>
+              <div className="mono mt-0.5 text-[17px] font-medium">{closedStatsReal.total}</div>
+            </div>
+            <div>
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">ganhas</div>
+              <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--profit)]">
+                {closedStatsReal.wins} <span className="text-[10px] text-[color:var(--fg-muted)]">+{formatUsd(closedStatsReal.grossWin)}</span>
+              </div>
+            </div>
+            <div>
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">perdidas</div>
+              <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--loss)]">
+                {closedStatsReal.losses} <span className="text-[10px] text-[color:var(--fg-muted)]">{formatUsd(closedStatsReal.grossLoss)}</span>
+              </div>
+            </div>
+            <div>
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">taxa de acerto</div>
+              <div className="mono mt-0.5 text-[17px] font-medium">
+                {closedStatsReal.total ? `${closedStatsReal.winRate.toFixed(0)}%` : "—"}
+              </div>
             </div>
           </div>
-          <div>
-            <div className="caps text-[9px] text-[color:var(--fg-muted)]">perdidas</div>
-            <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--loss)]">
-              {closedStatsReal.losses} <span className="text-[10px] text-[color:var(--fg-muted)]">{formatUsd(closedStatsReal.grossLoss)}</span>
-            </div>
-          </div>
-          <div>
-            <div className="caps text-[9px] text-[color:var(--fg-muted)]">taxa de acerto</div>
-            <div className="mono mt-0.5 text-[17px] font-medium">
-              {closedStatsReal.total ? `${closedStatsReal.winRate.toFixed(0)}%` : "—"}
-            </div>
-          </div>
-        </div>
-
-        {/* Colunas real / testnet / simulação (contexto secundário) */}
-        <div className="mt-5 grid gap-3 border-t border-[color:var(--hairline)] pt-4 sm:grid-cols-3">
-          <MoneyColumn
-            title="dinheiro real"
-            subtitle="mainnet"
-            count={realItems.length}
-            capital={capitalReal}
-            pnl={pnlReal}
-            today={dayPnlReal}
-            mode="mainnet"
-          />
-          <MoneyColumn
-            title="testnet"
-            subtitle="dinheiro fake na exchange"
-            count={testnetItems.length}
-            capital={capitalTestnet}
-            pnl={pnlTestnet}
-            today={dayPnlTestnet}
-            mode="testnet"
-          />
-          <MoneyColumn
-            title="simulação local"
-            subtitle="fake sem enviar ordem"
-            count={dryRunItems.length}
-            capital={capitalDryRun}
-            pnl={pnlDryRun}
-            today={dayPnlDryRun}
-            mode="dry_run"
-          />
-        </div>
+        )}
 
         <div className="mt-4 flex items-center justify-between gap-3 flex-wrap">
           <EnginePulse lastTickAt={lastTickAt} />
@@ -346,7 +330,7 @@ function DashboardPage() {
             <span className="caps text-[9px]">hoje</span>
             <span><span className="text-[color:var(--fg-secondary)]">{activityToday.aberturas}</span> aberturas</span>
             <span>·</span>
-            <span className="text-[color:var(--profit)]">{activityToday.tps} TPs</span>
+            <span className="text-[color:var(--profit)]">{activityToday.tps} {activityToday.tps === 1 ? "TP" : "TPs"}</span>
             <span>·</span>
             <span className="text-[color:var(--loss)]">{activityToday.stops} stops</span>
             <InfoTip text="Contagem de todas as ordens executadas hoje (real + testnet + simulação). Atualiza em tempo real." />
@@ -355,7 +339,9 @@ function DashboardPage() {
 
       </section>
 
-      {/* HERO fake — total testnet + simulação */}
+      {/* HERO fake — resumo secundário, visualmente hierarquizado abaixo do REAL.
+          Mostra breakdown testnet vs simulação em colunas compactas (deslocado do hero real). */}
+
       {fakeItems.length > 0 && (
         <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-4">
           <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -385,7 +371,7 @@ function DashboardPage() {
                 <span>·</span>
                 <span>{fakeItems.length} portfólio(s)</span>
             </div>
-            {hitRateFake.pct != null && (() => {
+            {hitRateFake.pct != null && hitRateFake.total >= 10 && (() => {
               const pct = hitRateFake.pct;
               const color = pct >= 51
                 ? "var(--profit)"
@@ -407,12 +393,50 @@ function DashboardPage() {
                     {hitRateFake.tps}/{hitRateFake.total}
                   </div>
                   <div className="mt-0.5 leading-none">
-                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
+                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. Só aparece com ≥10 operações — evita mostrar '100% · 1/1' como propaganda." />
                   </div>
                 </div>
               );
             })()}
+            {hitRateFake.pct != null && hitRateFake.total < 10 && hitRateFake.total > 0 && (
+              <div className="shrink-0 flex flex-col items-center justify-center rounded-lg border border-dashed border-[color:var(--hairline)] px-2.5 py-1.5 text-center min-w-[76px]">
+                <div className="font-mono text-[13px] font-medium leading-none text-[color:var(--fg-muted)]">
+                  {hitRateFake.total}/10
+                </div>
+                <div className="caps text-[8px] text-[color:var(--fg-secondary)] mt-0.5 leading-none">
+                  coletando
+                </div>
+                <div className="font-mono text-[9px] text-[color:var(--fg-muted)] mt-0.5 leading-none">
+                  {hitRateFake.total === 1 ? "1 op" : `${hitRateFake.total} ops`}
+                </div>
+                <div className="mt-0.5 leading-none">
+                  <InfoTip text="Assertividade só é confiável com amostra ≥ 10. Antes disso mostramos o contador para evitar leitura enganosa." />
+                </div>
+              </div>
+            )}
           </div>
+          </div>
+
+          {/* Breakdown testnet × simulação — hierarquia secundária, dentro do card fake */}
+          <div className="mt-4 grid gap-3 border-t border-[color:var(--hairline)] pt-4 sm:grid-cols-2">
+            <MoneyColumn
+              title="testnet"
+              subtitle="dinheiro fake na exchange"
+              count={testnetItems.length}
+              capital={capitalTestnet}
+              pnl={pnlTestnet}
+              today={dayPnlTestnet}
+              mode="testnet"
+            />
+            <MoneyColumn
+              title="simulação local"
+              subtitle="fake sem enviar ordem"
+              count={dryRunItems.length}
+              capital={capitalDryRun}
+              pnl={pnlDryRun}
+              today={dayPnlDryRun}
+              mode="dry_run"
+            />
           </div>
         </section>
       )}
