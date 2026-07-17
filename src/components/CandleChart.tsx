@@ -255,6 +255,7 @@ export function CandleChart({
           // Atualiza somente as últimas ~3 velas p/ evitar rescroll.
           const tail = candles.slice(-3);
           for (const c of tail) seriesRef.current.update(c);
+          setLastPrice(candles[candles.length - 1].close);
         }
       } catch { /* silent */ }
     }, 45_000);
