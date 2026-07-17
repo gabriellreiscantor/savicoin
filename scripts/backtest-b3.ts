@@ -199,36 +199,40 @@ const cb = rows.filter((r) => r.cenario.includes("Circuit Breaker"));
 const baseline = rows.filter((r) => r.cenario.includes("Baseline") || r.cenario.includes("Lateral Calmo"));
 const eleicoes = rows.filter((r) => r.cenario.includes("Eleições"));
 
-const sobreviveuCovid = covid.every((r) => r.sobreviveu);
-const sobreviveuCB = cb.every((r) => r.sobreviveu);
+const naoMorreuCovid = covid.every((r) => r.status !== "MORREU");
+const naoMorreuCB = cb.every((r) => r.status !== "MORREU");
 const rentBaseline = baseline.reduce((s, r) => s + r.pnl_pct, 0) / (baseline.length || 1);
 const perdasGapMedio = rows.reduce((s, r) => s + r.pct_perdas_via_gap, 0) / rows.length;
+const totalRuns = rows.length;
+const runsProtegido = rows.filter((r) => r.status === "PROTEGIDO").length;
+const runsMorreu = rows.filter((r) => r.status === "MORREU").length;
 
-md.push(`- **COVID sobreviveu?** ${sobreviveuCovid ? "SIM em todos capitais" : "❌ FALHOU em pelo menos 1 capital"} → ${covid.map((r) => `R$${r.capital}=${r.sobreviveu ? "OK" : "MORREU " + r.equity_min_pct.toFixed(0) + "%"}`).join(" · ")}`);
-md.push(`- **Circuit Breaker sintético?** ${sobreviveuCB ? "SIM" : "❌ FALHOU"} → ${cb.map((r) => `R$${r.capital}=${r.sobreviveu ? "OK PnL " + r.pnl_pct.toFixed(1) + "%" : "MORREU"}`).join(" · ")}`);
-md.push(`- **Eleições 2022 (chicote)?** ${eleicoes.every((r) => r.sobreviveu) ? "SIM" : "PARCIAL"} → ${eleicoes.map((r) => `R$${r.capital}=${r.pnl_pct.toFixed(1)}%`).join(" · ")}`);
+md.push(`- **COVID sobreviveu (não morreu)?** ${naoMorreuCovid ? "SIM em todos capitais" : "❌ MORREU em pelo menos 1 capital"} → ${covid.map((r) => `R$${r.capital}=${r.status} (${r.pnl_pct.toFixed(1)}%)`).join(" · ")}`);
+md.push(`- **Circuit Breaker sintético (não morreu)?** ${naoMorreuCB ? "SIM" : "❌ MORREU"} → ${cb.map((r) => `R$${r.capital}=${r.status} (${r.pnl_pct.toFixed(1)}%)`).join(" · ")}`);
+md.push(`- **Eleições 2022 (chicote)?** → ${eleicoes.map((r) => `R$${r.capital}=${r.status} ${r.pnl_pct.toFixed(1)}%`).join(" · ")}`);
 md.push(`- **Rentabilidade baseline lateral 2024 (média)**: ${rentBaseline.toFixed(2)}%`);
 md.push(`- **Perdas via gap (média geral)**: ${perdasGapMedio.toFixed(1)}% do total de perdas realizadas.`);
+md.push(`- **Contagem de status**: ${totalRuns - runsProtegido - runsMorreu} OK / ${runsProtegido} PROTEGIDO / ${runsMorreu} MORREU (${totalRuns} runs).`);
 md.push(``);
 md.push(`### Diagnóstico\n`);
-if (!sobreviveuCovid || !sobreviveuCB) {
-  md.push(`❌ **REPROVADO nos crashes**. O grid \`ai\` calibrado pra cripto não sobrevive à combinação gap de abertura + circuit breaker do IBOV. Antes de Fase 2:`);
-  md.push(`  - grade mais rasa (max_so 3 em vez de 5)`);
-  md.push(`  - stop mais apertado (3–4% em vez de 6%)`);
-  md.push(`  - trailing_dd 8% (default 15% é folgado demais pra bolsa)`);
-  md.push(`  - considerar filtro de tendência dura: não abrir long depois de gap > −3%`);
+if (runsMorreu > 0) {
+  md.push(`❌ **REPROVADO nos crashes** — ${runsMorreu} runs morreram (equity_guard 70% ou <30% do capital).`);
+} else if (runsProtegido / totalRuns > 0.5) {
+  md.push(`🟡 **PROTEGIDO na maioria** — ${runsProtegido}/${totalRuns} runs tripparam trailing_dd 15%. O guard fez o trabalho, mas o grid está muito propenso a paradas: sinal de que os parâmetros não casam com a volatilidade do IBOV. Antes de Fase 2:`);
+  md.push(`  - grade mais rasa (max_so 3 em vez de ${ESTRATEGIA_AI.max_so})`);
+  md.push(`  - first_order menor por camada (menos margem exposta em floating loss)`);
+  md.push(`  - trailing_dd talvez mais folgado (25%) OU stop mais apertado (3–4%) — testar as duas variantes`);
+  md.push(`  - filtro de tendência: não abrir depois de gap > −3%`);
 } else if (rentBaseline < 0.5) {
-  md.push(`⚠️ **SOBREVIVE mas custa caro**: crashes ok, mas a rentabilidade em regime lateral é fraca (${rentBaseline.toFixed(2)}%/ano). Grid precisa de mais volatilidade que o IBOV oferece; talvez WDO (dólar) case melhor com a estratégia.`);
+  md.push(`⚠️ **SOBREVIVE mas rende pouco**: crashes ok, rentabilidade lateral fraca (${rentBaseline.toFixed(2)}%). IBOV pode não ter volatilidade intraday suficiente pro grid — talvez WDO (mini dólar) case melhor.`);
 } else {
   md.push(`✅ **APROVADO pra Fase 2 exploratória**. Grid sobrevive aos crashes históricos e rende ${rentBaseline.toFixed(2)}% no ano-base de 2024. Reforçar guards antes de qualquer coisa em dinheiro real.`);
 }
 if (perdasGapMedio > 40) {
-  md.push(`\n⚠️ **Gap é fator dominante** (${perdaMediaMsg(perdasGapMedio)}). Mais da metade das perdas vem de aberturas — o grid dependia de camadas médias pra puxar preço e o pregão fechado ignora isso. Se for pra ir adiante, o pattern muda: reduzir camadas, ou aceitar que WIN não é playground de grid clássico.`);
+  md.push(`\n⚠️ **Gap é fator dominante** (${perdasGapMedio.toFixed(0)}% das perdas). Reduzir camadas ou reconhecer que WIN não é playground de grid clássico.`);
 } else {
-  md.push(`\n_Gaps respondem por ${perdasGapMedio.toFixed(0)}% das perdas. Não é o vilão dominante; o problema (quando há) é intraday._`);
+  md.push(`\n_Gaps respondem por ${perdasGapMedio.toFixed(0)}% das perdas. Não é o vilão dominante; o problema (quando há) é o floating loss intraday puxando trailing_dd._`);
 }
-
-function perdaMediaMsg(p: number) { return `${p.toFixed(0)}% das perdas`; }
 
 md.push(`\n---\n_Este relatório é a Fase 1 do Motor 3. Fase 2 (UI) e Fase 3 (executor real) só depois do OK humano._`);
 
