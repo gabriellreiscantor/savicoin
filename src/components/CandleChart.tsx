@@ -38,6 +38,7 @@ type MoedaEstado = {
   symbol: string;
   lado: string | null;
   preco_medio: number | null;
+  qtd_total: number | null;
   ciclo_ativo: boolean;
 };
 
