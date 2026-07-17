@@ -200,7 +200,7 @@ export function CandleChart({
             .limit(MAX_MARKERS),
           supabase
             .from("moedas_estado")
-            .select("portfolio_id, symbol, lado, preco_medio, ciclo_ativo")
+            .select("portfolio_id, symbol, lado, preco_medio, qtd_total, ciclo_ativo")
             .eq("portfolio_id", portfolioId)
             .eq("symbol", symbol)
             .maybeSingle(),
