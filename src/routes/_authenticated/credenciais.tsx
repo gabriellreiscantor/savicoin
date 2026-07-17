@@ -321,7 +321,7 @@ function CredsPage() {
                 <label key={p.id} className="flex items-center gap-2 rounded-[8px] border border-[color:var(--border)] bg-[color:var(--background)] px-3 py-2 text-[12px]">
                   <input type="checkbox" checked={!!selected[p.id]} onChange={(e) => setSelected((s) => ({ ...s, [p.id]: e.target.checked }))} />
                   <span className="flex-1 truncate">{p.nome}</span>
-                  <span className={p.execucao_modo === "mainnet" ? "text-amber-400" : "text-emerald-400"}>{p.execucao_modo}</span>
+                  <span className={p.execucao_modo === "mainnet" ? "text-amber-400" : p.execucao_modo === "testnet" ? "text-emerald-400" : "text-[color:var(--fg-secondary)]"}>{p.execucao_modo}</span>
                   <span className="text-[color:var(--fg-secondary)] truncate max-w-[180px]">
                     {cur ? `${cur.label} · ${cur.env}` : "sem credencial"}
                   </span>
