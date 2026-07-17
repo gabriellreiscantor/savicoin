@@ -67,11 +67,15 @@ const MODO_TIP: Record<string, string> = {
   multiplication: "A mais agressiva: camadas 2x com gatilhos mais próximos. Muitos ciclos, muito risco.",
 };
 
-// posicao efetiva conforme modo + hedge — decide o lado que o engine vai operar em cada moeda.
-// apenas_short (bear) → short. permitir_short + hedge → long+short. Caso contrário → long.
-function effectivePosicao(modo: Modo | undefined, hedge: boolean): "long" | "short" | "long+short" {
+// posicao efetiva conforme modo — decide os lados possíveis para a moeda.
+// apenas_short (bear) → short. permitir_short → long+short (o filtro de tendência
+// escolhe qual lado abre a cada ciclo). Caso contrário → long.
+// hedge_mode controla se os dois lados ficam abertos AO MESMO TEMPO, não se o
+// short existe: em one-way (ex.: Hyperliquid) posicao=long+short ainda é válido,
+// só que só um lado por vez (o filtro de tendência resolve).
+function effectivePosicao(modo: Modo | undefined, _hedge: boolean): "long" | "short" | "long+short" {
   if (modo?.apenas_short) return "short";
-  if (hedge && modo?.permitir_short) return "long+short";
+  if (modo?.permitir_short) return "long+short";
   return "long";
 }
 
