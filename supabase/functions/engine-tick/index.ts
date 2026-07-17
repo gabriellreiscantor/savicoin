@@ -539,7 +539,9 @@ async function processLado(
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
     last_tick_at: new Date().toISOString(),
     ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false, // Tier 1 · D
+    ciclo_origem: "sim",
   }).eq("id", moeda.id);
+
 }
 
 async function processPortfolio(
