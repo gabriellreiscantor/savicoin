@@ -17,12 +17,40 @@ import {
   getOrderHistory,
   getPositionList,
   getLastClosedPnl,
+  getUserFunding,
   placeOrder,
   safeJson,
   setLeverage,
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
+
+// Rate limiter do accrual de funding — chave portfolio:symbol → ts do último accrual.
+const fundingLastAt = new Map<string, number>();
+const FUNDING_INTERVAL_MS = 8 * 3600_000; // 8h
+
+async function maybeAccrueFunding(sb: SB, portfolio: any, moeda: any, creds: BybitCreds) {
+  const key = `${portfolio.id}:${moeda.symbol}`;
+  const last = fundingLastAt.get(key) ?? 0;
+  const now = Date.now();
+  if (now - last < FUNDING_INTERVAL_MS) return;
+  fundingLastAt.set(key, now); // set antes pra evitar tempestade se demorar
+  const since = last > 0 ? last : now - FUNDING_INTERVAL_MS;
+  try {
+    const delta = await getUserFunding(creds, moeda.symbol, since);
+    if (!Number.isFinite(delta) || Math.abs(delta) < 1e-6) return;
+    await sb.from("moedas_estado").update({
+      lucro_moeda: Number(moeda.lucro_moeda ?? 0) + delta,
+    }).eq("id", moeda.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id,
+      nivel: "info",
+      mensagem: `[FUNDING ${moeda.symbol}] ${delta >= 0 ? "recebido" : "pago"} ${delta.toFixed(4)} USDC (janela ${Math.round((now - since) / 3600_000)}h).`,
+    });
+  } catch (e: any) {
+    console.warn(`[funding] ${moeda.symbol} falhou: ${String(e?.message ?? e).slice(0, 120)}`);
+  }
+}
 
 type SB = ReturnType<typeof createClient>;
 type GradeLevel = {
