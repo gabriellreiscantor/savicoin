@@ -720,6 +720,16 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
       { credential_id: id || null, execucao_modo: nextModo },
       { credential_id: id || null, execucao_modo: nextModo },
     );
+    // Smoke test da assinatura HL — só faz sentido se a credencial de fato vai operar
+    // (não é dry_run). Silencioso; resultado é registrado em eventos_log.
+    if (cred && nextModo !== "dry_run") {
+      callEdge("hl-smoke-test", { portfolio_id: p.id })
+        .then((r: any) => {
+          if (r?.ok) toast.success(`Assinatura HL validada (${cred.env}).`);
+          else if (!r?.skipped) toast.error(`Smoke test HL falhou — veja eventos_log.`);
+        })
+        .catch(() => toast.error("Smoke test HL não completou — veja eventos_log."));
+    }
   }
 
   const [showMainnet, setShowMainnet] = useState(false);
@@ -747,7 +757,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
   return (
     <section className="rounded-[14px] border border-[color:var(--border)] bg-[color:var(--card)] p-5">
       <div className="flex items-center justify-between">
-        <div className="caps text-[12px]">execução <InfoTip text="Onde o motor manda as ordens. Simulação = nada sai daqui. Testnet = Bybit fake, dinheiro fake. Mainnet = dinheiro real." /></div>
+        <div className="caps text-[12px]">execução <InfoTip text="Onde o motor manda as ordens. Simulação = nada sai daqui. Testnet = Hyperliquid fake, dinheiro fake. Mainnet = dinheiro real." /></div>
         <span className={`rounded-sm border px-2 py-0.5 caps text-[10px] ${badgeClass}`}>{modoLabel}</span>
       </div>
 
@@ -809,7 +819,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
       {modo === "testnet" && linked && (
         <div className="mt-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--background)] p-3">
           <div className="text-[11px] leading-relaxed" style={{ color: "#8A8F9E" }}>
-            Ao rodar dias em testnet sem erros, você pode promover para mainnet. Vai operar com dinheiro real e ordens reais na Bybit.
+            Ao rodar dias em testnet sem erros, você pode promover para mainnet. Vai operar com dinheiro real e ordens reais na Hyperliquid.
           </div>
           <button
             onClick={() => setShowMainnet(true)}
@@ -828,7 +838,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
               <div className="font-display text-[15px]">Promover para MAINNET</div>
             </div>
             <p className="text-[12px] text-[color:var(--fg-secondary)]">
-              A credencial <b>{linked?.label}</b> passará a enviar ordens com <b>dinheiro real</b> na Bybit. Marque tudo abaixo e digite MAINNET para confirmar.
+              A credencial <b>{linked?.label}</b> passará a enviar ordens com <b>dinheiro real</b> na Hyperliquid. Marque tudo abaixo e digite MAINNET para confirmar.
             </p>
             <label className="flex items-start gap-2 text-[11px] cursor-pointer">
               <input type="checkbox" checked={check1} onChange={(e) => setCheck1(e.target.checked)} className="mt-0.5" />
@@ -840,7 +850,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
             </label>
             <label className="flex items-start gap-2 text-[11px] cursor-pointer">
               <input type="checkbox" checked={check3} onChange={(e) => setCheck3(e.target.checked)} className="mt-0.5" />
-              <span>Configurei a Bybit em modo Hedge (se hedge_mode ligado aqui) e desmarquei "Withdraw" na permissão da API.</span>
+              <span>Confirmei que a agent wallet Hyperliquid está com Trade habilitado e sem permissão de saque (Withdraw permanece na wallet dona).</span>
             </label>
             <div>
               <label className="text-[11px] text-[color:var(--fg-secondary)]">Digite <b className="text-[color:var(--loss)]">MAINNET</b> para confirmar:</label>
@@ -868,7 +878,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
         <div className="mt-4 rounded-[10px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 p-3 text-[11px] text-[color:var(--loss)] flex items-start gap-2">
           <AlertTriangle size={13} className="mt-0.5 shrink-0" />
           <div>
-            Modo mainnet ativo. O motor manda ordens reais na Bybit (base a mercado, TP/SL nativos reduce-only, camadas maker limit). Falha grave derruba automático para simulação.
+            Modo mainnet ativo. O motor manda ordens reais na Hyperliquid (base a mercado, TP/SL nativos reduce-only, camadas maker limit). Falha grave derruba automático para simulação.
             <button onClick={() => patch({ execucao_modo: "testnet" })} className="ml-2 underline">voltar para testnet</button>
           </div>
         </div>
