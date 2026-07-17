@@ -45,18 +45,41 @@ export function orcamentoMoeda(cfg: MoedaConfig, est: Estrategia, maxSoOverride?
 }
 
 // Orçamento de MARGEM (capital comprometido) — diferente do notional acima.
-// Para portfólios perp, o capital "no pior caso" é a soma da grade ÷ alavancagem por moeda.
-// Para spot (leverage = 1), notional = margem, então cai no mesmo número. É a mesma régua
-// usada pelo SaviSetup allocator e pelo engine ao dimensionar 40% do capital.
-// Também respeita o teto da estratégia: se o override do portfólio pedir mais camadas do que
-// a estratégia define (ex.: modo moderado.max_so=6 sobre estratégia 'ai' de 6 camadas totais),
-// a régua trava em `est.camadas - 1` para casar com o dimensionamento do allocator.
+// ⚠️ Esta função por-moeda ASSUME hedge (soma long+short) — não use pra agregar portfólio.
+// Pra agregado use `piorCasoMargemPortfolio`, que respeita one-way (Hyperliquid): pior caso
+// é MAX(long, short)/lev por moeda, porque os dois lados nunca ficam abertos ao mesmo tempo.
+// Somar cegamente por moeda no dashboard já causou o bug do aviso de super-alocação 3×.
 export function piorCasoMargemMoeda(cfg: MoedaConfig, est: Estrategia, maxSoOverride?: number | null): number {
   const teto = Math.max(1, Math.floor(Number(est.camadas) || 1)) - 1;
   const effOv = maxSoOverride == null ? null : Math.min(Number(maxSoOverride), teto);
   const notional = orcamentoMoeda(cfg, est, effOv);
   const lev = Math.max(1, Number(cfg.alavancagem) || 1);
   return notional / lev;
+}
+
+// FONTE ÚNICA da agregação por portfólio. Todo call-site em dashboard / relatorios /
+// otimizador / comparativo DEVE usar esta função — não somar `piorCasoMargemMoeda` na mão.
+export function piorCasoMargemPortfolio(
+  portfolio: { hedge_mode?: boolean | null; max_so_override?: number | null },
+  cfgs: MoedaConfig[],
+  estrategias: Record<string, Estrategia>,
+): number {
+  const hedge = !!portfolio.hedge_mode;
+  const maxSoOverride = portfolio.max_so_override != null ? Number(portfolio.max_so_override) : null;
+  let total = 0;
+  for (const cfg of cfgs) {
+    const est = estrategias[cfg.estrategia];
+    if (!est) continue;
+    const teto = Math.max(1, Math.floor(Number(est.camadas) || 1)) - 1;
+    const effOv = maxSoOverride == null ? null : Math.min(maxSoOverride, teto);
+    const lev = Math.max(1, Number(cfg.alavancagem) || 1);
+    const longNot = cfg.posicao !== "short" ? gradeTotalUsd(cfg.first_order_long_usd, est, cfg.dobrar_long, effOv) : 0;
+    const shortNot = cfg.posicao !== "long" ? gradeTotalUsd(cfg.first_order_short_usd, est, cfg.dobrar_short, effOv) : 0;
+    // one-way (Hyperliquid): MAX. hedge nativo: SUM.
+    const notional = hedge ? (longNot + shortNot) : Math.max(longNot, shortNot);
+    total += notional / lev;
+  }
+  return total;
 }
 
 // Proporção SL / grade → tom.
