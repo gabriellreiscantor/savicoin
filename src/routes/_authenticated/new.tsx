@@ -355,7 +355,7 @@ function NewPortfolioWizard() {
 
       {step === 1 && (
         <div className="space-y-4">
-          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} />
+          <SaviSetupCard onApply={aplicarSaviSetup} initialCapital={capital || 1000} initialPerfil={prefill?.perfil} />
           <div className="flex items-center gap-3">
             <div className="h-px flex-1 bg-[color:var(--border)]" />
             <span className="text-[10px] caps text-[color:var(--fg-muted)]">ou configure manualmente</span>
