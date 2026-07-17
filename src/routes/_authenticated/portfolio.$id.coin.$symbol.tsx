@@ -295,10 +295,9 @@ function CoinConfigPage() {
       <Section title="anatomia do lucro (desta moeda)" hint="Estimativa mensal desta moeda isolada, dado o tamanho da 1ª ordem, a estratégia escolhida e o capital do portfólio. Ordem de grandeza, não previsão.">
         {(() => {
           const first = Math.max(cfg.first_order_long_usd || 0, cfg.first_order_short_usd || 0) || 1;
-          const perfil: Perfil = Number(est.camadas) <= 6 ? "conservador" : "moderado";
           const banca = Number(portfolio?.capital_usd ?? 0) || first * 20;
           const hedge = cfg.posicao === "long+short";
-          const a = anatomiaLucro(first, perfil, 1, banca, hedge);
+          const a = anatomiaLucro(first, est, 1, banca, hedge);
           const fmt = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
           return (
             <>
