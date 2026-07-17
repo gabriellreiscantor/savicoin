@@ -1,0 +1,1 @@
+INSERT INTO public.internal_config (key, value) VALUES ('NATIVE_HL_ENABLED', 'true') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
