@@ -8,7 +8,7 @@ import {
   LineStyle,
   type IChartApi,
   type ISeriesApi,
-  type UTCTimestamp,
+  
   type CandlestickData,
   type SeriesMarker,
   type IPriceLine,
@@ -41,8 +41,8 @@ type MoedaEstado = {
   ciclo_ativo: boolean;
 };
 
-function markerFor(o: OrdemRow): SeriesMarker<UTCTimestamp> | null {
-  const time = Math.floor(new Date(o.created_at).getTime() / 1000) as UTCTimestamp;
+function markerFor(o: OrdemRow): SeriesMarker<Time> | null {
+  const time = Math.floor(new Date(o.created_at).getTime() / 1000) as Time;
   const isLong = (o.lado ?? "").toLowerCase() === "long";
   switch (o.tipo) {
     case "base":
@@ -95,14 +95,14 @@ function markerFor(o: OrdemRow): SeriesMarker<UTCTimestamp> | null {
   }
 }
 
-async function fetchKlines(symbol: string, interval: Tf): Promise<CandlestickData<UTCTimestamp>[]> {
+async function fetchKlines(symbol: string, interval: Tf): Promise<CandlestickData<Time>[]> {
   const url = `https://api.bybit.com/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${MAX_CANDLES}`;
   const r = await fetch(url);
   if (!r.ok) throw new Error(`bybit kline ${r.status}`);
   const j = await r.json();
   const list: string[][] = j?.result?.list ?? [];
-  const out: CandlestickData<UTCTimestamp>[] = list.map((k) => ({
-    time: (Math.floor(Number(k[0]) / 1000)) as UTCTimestamp,
+  const out: CandlestickData<Time>[] = list.map((k) => ({
+    time: (Math.floor(Number(k[0]) / 1000)) as Time,
     open: Number(k[1]),
     high: Number(k[2]),
     low: Number(k[3]),
@@ -133,9 +133,9 @@ export function CandleChart({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers<UTCTimestamp>> | null>(null);
+  const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
-  const markersRef = useRef<Map<string, SeriesMarker<UTCTimestamp>>>(new Map());
+  const markersRef = useRef<Map<string, SeriesMarker<Time>>>(new Map());
 
   useEffect(() => {
     if (!symbols.includes(symbol) && symbols.length > 0) setSymbol(symbols[0]);
@@ -169,7 +169,7 @@ export function CandleChart({
     });
     chartRef.current = chart;
     seriesRef.current = series;
-    markersApiRef.current = createSeriesMarkers<UTCTimestamp>(series, []);
+    markersApiRef.current = createSeriesMarkers<Time>(series, []);
     return () => {
       chart.remove();
       chartRef.current = null;
@@ -215,7 +215,7 @@ export function CandleChart({
         chartRef.current?.timeScale().fitContent();
 
         const rows = (ordRes.data ?? []) as OrdemRow[];
-        const mmap = new Map<string, SeriesMarker<UTCTimestamp>>();
+        const mmap = new Map<string, SeriesMarker<Time>>();
         for (const r of rows) {
           const m = markerFor(r);
           if (m) mmap.set(r.id, m);
