@@ -265,6 +265,7 @@ function stressCircuitBreakerDia(): B3Scenario {
 export const B3_SCENARIOS: B3Scenario[] = [
   stressCircuitBreakerDia(),
   ...SCENARIOS_REAIS,
+  ...SCENARIOS_1H,
 ];
 
 export function getB3Scenario(key: string): B3Scenario | null {
