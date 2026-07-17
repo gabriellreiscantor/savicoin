@@ -105,6 +105,21 @@ function CredsPage() {
     );
     setSelected({});
     load();
+
+    // Smoke test da assinatura HL nos portfólios que já saíram do dry_run
+    // (ou seja, credencial de fato entra em uso). Silencioso — resultado só em eventos_log.
+    const smokeIds = targets
+      .filter((p) => cred.env === "testnet" || p.execucao_modo === "mainnet")
+      .map((p) => p.id);
+    if (smokeIds.length > 0) {
+      Promise.allSettled(smokeIds.map((id) => callEdge("hl-smoke-test", { portfolio_id: id })))
+        .then((results) => {
+          const ok = results.filter((r) => r.status === "fulfilled" && (r.value as any)?.ok).length;
+          const fail = results.length - ok;
+          if (fail === 0) toast.success(`Assinatura HL validada em ${ok} portfólio(s).`);
+          else toast.error(`Smoke test HL: ${ok} ok · ${fail} falha(s). Veja eventos_log.`);
+        });
+    }
   }
 
   async function restartPorts(ids: string[]) {
