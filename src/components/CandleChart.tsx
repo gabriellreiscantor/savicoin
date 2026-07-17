@@ -133,7 +133,7 @@ export function CandleChart({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers> | null>(null);
+  const markersApiRef = useRef<ReturnType<typeof createSeriesMarkers<UTCTimestamp>> | null>(null);
   const priceLinesRef = useRef<IPriceLine[]>([]);
   const markersRef = useRef<Map<string, SeriesMarker<UTCTimestamp>>>(new Map());
 
