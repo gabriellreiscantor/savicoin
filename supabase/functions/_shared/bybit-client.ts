@@ -562,23 +562,30 @@ export async function getPositionList(creds: BybitCreds, symbol: string) {
 
 export async function getLastClosedPnl(
   creds: BybitCreds, symbol: string, _holdSide?: "long" | "short",
+  sinceMs?: number,
 ): Promise<number | null> {
   if (!creds.wallet_address) return null;
   const coin = toHl(symbol);
-  const r = await hlPost(creds.env, "/info", { type: "userFills", user: creds.wallet_address });
+  // Prefer userFillsByTime quando temos janela do ciclo — pega TODOS os fills desde
+  // o open, evitando a heurística frágil de "para no primeiro pnl=0" (que perdia
+  // TPs quando o fill final vinha em duas ordens, casando +$0.00 no ordens_log).
+  const body: any = sinceMs && sinceMs > 0
+    ? { type: "userFillsByTime", user: creds.wallet_address, startTime: Math.floor(sinceMs) }
+    : { type: "userFills", user: creds.wallet_address };
+  const r = await hlPost(creds.env, "/info", body);
   const j = await r.json().catch(() => [] as any);
   const fills: any[] = Array.isArray(j) ? j : [];
-  const own = fills.filter((f) => f?.coin === coin).slice(0, 20);
+  const own = fills.filter((f) => f?.coin === coin);
   if (own.length === 0) return null;
-  // Somas fills mais recentes com closedPnl != 0 até acumular um ciclo.
   let sum = 0;
   let any = false;
   for (const f of own) {
     const pnl = parseFloat(f?.closedPnl ?? "0");
     if (Number.isFinite(pnl) && pnl !== 0) { sum += pnl; any = true; }
-    if (any && pnl === 0) break; // saiu do bloco do último ciclo
   }
-  return any ? sum : null;
+  // Se não temos janela e a heurística legada seria preferível para o "último ciclo",
+  // ainda assim retornamos a soma acumulada — o caller controla a janela via sinceMs.
+  return any ? sum : (sinceMs ? 0 : null);
 }
 
 export async function getFundingInfo(env: BybitEnv, symbol: string): Promise<{ fundingRate: number; nextFundingTime: number }> {
