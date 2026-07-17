@@ -44,6 +44,7 @@ function CredsPage() {
     const { data: pdata } = await (supabase as any)
       .from("portfolios")
       .select("id, nome, execucao_modo, credential_id")
+      .is("archived_at", null)
       .order("nome", { ascending: true });
     setPorts((pdata as Port[]) ?? []);
   }
