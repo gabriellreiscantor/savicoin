@@ -371,7 +371,7 @@ function DashboardPage() {
                 <span>·</span>
                 <span>{fakeItems.length} portfólio(s)</span>
             </div>
-            {hitRateFake.pct != null && (() => {
+            {hitRateFake.pct != null && hitRateFake.total >= 10 && (() => {
               const pct = hitRateFake.pct;
               const color = pct >= 51
                 ? "var(--profit)"
@@ -393,12 +393,50 @@ function DashboardPage() {
                     {hitRateFake.tps}/{hitRateFake.total}
                   </div>
                   <div className="mt-0.5 leading-none">
-                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. ≥51% verde · 50% amarelo · ≤49% vermelho." />
+                    <InfoTip text="TPs ÷ (TPs + stops) das últimas ordens fechadas em testnet + simulação. Só aparece com ≥10 operações — evita mostrar '100% · 1/1' como propaganda." />
                   </div>
                 </div>
               );
             })()}
+            {hitRateFake.pct != null && hitRateFake.total < 10 && hitRateFake.total > 0 && (
+              <div className="shrink-0 flex flex-col items-center justify-center rounded-lg border border-dashed border-[color:var(--hairline)] px-2.5 py-1.5 text-center min-w-[76px]">
+                <div className="font-mono text-[13px] font-medium leading-none text-[color:var(--fg-muted)]">
+                  {hitRateFake.total}/10
+                </div>
+                <div className="caps text-[8px] text-[color:var(--fg-secondary)] mt-0.5 leading-none">
+                  coletando
+                </div>
+                <div className="font-mono text-[9px] text-[color:var(--fg-muted)] mt-0.5 leading-none">
+                  {hitRateFake.total === 1 ? "1 op" : `${hitRateFake.total} ops`}
+                </div>
+                <div className="mt-0.5 leading-none">
+                  <InfoTip text="Assertividade só é confiável com amostra ≥ 10. Antes disso mostramos o contador para evitar leitura enganosa." />
+                </div>
+              </div>
+            )}
           </div>
+          </div>
+
+          {/* Breakdown testnet × simulação — hierarquia secundária, dentro do card fake */}
+          <div className="mt-4 grid gap-3 border-t border-[color:var(--hairline)] pt-4 sm:grid-cols-2">
+            <MoneyColumn
+              title="testnet"
+              subtitle="dinheiro fake na exchange"
+              count={testnetItems.length}
+              capital={capitalTestnet}
+              pnl={pnlTestnet}
+              today={dayPnlTestnet}
+              mode="testnet"
+            />
+            <MoneyColumn
+              title="simulação local"
+              subtitle="fake sem enviar ordem"
+              count={dryRunItems.length}
+              capital={capitalDryRun}
+              pnl={pnlDryRun}
+              today={dayPnlDryRun}
+              mode="dry_run"
+            />
           </div>
         </section>
       )}
