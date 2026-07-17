@@ -178,6 +178,60 @@ export type Database = {
         }
         Relationships: []
       }
+      instrumentos: {
+        Row: {
+          ativo: boolean
+          created_at: string
+          horario_abertura: string | null
+          horario_fechamento: string | null
+          id: string
+          lote_incremento: number
+          margem_por_lote_estimada: number | null
+          mercado: string
+          moeda: string
+          nome: string
+          symbol: string
+          tamanho_min_lote: number
+          tick_size: number
+          timezone: string
+          valor_por_ponto: number
+        }
+        Insert: {
+          ativo?: boolean
+          created_at?: string
+          horario_abertura?: string | null
+          horario_fechamento?: string | null
+          id?: string
+          lote_incremento?: number
+          margem_por_lote_estimada?: number | null
+          mercado: string
+          moeda?: string
+          nome: string
+          symbol: string
+          tamanho_min_lote?: number
+          tick_size: number
+          timezone?: string
+          valor_por_ponto?: number
+        }
+        Update: {
+          ativo?: boolean
+          created_at?: string
+          horario_abertura?: string | null
+          horario_fechamento?: string | null
+          id?: string
+          lote_incremento?: number
+          margem_por_lote_estimada?: number | null
+          mercado?: string
+          moeda?: string
+          nome?: string
+          symbol?: string
+          tamanho_min_lote?: number
+          tick_size?: number
+          timezone?: string
+          valor_por_ponto?: number
+        }
+        Relationships: []
+      }
       internal_config: {
         Row: {
           key: string
@@ -423,6 +477,7 @@ export type Database = {
           lucro_protegido_usd: number
           market_circuit_paused_at: string | null
           max_so_override: number | null
+          mercado: string
           modo: string
           nome: string
           parado: boolean
@@ -464,6 +519,7 @@ export type Database = {
           lucro_protegido_usd?: number
           market_circuit_paused_at?: string | null
           max_so_override?: number | null
+          mercado?: string
           modo: string
           nome: string
           parado?: boolean
@@ -505,6 +561,7 @@ export type Database = {
           lucro_protegido_usd?: number
           market_circuit_paused_at?: string | null
           max_so_override?: number | null
+          mercado?: string
           modo?: string
           nome?: string
           parado?: boolean
