@@ -44,15 +44,18 @@ export type B3SimConfig = {
   };
   moeda: {
     instrumento: Instrumento;
-    first_order_brl: number; // alvo de margem na 1a ordem
+    first_order_brl: number;
   };
-  fee_por_contrato_round_trip: number; // BRL, default R$0.75 (corretagem zero + emolumentos B3 ida+volta)
+  fee_por_contrato_round_trip: number;
   guards?: {
     equity_guard_cut_loss_brl?: number;
     trailing_dd_pct?: number;
     perda_maxima_dia_brl?: number;
     candlesPerDay?: number;
   };
+  // Rodada 2:
+  side_selector?: "long_only" | "sma168"; // sma168 = decide LONG/SHORT no open pelo preço vs SMA168.
+  skip_open_if_gap_pct?: number; // ex: -3 → não abre novo ciclo em barra com gap <= -3%.
 };
 
 type CicloState = {
