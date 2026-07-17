@@ -17,12 +17,40 @@ import {
   getOrderHistory,
   getPositionList,
   getLastClosedPnl,
+  getUserFunding,
   placeOrder,
   safeJson,
   setLeverage,
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
+
+// Rate limiter do accrual de funding — chave portfolio:symbol → ts do último accrual.
+const fundingLastAt = new Map<string, number>();
+const FUNDING_INTERVAL_MS = 8 * 3600_000; // 8h
+
+async function maybeAccrueFunding(sb: SB, portfolio: any, moeda: any, creds: BybitCreds) {
+  const key = `${portfolio.id}:${moeda.symbol}`;
+  const last = fundingLastAt.get(key) ?? 0;
+  const now = Date.now();
+  if (now - last < FUNDING_INTERVAL_MS) return;
+  fundingLastAt.set(key, now); // set antes pra evitar tempestade se demorar
+  const since = last > 0 ? last : now - FUNDING_INTERVAL_MS;
+  try {
+    const delta = await getUserFunding(creds, moeda.symbol, since);
+    if (!Number.isFinite(delta) || Math.abs(delta) < 1e-6) return;
+    await sb.from("moedas_estado").update({
+      lucro_moeda: Number(moeda.lucro_moeda ?? 0) + delta,
+    }).eq("id", moeda.id);
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id,
+      nivel: "info",
+      mensagem: `[FUNDING ${moeda.symbol}] ${delta >= 0 ? "recebido" : "pago"} ${delta.toFixed(4)} USDC (janela ${Math.round((now - since) / 3600_000)}h).`,
+    });
+  } catch (e: any) {
+    console.warn(`[funding] ${moeda.symbol} falhou: ${String(e?.message ?? e).slice(0, 120)}`);
+  }
+}
 
 type SB = ReturnType<typeof createClient>;
 type GradeLevel = {
@@ -327,8 +355,8 @@ export async function nativeOpenCycle(
 
     const resTs = await setTradingStop(creds, {
       symbol, positionIdx,
-      takeProfit: tpPrice.toPrecision(6),
-      stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+      takeProfit: tpPrice.toString(),
+      stopLoss: slPrice ? slPrice.toString() : "0",
       tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
     });
     if (!bybitOk(resTs)) {
@@ -359,7 +387,7 @@ export async function nativeOpenCycle(
       const link = `sav-${moeda.id}-s${g.idx}-${Date.now()}`;
       const resLim = await placeOrder(creds, {
         symbol, side: orderSide, orderType: "Limit",
-        qty, price: trigger.toPrecision(6),
+        qty, price: trigger.toString(),
         positionIdx, orderLinkId: link, timeInForce: "PostOnly",
       });
       if (!bybitOk(resLim)) {
@@ -412,6 +440,8 @@ export async function nativeReconcile(
   const orderSide = isShort ? "Sell" : "Buy";
 
   try {
+    // Funding accrual (~8h por moeda com posição aberta).
+    if (moeda.ciclo_ativo) await maybeAccrueFunding(sb, portfolio, moeda, creds);
     const pos = await getPositionByIdx(creds, symbol, positionIdx);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
@@ -494,8 +524,8 @@ export async function nativeReconcile(
         : undefined;
       const resTs = await setTradingStop(creds, {
         symbol, positionIdx,
-        takeProfit: tpPrice.toPrecision(6),
-        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        takeProfit: tpPrice.toString(),
+        stopLoss: slPrice ? slPrice.toString() : "0",
         tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
       });
       if (!bybitOk(resTs)) {
@@ -546,7 +576,7 @@ export async function nativeReconcile(
           ? { symbol, side: orderSide as "Buy" | "Sell", orderType: "Market" as const,
               qty, positionIdx, orderLinkId: newLink, timeInForce: "IOC" as const }
           : { symbol, side: orderSide as "Buy" | "Sell", orderType: "Limit" as const,
-              qty, price: g.price!.toPrecision(6), positionIdx,
+              qty, price: g.price!.toString(), positionIdx,
               orderLinkId: newLink, timeInForce: "PostOnly" as const };
 
         const resRe = await placeOrder(creds, args);
@@ -671,8 +701,8 @@ export async function nativeAdoptOrphan(
         : undefined;
       await setTradingStop(creds, {
         symbol, positionIdx: idx,
-        takeProfit: tpPrice.toPrecision(6),
-        stopLoss: slPrice ? slPrice.toPrecision(6) : "0",
+        takeProfit: tpPrice.toString(),
+        stopLoss: slPrice ? slPrice.toString() : "0",
         tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
       });
 

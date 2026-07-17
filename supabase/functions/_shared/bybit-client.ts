@@ -224,66 +224,268 @@ export async function safeJson(res: Response, ctx: string): Promise<any> {
 }
 
 // ============================================================================
-// SIGNED / TRADING — FASE 2 (assinatura EIP-712 não integrada ainda)
+// SIGNED / TRADING — FASE 2 (assinatura EIP-712 integrada)
 // ============================================================================
-// Retornam shape Bybit com retCode=-1 e retMsg começando com
-// "NATIVE_UNIMPLEMENTED" → native-exec detecta e pausa APENAS a moeda,
-// preservando o portfólio no modo escolhido.
+// Todas as ações mutantes assinam via signL1Action e chamam POST /exchange.
+// Retornam retCode Bybit-shape: 0 = ok, -1 = erro (mapear pra pauseCoin).
 // ============================================================================
 
-const UNIMPL = {
-  retCode: -1,
-  retMsg: "NATIVE_UNIMPLEMENTED: envio de ordens na Hyperliquid exige assinatura EIP-712 — fase 2 da migração. Use dry_run enquanto isso.",
-  result: {},
-};
+// ── Format helpers (item 8) ─────────────────────────────────────────────────
+// HL: preço com máx 5 significant figures E máx (6 - szDecimals) decimais para
+// perps. Size arredondado para szDecimals (piso).
+export function formatHlSize(size: number, szDecimals: number): string {
+  if (!Number.isFinite(size) || size <= 0) return "0";
+  const step = Math.pow(10, -szDecimals);
+  const floored = Math.floor(size / step) * step;
+  return floored.toFixed(Math.max(0, szDecimals));
+}
 
+export function formatHlPrice(px: number, szDecimals: number): string {
+  if (!Number.isFinite(px) || px <= 0) return "0";
+  const maxDecimals = Math.max(0, 6 - szDecimals);
+  // Preços ≥ 100000 já têm 5+ sig figs em inteiro; HL aceita inteiros direto.
+  let n: number;
+  if (px >= 100000) {
+    n = Math.round(px);
+  } else {
+    // Round para 5 sig figs
+    const magnitude = Math.floor(Math.log10(px));
+    const factor = Math.pow(10, 4 - magnitude); // 5 sig figs
+    n = Math.round(px * factor) / factor;
+  }
+  // Clamp para máx decimals
+  const clampFactor = Math.pow(10, maxDecimals);
+  n = Math.round(n * clampFactor) / clampFactor;
+  let out = n.toFixed(maxDecimals);
+  if (out.includes(".")) out = out.replace(/0+$/, "").replace(/\.$/, "");
+  return out;
+}
+
+async function getAssetIdx(env: BybitEnv, coin: string): Promise<{ idx: number; asset: MetaAsset | null }> {
+  const assets = await getMeta(env);
+  const idx = assets.findIndex((a) => a.name === coin);
+  return { idx, asset: idx >= 0 ? assets[idx] : null };
+}
+
+async function signedExchange(creds: BybitCreds, action: any) {
+  const { signL1Action } = await import("./hl-sign.ts");
+  const nonce = Date.now();
+  const isMainnet = creds.env === "mainnet";
+  const sig = signL1Action(creds.api_key, action, nonce, null, isMainnet, null);
+  const body = { action, nonce, signature: sig, vaultAddress: null };
+  const r = await hlPost(creds.env, "/exchange", body);
+  const j = await r.json().catch(() => ({} as any));
+  return { status: j?.status, body: j };
+}
+
+// ── placeOrder (item 3) ────────────────────────────────────────────────────
+// Market = IOC com slippage agressiva (default HL). Limit PostOnly = "Alo".
+// Re-fetch mark imediatamente antes pra evitar preço stale.
 export async function placeOrder(
-  _creds: BybitCreds,
-  _args: {
+  creds: BybitCreds,
+  args: {
     symbol: string; side: "Buy" | "Sell"; orderType: "Market" | "Limit";
     qty: string; price?: string; positionIdx: 0 | 1 | 2;
     reduceOnly?: boolean; timeInForce?: "GTC" | "IOC" | "FOK" | "PostOnly";
     orderLinkId?: string;
   },
 ) {
-  return { ...UNIMPL };
+  try {
+    const coin = toHl(args.symbol);
+    const { idx, asset } = await getAssetIdx(creds.env, coin);
+    if (idx < 0 || !asset) return { retCode: -1, retMsg: `asset ${coin} não encontrado`, result: {} };
+    const isBuy = args.side === "Buy";
+    let priceNum: number;
+    if (args.orderType === "Market") {
+      // Re-fetch mark AGORA (nada de cache 6h — item 8).
+      const mark = await getMarkPrice(creds.env, coin);
+      if (mark == null || mark <= 0) return { retCode: -1, retMsg: `sem mark price para ${coin}`, result: {} };
+      const slip = 0.05; // 5% tolerância — IOC agressivo padrão HL
+      priceNum = isBuy ? mark * (1 + slip) : mark * (1 - slip);
+    } else {
+      priceNum = parseFloat(args.price ?? "0");
+      if (!priceNum || priceNum <= 0) return { retCode: -1, retMsg: "limit sem preço válido", result: {} };
+    }
+    const p = formatHlPrice(priceNum, asset.szDecimals);
+    const s = formatHlSize(parseFloat(args.qty), asset.szDecimals);
+    if (parseFloat(s) <= 0) return { retCode: -1, retMsg: `size formatado zerou (${args.qty} → ${s})`, result: {} };
+    let tif: "Alo" | "Ioc" | "Gtc";
+    if (args.orderType === "Market") tif = "Ioc";
+    else if (args.timeInForce === "PostOnly") tif = "Alo";
+    else if (args.timeInForce === "IOC" || args.timeInForce === "FOK") tif = "Ioc";
+    else tif = "Gtc";
+    const orderReq: any = {
+      a: idx,
+      b: isBuy,
+      p,
+      s,
+      r: !!args.reduceOnly,
+      t: { limit: { tif } },
+    };
+    const action = { type: "order", orders: [orderReq], grouping: "na" };
+    const { status, body } = await signedExchange(creds, action);
+    if (status !== "ok") {
+      return { retCode: -1, retMsg: `hyperliquid order: ${JSON.stringify(body).slice(0, 240)}`, result: body };
+    }
+    const statuses = body?.response?.data?.statuses ?? [];
+    const st = statuses[0];
+    if (!st) return { retCode: -1, retMsg: `resposta sem status`, result: body };
+    if (typeof st === "object" && "error" in st) {
+      return { retCode: -1, retMsg: `hyperliquid: ${st.error}`, result: body };
+    }
+    const filled = (st as any).filled;
+    const resting = (st as any).resting;
+    const oid = String(filled?.oid ?? resting?.oid ?? "");
+    return {
+      retCode: 0, retMsg: filled ? "filled" : "resting",
+      result: {
+        orderId: oid,
+        orderLinkId: args.orderLinkId ?? "",
+        raw: body,
+        _hl_status: st,
+      },
+    };
+  } catch (e: any) {
+    return { retCode: -1, retMsg: `placeOrder exception: ${String(e?.message ?? e).slice(0, 200)}`, result: {} };
+  }
 }
 
-// Ação `updateLeverage` assinada — primeira chamada REAL do executor Hyperliquid.
-// Valida a stack de assinatura (msgpack canônico + EIP-712 L1 + secp256k1) na testnet
-// antes de habilitar placeOrder/cancelAll (Fase 2).
+// ── setLeverage (já validado na testnet ✅) ─────────────────────────────────
 export async function setLeverage(creds: BybitCreds, args: { symbol: string; positionIdx: 0 | 1 | 2; leverage: number | string }) {
   try {
-    const { signL1Action } = await import("./hl-sign.ts");
     const coin = toHl(args.symbol);
-    const assets = await getMeta(creds.env);
-    const assetIdx = assets.findIndex((a) => a.name === coin);
-    if (assetIdx < 0) return { retCode: -1, retMsg: `hyperliquid: asset ${coin} não encontrado no universe`, result: {} };
+    const { idx } = await getAssetIdx(creds.env, coin);
+    if (idx < 0) return { retCode: -1, retMsg: `hyperliquid: asset ${coin} não encontrado no universe`, result: {} };
     const lev = Math.max(1, Math.floor(Number(args.leverage) || 1));
-    const action = { type: "updateLeverage", asset: assetIdx, isCross: true, leverage: lev };
-    const nonce = Date.now();
-    const isMainnet = creds.env === "mainnet";
-    const sig = signL1Action(creds.api_key, action, nonce, null, isMainnet, null);
-    const body = { action, nonce, signature: sig, vaultAddress: null };
-    const r = await hlPost(creds.env, "/exchange", body);
-    const j = await r.json().catch(() => ({} as any));
-    if (j?.status === "ok") return { retCode: 0, retMsg: "updateLeverage ok", result: j };
-    return { retCode: -1, retMsg: `hyperliquid updateLeverage: ${JSON.stringify(j).slice(0, 200)}`, result: j };
+    const action = { type: "updateLeverage", asset: idx, isCross: true, leverage: lev };
+    const { status, body } = await signedExchange(creds, action);
+    if (status === "ok") return { retCode: 0, retMsg: "updateLeverage ok", result: body };
+    return { retCode: -1, retMsg: `hyperliquid updateLeverage: ${JSON.stringify(body).slice(0, 200)}`, result: body };
   } catch (e: any) {
     return { retCode: -1, retMsg: `updateLeverage exception: ${String(e?.message ?? e).slice(0, 200)}`, result: {} };
   }
 }
 
-export async function setTradingStop(_creds: BybitCreds, _args: {
+// ── setTradingStop → trigger orders reduce-only (item 6) ────────────────────
+// Emite TP/SL como trigger orders. Cancela triggers antigos da moeda ANTES
+// (grid move o TP após cada SO, então re-postagem é obrigatória).
+export async function setTradingStop(creds: BybitCreds, args: {
   symbol: string; positionIdx: 0 | 1 | 2;
   takeProfit?: string; stopLoss?: string;
   tpTriggerBy?: string; slTriggerBy?: string;
 }) {
-  return { ...UNIMPL };
+  try {
+    if (!creds.wallet_address) return { retCode: -1, retMsg: "wallet_address ausente", result: {} };
+    const coin = toHl(args.symbol);
+    const { idx, asset } = await getAssetIdx(creds.env, coin);
+    if (idx < 0 || !asset) return { retCode: -1, retMsg: `asset ${coin} não encontrado`, result: {} };
+
+    // Descobre posição corrente pra saber lado/size.
+    const pr = await hlPost(creds.env, "/info", { type: "clearinghouseState", user: creds.wallet_address });
+    const pj = await pr.json().catch(() => ({} as any));
+    const positions: any[] = Array.isArray(pj?.assetPositions) ? pj.assetPositions : [];
+    const pos = positions.find((x) => x?.position?.coin === coin)?.position;
+    const szi = pos ? parseFloat(pos.szi ?? "0") : 0;
+    if (!pos || szi === 0) return { retCode: 0, retMsg: "sem posição — TP/SL não postado", result: {} };
+    const isLong = szi > 0;
+    const size = Math.abs(szi);
+    const sizeStr = formatHlSize(size, asset.szDecimals);
+
+    // Cancela triggers reduce-only antigos dessa moeda.
+    const openR = await hlPost(creds.env, "/info", { type: "openOrders", user: creds.wallet_address });
+    const openJ = await openR.json().catch(() => [] as any);
+    const openArr: any[] = Array.isArray(openJ) ? openJ : [];
+    const existing = openArr.filter((o) => {
+      if (o?.coin !== coin) return false;
+      const t = String(o?.orderType ?? "").toLowerCase();
+      const ro = o?.reduceOnly === true || o?.isReduceOnly === true;
+      return ro || t.includes("trigger") || t.includes("stop") || t.includes("take");
+    });
+    if (existing.length) {
+      const cancels = existing.map((o) => ({ a: idx, o: Number(o.oid) })).filter((c) => Number.isFinite(c.o) && c.o > 0);
+      if (cancels.length) {
+        await signedExchange(creds, { type: "cancel", cancels });
+      }
+    }
+
+    // Trigger fecha a posição: long → sell (b=false); short → buy (b=true).
+    const closeIsBuy = !isLong;
+    const orders: any[] = [];
+    const tp = args.takeProfit ? parseFloat(args.takeProfit) : 0;
+    const sl = args.stopLoss ? parseFloat(args.stopLoss) : 0;
+    if (tp > 0) {
+      const px = formatHlPrice(tp, asset.szDecimals);
+      orders.push({
+        a: idx, b: closeIsBuy, p: px, s: sizeStr, r: true,
+        t: { trigger: { isMarket: true, triggerPx: px, tpsl: "tp" } },
+      });
+    }
+    if (sl > 0) {
+      const px = formatHlPrice(sl, asset.szDecimals);
+      orders.push({
+        a: idx, b: closeIsBuy, p: px, s: sizeStr, r: true,
+        t: { trigger: { isMarket: true, triggerPx: px, tpsl: "sl" } },
+      });
+    }
+    if (orders.length === 0) return { retCode: 0, retMsg: "sem tp/sl válidos", result: {} };
+    const action = { type: "order", orders, grouping: "positionTpsl" };
+    const { status, body } = await signedExchange(creds, action);
+    if (status !== "ok") return { retCode: -1, retMsg: `trigger: ${JSON.stringify(body).slice(0, 200)}`, result: body };
+    // Confirma que nenhum sub-status trouxe erro.
+    const sts = body?.response?.data?.statuses ?? [];
+    const err = sts.find((s: any) => s && typeof s === "object" && "error" in s);
+    if (err) return { retCode: -1, retMsg: `trigger: ${err.error}`, result: body };
+    return { retCode: 0, retMsg: `${orders.length} trigger(s) postado(s)`, result: body };
+  } catch (e: any) {
+    return { retCode: -1, retMsg: `setTradingStop exception: ${String(e?.message ?? e).slice(0, 200)}`, result: {} };
+  }
 }
 
-export async function cancelAll(_creds: BybitCreds, _symbol: string) {
-  return { ...UNIMPL };
+// ── cancelAll (item 4) ─────────────────────────────────────────────────────
+// Lista openOrders da moeda e envia batch cancel.
+export async function cancelAll(creds: BybitCreds, symbol: string) {
+  try {
+    if (!creds.wallet_address) return { retCode: 0, retMsg: "sem wallet", result: {} };
+    const coin = toHl(symbol);
+    const { idx } = await getAssetIdx(creds.env, coin);
+    if (idx < 0) return { retCode: -1, retMsg: `asset ${coin} não encontrado`, result: {} };
+    const r = await hlPost(creds.env, "/info", { type: "openOrders", user: creds.wallet_address });
+    const j = await r.json().catch(() => [] as any);
+    const rows: any[] = Array.isArray(j) ? j : [];
+    const own = rows.filter((o) => o?.coin === coin);
+    if (own.length === 0) return { retCode: 0, retMsg: "sem ordens abertas", result: {} };
+    const cancels = own.map((o) => ({ a: idx, o: Number(o.oid) })).filter((c) => Number.isFinite(c.o) && c.o > 0);
+    if (cancels.length === 0) return { retCode: 0, retMsg: "sem oids válidos", result: {} };
+    const { status, body } = await signedExchange(creds, { type: "cancel", cancels });
+    if (status !== "ok") return { retCode: -1, retMsg: `cancel: ${JSON.stringify(body).slice(0, 200)}`, result: body };
+    return { retCode: 0, retMsg: `${cancels.length} cancel(s)`, result: body };
+  } catch (e: any) {
+    return { retCode: -1, retMsg: `cancelAll exception: ${String(e?.message ?? e).slice(0, 200)}`, result: {} };
+  }
+}
+
+// ── getUserFunding (item 5) ────────────────────────────────────────────────
+// Retorna soma de funding pago (usd) da moeda desde `sinceMs`. Positivo = usuário pagou.
+// HL: userFunding entry.delta é ganho do usuário (positivo = recebeu). Convertemos
+// pra "lucro" (soma direto no lucro_moeda: negativo se pagou, positivo se recebeu).
+export async function getUserFunding(creds: BybitCreds, symbol: string, sinceMs: number): Promise<number> {
+  if (!creds.wallet_address) return 0;
+  const coin = toHl(symbol);
+  const r = await hlPost(creds.env, "/info", {
+    type: "userFunding",
+    user: creds.wallet_address,
+    startTime: sinceMs,
+  });
+  const j = await r.json().catch(() => [] as any);
+  const rows: any[] = Array.isArray(j) ? j : [];
+  let sum = 0;
+  for (const row of rows) {
+    if (row?.delta?.coin !== coin) continue;
+    // usdc: valor pago pelo usuário; sinal invertido pra virar "resultado".
+    const usdc = parseFloat(row?.delta?.usdc ?? "0");
+    if (Number.isFinite(usdc)) sum += -usdc;
+  }
+  return sum;
 }
 
 export async function getOpenOrders(creds: BybitCreds, symbol: string) {
