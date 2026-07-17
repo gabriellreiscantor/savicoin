@@ -74,8 +74,8 @@ Deno.serve(async (req) => {
         body: JSON.stringify({ type: "allMids" }),
       });
       const j = await r.json();
-      const px = parseFloat(j?.XRP ?? "0");
-      if (!px) throw new Error("mark XRP indisponível");
+      const px = parseFloat(j?.SOL ?? "0");
+      if (!px) throw new Error("mark SOL indisponível");
       return px;
     });
 
