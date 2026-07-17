@@ -205,6 +205,21 @@ function AoVivo() {
         estMap={estMap}
       />
 
+      {/* 1b. GRÁFICO DE VELAS por portfólio */}
+      {portfolios.map((p) => {
+        const syms = Array.from(new Set(cfgs.filter((c) => c.portfolio_id === p.id).map((c) => c.symbol))).sort();
+        if (syms.length === 0) return null;
+        return (
+          <section key={`chart-${p.id}`} className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{p.nome} · velas</span>
+              <ExecBadge modo={p.execucao_modo} />
+            </div>
+            <CandleChart portfolioId={p.id} symbols={syms} estMap={estMap} />
+          </section>
+        );
+      })}
+
       {/* 2. SNAPSHOTS + FEED */}
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6 min-w-0">
