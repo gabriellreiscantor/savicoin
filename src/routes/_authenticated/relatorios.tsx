@@ -141,10 +141,7 @@ function RelatoriosPage() {
       const unrealized = openLegs.reduce((a, l) => a + l.pnl, 0);
       const abertas = openLegs.length;
 
-      const pior = cfgList.reduce((a, c) => {
-        const est = estrategias[c.estrategia];
-        return est ? a + piorCasoMargemMoeda(c, est, p.max_so_override != null ? Number(p.max_so_override) : null) : a;
-      }, 0);
+      const pior = piorCasoMargemPortfolio(p as any, cfgList as any, estrategias as any);
       const util = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       const now = Date.now();
       const days = Math.max(1, (now - new Date(p.created_at).getTime()) / 86400000);
