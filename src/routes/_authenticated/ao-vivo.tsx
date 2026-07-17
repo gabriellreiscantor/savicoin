@@ -518,8 +518,13 @@ function PositionRow({ row }: { row: Row }) {
   const tpPrice = tpPct != null && avg > 0 ? (isShort ? avg * (1 - tpPct / 100) : avg * (1 + tpPct / 100)) : null;
 
   const slUsd = cfg?.sl_usd != null ? Number(cfg.sl_usd) : null;
-  const slPrice = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
-    ? (isShort ? avg + slUsd / qty : avg - slUsd / qty)
+  // SL inalcançável: se o slUsd exigir mover ≥100% do notional, o preço calculado
+  // fica negativo (long) ou absurdamente longe (short) — mostrar "—" evita ruído.
+  const notionalAvg = avg * qty;
+  const slReachable = slUsd != null && slUsd > 0 && qty > 0 && avg > 0
+    && slUsd < notionalAvg * 0.98;
+  const slPrice = slReachable
+    ? (isShort ? avg + slUsd! / qty : avg - slUsd! / qty)
     : null;
 
   const totalCamadas = est ? camadasTotais(est, portfolio.max_so_override) : (Array.isArray(moeda.grade) ? moeda.grade.length + 1 : null);
