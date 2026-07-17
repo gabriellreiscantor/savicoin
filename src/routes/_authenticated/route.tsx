@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy, FileBarChart2, AlertTriangle, MoreHorizontal, X, Skull } from "lucide-react";
+import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy, FileBarChart2, AlertTriangle, MoreHorizontal, X, Skull, BookOpen } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -28,6 +28,7 @@ const MORE_ITEMS = [
   { to: "/comparativo", icon: Trophy, label: "comparar" },
   { to: "/relatorios", icon: FileBarChart2, label: "relatórios" },
   { to: "/estrategias", icon: BookMarked, label: "estratégias" },
+  { to: "/guia-estrategias", icon: BookOpen, label: "guia" },
   { to: "/credenciais", icon: KeyRound, label: "chaves" },
   { to: "/ajuda", icon: HelpCircle, label: "ajuda" },
 ] as const;
