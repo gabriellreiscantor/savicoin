@@ -723,7 +723,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
     // Smoke test da assinatura HL — só faz sentido se a credencial de fato vai operar
     // (não é dry_run). Silencioso; resultado é registrado em eventos_log.
     if (cred && nextModo !== "dry_run") {
-      callEdge("hl-smoke-test", { portfolio_id: id ? p.id : p.id })
+      callEdge("hl-smoke-test", { portfolio_id: p.id })
         .then((r: any) => {
           if (r?.ok) toast.success(`Assinatura HL validada (${cred.env}).`);
           else if (!r?.skipped) toast.error(`Smoke test HL falhou — veja eventos_log.`);
