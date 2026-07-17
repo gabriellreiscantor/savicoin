@@ -124,7 +124,7 @@ console.log(
   pad("Cenário", 42),
   pad("Capital", 8),
   pad("1ª ord", 7),
-  pad("Sobrev", 7),
+  pad("Status", 10),
   pad("PnL BRL", 10),
   pad("PnL %", 7),
   pad("Eq.Min%", 8),
