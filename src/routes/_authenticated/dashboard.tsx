@@ -205,10 +205,7 @@ function DashboardPage() {
     for (const p of items) {
       const list = cfgs[p.id];
       if (!list || list.length === 0) continue;
-      const pior = list.reduce((acc, cfg) => {
-        const est = estrategias[cfg.estrategia];
-        return est ? acc + piorCasoMargemMoeda(cfg, est, p.max_so_override != null ? Number(p.max_so_override) : null) : acc;
-      }, 0);
+      const pior = piorCasoMargemPortfolio(p, list as any, estrategias as any);
       const pct = (pior / Math.max(1, Number(p.capital_usd))) * 100;
       if (pct < 40) sub.push({ p, pct });
       else if (pct > 85) sobre.push({ p, pct });
