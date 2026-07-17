@@ -11,6 +11,7 @@
 // Motor 3 exploratório. Não toca em produção.
 
 import ibovDaily from "./b3-data/ibov-daily.json";
+import ibovHourly from "./b3-data/bvsp-1h.json";
 
 export type DailyBar = { t: number; o: number; h: number; l: number; c: number };
 
