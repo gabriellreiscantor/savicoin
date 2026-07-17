@@ -102,8 +102,8 @@ Deno.serve(async (req) => {
       });
       const j = await r.json();
       const arr = Array.isArray(j) ? j : [];
-      const recent = arr.filter((f: any) => f?.coin === "XRP").slice(0, 5);
-      if (recent.length === 0) throw new Error("nenhum fill em XRP nos últimos");
+      const recent = arr.filter((f: any) => f?.coin === "SOL").slice(0, 5);
+      if (recent.length === 0) throw new Error("nenhum fill em SOL");
       return { count: recent.length, top: recent[0] };
     });
 
