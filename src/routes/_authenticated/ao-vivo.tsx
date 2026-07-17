@@ -58,14 +58,8 @@ function AoVivo() {
   const [bases, setBases] = useState<BaseOrdem[]>([]);
   const [estMap, setEstMap] = useState<Map<string, Estrategia>>(new Map());
   const [tick, setTick] = useState(0);
-  const [feedOpen, setFeedOpen] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    setFeedOpen(localStorage.getItem("aovivo.feedOpen") !== "0");
-  }, []);
-  useEffect(() => {
-    if (typeof window !== "undefined") localStorage.setItem("aovivo.feedOpen", feedOpen ? "1" : "0");
-  }, [feedOpen]);
+
+
 
   // atualiza labels "há Xs" a cada 1s
   useEffect(() => {
@@ -220,14 +214,130 @@ function AoVivo() {
         );
       })}
 
-      {/* 2. SNAPSHOTS + FEED */}
-      <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
-        <div className="space-y-6 min-w-0">
-          <SectionDivider label="sinais em tempo real" />
+      {/* 3. FEED de eventos (agrupado) */}
+      <FeedPanel eventos={eventos} pMap={pMap} />
+
+      {/* 4. SNAPSHOTS / saúde do engine — colapsável (diagnóstico) */}
+      <SnapshotsPanel portfolios={portfolios} groups={groups} />
+    </div>
+  );
+}
+
+// ============================================================================
+// Feed agrupado: coalesce mensagens repetidas em "×N · última há Xm".
+// ============================================================================
+function FeedPanel({ eventos, pMap }: { eventos: Evento[]; pMap: Map<string, Portfolio> }) {
+  const [open, setOpen] = useState(true);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const v = localStorage.getItem("aovivo.feedOpen");
+    if (v !== null) setOpen(v === "1");
+  }, []);
+  useEffect(() => {
+    if (typeof window !== "undefined") localStorage.setItem("aovivo.feedOpen", open ? "1" : "0");
+  }, [open]);
+
+  type Grupo = { key: string; portfolio_id: string; nivel: string; mensagem: string; count: number; latest: string; ids: string[] };
+  const grupos = useMemo(() => {
+    const map = new Map<string, Grupo>();
+    for (const e of eventos) {
+      const k = `${e.portfolio_id}|${e.nivel}|${e.mensagem}`;
+      const g = map.get(k);
+      if (!g) map.set(k, { key: k, portfolio_id: e.portfolio_id, nivel: e.nivel, mensagem: e.mensagem, count: 1, latest: e.created_at, ids: [e.id] });
+      else { g.count += 1; if (e.created_at > g.latest) g.latest = e.created_at; g.ids.push(e.id); }
+    }
+    return [...map.values()].sort((a, b) => b.latest.localeCompare(a.latest));
+  }, [eventos]);
+
+  return (
+    <section>
+      <div className="mb-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors shrink-0"
+          aria-expanded={open}
+          style={{ letterSpacing: "0.15em" }}
+        >
+          <span>eventos recentes</span>
+          <span className="tabular text-[9px] rounded-sm border border-[color:var(--border)] px-1.5 py-0.5 text-[color:var(--fg-primary)]">
+            {grupos.length}
+          </span>
+          <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
+        </button>
+        <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+      </div>
+      {open && (
+        <div className="grid gap-1.5 sm:grid-cols-2">
+          {grupos.length === 0 && (
+            <div className="rounded-[8px] border border-dashed border-[color:var(--border)] p-3 text-[11px] text-[color:var(--fg-secondary)]">
+              Sem eventos recentes.
+            </div>
+          )}
+          {grupos.map((g) => {
+            const p = pMap.get(g.portfolio_id);
+            const color =
+              g.nivel === "error" ? "border-l-[color:var(--loss)]"
+                : g.nivel === "warn" ? "border-l-[color:var(--accent-gold)]"
+                  : "border-l-[color:var(--border)]";
+            return (
+              <div
+                key={g.key}
+                className={`animate-in fade-in rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="caps text-[9px] text-[color:var(--fg-secondary)] truncate">
+                    {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
+                  </span>
+                  <span className="tabular text-[9px] text-[color:var(--fg-secondary)] shrink-0">
+                    {g.count > 1 ? `×${g.count} · última há ${fmtAgo(g.latest)}` : `há ${fmtAgo(g.latest)}`}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-[11.5px] leading-snug break-words">{g.mensagem}</div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ============================================================================
+// Snapshots — bloco colapsado por padrão (é diagnóstico, não operação).
+// ============================================================================
+function SnapshotsPanel({ portfolios, groups }: { portfolios: Portfolio[]; groups: Map<string, Snap[]> }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const v = localStorage.getItem("aovivo.snapsOpen");
+    if (v !== null) setOpen(v === "1");
+  }, []);
+  useEffect(() => {
+    if (typeof window !== "undefined") localStorage.setItem("aovivo.snapsOpen", open ? "1" : "0");
+  }, [open]);
+
+  return (
+    <section>
+      <div className="mb-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex items-center gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors shrink-0"
+          aria-expanded={open}
+          style={{ letterSpacing: "0.15em" }}
+        >
+          <span>saúde do motor · diagnóstico</span>
+          <span className="tabular text-[10px]">{open ? "▾" : "▸"}</span>
+        </button>
+        <div className="h-px flex-1 bg-[color:var(--hairline)]" />
+      </div>
+      {open && (
+        <div className="space-y-6">
           {portfolios.map((p) => {
             const rows = groups.get(p.id) ?? [];
             return (
-              <section key={p.id}>
+              <div key={p.id}>
                 <div className="mb-2 flex items-center gap-2">
                   <span className="caps text-[10px] text-[color:var(--fg-secondary)]">{p.nome}</span>
                   <ExecBadge modo={p.execucao_modo} />
@@ -243,66 +353,15 @@ function AoVivo() {
                     ))}
                   </div>
                 )}
-              </section>
+              </div>
             );
           })}
         </div>
-
-        <aside className="min-w-0">
-          <SectionDivider label="feed · últimos 20" />
-          <button
-            type="button"
-            onClick={() => setFeedOpen((v) => !v)}
-            className="mb-2 flex w-full items-center justify-between gap-2 caps text-[10px] text-[color:var(--fg-secondary)] hover:text-[color:var(--fg-primary)] transition-colors"
-            aria-expanded={feedOpen}
-          >
-            <span>{eventos.length > 0 ? `${eventos.length} evento${eventos.length === 1 ? "" : "s"}` : "sem eventos"}</span>
-            <span className="tabular text-[10px]">{feedOpen ? "▾ ocultar" : "▸ mostrar"}</span>
-          </button>
-          {feedOpen && (
-            <div className="space-y-1.5">
-              {eventos.length === 0 && (
-                <div className="rounded-[8px] border border-dashed border-[color:var(--border)] p-3 text-[11px] text-[color:var(--fg-secondary)]">
-                  Sem eventos recentes.
-                </div>
-              )}
-              {eventos.map((e) => {
-                const p = pMap.get(e.portfolio_id);
-                const color =
-                  e.nivel === "error" ? "border-l-[color:var(--loss)]"
-                    : e.nivel === "warn" ? "border-l-[color:var(--accent-gold)]"
-                      : "border-l-[color:var(--border)]";
-                return (
-                  <div
-                    key={e.id}
-                    className={`animate-in fade-in slide-in-from-top-1 rounded-[6px] border border-[color:var(--border)] border-l-2 ${color} bg-[color:var(--card)]/60 px-2.5 py-1.5`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="caps text-[9px] text-[color:var(--fg-secondary)] truncate">
-                        {p?.nome ?? "—"} {p && <FakeChip modo={p.execucao_modo} />}
-                      </span>
-                      <span className="tabular text-[9px] text-[color:var(--fg-secondary)] shrink-0">há {fmtAgo(e.created_at)}</span>
-                    </div>
-                    <div className="mt-0.5 text-[11.5px] leading-snug break-words">{e.mensagem}</div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </aside>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }
 
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <div className="flex items-center gap-2 mb-3">
-      <div className="caps text-[10px] text-[color:var(--fg-secondary)] shrink-0" style={{ letterSpacing: "0.15em" }}>{label}</div>
-      <div className="h-px flex-1 bg-[color:var(--hairline)]" />
-    </div>
-  );
-}
 
 // ============================================================================
 // Painel POSIÇÕES · tabela estilo Bybit com ciclos ativos dos dois portfólios.
