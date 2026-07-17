@@ -28,7 +28,6 @@ const MORE_ITEMS = [
   { to: "/comparativo", icon: Trophy, label: "comparar" },
   { to: "/relatorios", icon: FileBarChart2, label: "relatórios" },
   { to: "/estrategias", icon: BookMarked, label: "estratégias" },
-  { to: "/guia-estrategias", icon: BookOpen, label: "guia" },
   { to: "/credenciais", icon: KeyRound, label: "chaves" },
   { to: "/ajuda", icon: HelpCircle, label: "ajuda" },
 ] as const;
