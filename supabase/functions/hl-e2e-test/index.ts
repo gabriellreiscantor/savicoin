@@ -12,7 +12,7 @@ const CORS = {
   "Content-Type": "application/json",
 };
 
-const SYMBOL = "XRPUSDT";
+const SYMBOL = "SOLUSDT"; // testnet HL não lista XRP; SOL tem liquidez e preço acessível
 const NOTIONAL_USD = 12; // mínimo HL = $10; margem de segurança
 const TP_PCT = 0.02;
 const SL_PCT = 0.02;
