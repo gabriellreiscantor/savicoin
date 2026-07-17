@@ -8,7 +8,7 @@ import {
   LineStyle,
   type IChartApi,
   type ISeriesApi,
-  
+  type Time,
   type CandlestickData,
   type SeriesMarker,
   type IPriceLine,
