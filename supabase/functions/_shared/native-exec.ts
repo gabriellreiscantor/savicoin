@@ -229,6 +229,9 @@ export async function getInstrumentInfo(env: BybitEnv, symbol: string): Promise<
   const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
   if (!r.ok) throw new Error(`instruments-info ${env} ${symbol} HTTP ${r.status}`);
   const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
+  // retCode=-2 é sinal de "asset ausente do universe" — retorna null pro chamador
+  // pausar a moeda com mensagem clara. Qualquer outro retCode !=0 é transitório.
+  if (j?.retCode === -2) return null;
   if (j?.retCode !== undefined && j.retCode !== 0) {
     throw new Error(`instruments-info ${env} ${symbol} retCode=${j.retCode} ${j?.retMsg ?? ""}`);
   }
@@ -302,7 +305,8 @@ export async function nativeOpenCycle(
     return false;
   }
   if (!instr) {
-    await pauseCoin(sb, portfolio, moeda, `símbolo ${symbol} não disponível em ${creds.env} (instruments-info vazio)`);
+    await pauseCoin(sb, portfolio, moeda,
+      `${symbol} não está listado na Hyperliquid ${creds.env}. Troque o par (ex: SOLUSDT, BTCUSDT, ETHUSDT, ARBUSDT) ou promova o portfólio para mainnet, onde o universe é maior.`);
     return false;
   }
   const qtyBaseNum = baseNotionalUsd / price;

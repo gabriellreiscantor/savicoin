@@ -181,7 +181,11 @@ export async function bybitFetch(env: BybitEnv, path: string, _init: RequestInit
   if (rawPath === "/v5/market/instruments-info") {
     const asset = await getAssetInfo(env, coin);
     if (!asset) {
-      const bybitBody = { retCode: -1, retMsg: `hyperliquid: instruments-info ${coin} não encontrado`, result: { list: [] } };
+      // retCode=-2 = asset AUSENTE do universe (não é transitório — HL testnet
+      // simplesmente não lista o par). O chamador (getInstrumentInfo) trata como
+      // null e pausa a moeda com mensagem clara. retCode=-1 fica reservado para
+      // erros transitórios de rede/proxy.
+      const bybitBody = { retCode: -2, retMsg: `hyperliquid: ${coin} não listado em ${env} (universe não contém o asset)`, result: { list: [] } };
       return new Response(JSON.stringify(bybitBody), { status: 200, headers: { "content-type": "application/json" } });
     }
     // HL: size step = 10^-szDecimals. Preço: até 5 dígitos significativos OU 6 decimais (o mais restritivo).
