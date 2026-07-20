@@ -463,7 +463,15 @@ function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { po
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const existingSet = new Set(existing);
+  const envAlvo: HlEnv = envAlvoForContext({
+    credentialEnv: portfolio?.execucao_modo === "testnet" || portfolio?.execucao_modo === "mainnet" ? portfolio.execucao_modo : null,
+    execucaoModo: portfolio?.execucao_modo,
+  });
+  const hl = useHlUniverse("both");
+  const universo = envAlvo === "mainnet" ? hl.mainnet : hl.testnet;
+  const inUniverse = (s: string) => universo.size === 0 || universo.has(toHl(s));
   const suggestions = ADD_COIN_SUGGESTIONS.filter((s) => !existingSet.has(s));
+
 
   async function add(sym: string) {
     const symbol = normalizeSymbol(sym);
