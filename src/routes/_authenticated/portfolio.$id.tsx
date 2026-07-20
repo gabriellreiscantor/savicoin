@@ -98,6 +98,9 @@ function PortfolioPage() {
     return pts.slice(-40);
   }, [ordens]);
 
+  // Universe HL — hook precisa ser chamado antes do early return pra manter ordem estável.
+  const hlBoth = useHlUniverse("both");
+
   if (!p) return <div className="grid gap-3"><div className="h-40 rounded-[14px] shimmer" /></div>;
 
   const modo = MODOS_META.find((m) => m.key === p.modo);
@@ -385,8 +388,6 @@ function PortfolioPage() {
             credentialEnv: p.execucao_modo === "testnet" || p.execucao_modo === "mainnet" ? p.execucao_modo : null,
             execucaoModo: p.execucao_modo,
           });
-          // eslint-disable-next-line react-hooks/rules-of-hooks
-          const hlBoth = useHlUniverse("both");
           const universoAlvo = envAlvo === "mainnet" ? hlBoth.mainnet : hlBoth.testnet;
           const fora = universoAlvo.size > 0
             ? visibleMoedas.filter((m: any) => !universoAlvo.has(toHl(m.symbol))).map((m: any) => m.symbol)
