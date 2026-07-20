@@ -305,7 +305,8 @@ export async function nativeOpenCycle(
     return false;
   }
   if (!instr) {
-    await pauseCoin(sb, portfolio, moeda, `símbolo ${symbol} não disponível em ${creds.env} (instruments-info vazio)`);
+    await pauseCoin(sb, portfolio, moeda,
+      `${symbol} não está listado na Hyperliquid ${creds.env}. Troque o par (ex: SOLUSDT, BTCUSDT, ETHUSDT, ARBUSDT) ou promova o portfólio para mainnet, onde o universe é maior.`);
     return false;
   }
   const qtyBaseNum = baseNotionalUsd / price;
