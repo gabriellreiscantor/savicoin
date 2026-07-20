@@ -470,7 +470,7 @@ function PositionsPanel({
                   <Th className="text-right">SL</Th>
                   <Th className="text-center">Camadas</Th>
                   <Th className="text-right">PnL flutuante</Th>
-                  <Th className="text-center">Bybit</Th>
+                  <Th className="text-center" title="Sincronização local × exchange (Hyperliquid). Só faz sentido em modos native — dry_run mostra '—'.">SYNC</Th>
                   <Th>Portfólio</Th>
                 </tr>
               </thead>
@@ -581,18 +581,21 @@ function PositionRow({ row }: { row: Row }) {
       </Td>
       <Td className="text-center">
         {!isNative ? (
-          <span className="text-[10px] text-[color:var(--fg-secondary)]/60">—</span>
+          <span
+            className="text-[10px] text-[color:var(--fg-secondary)]/60"
+            title="Portfólio em simulação (dry_run) — não há exchange pra reconciliar."
+          >—</span>
         ) : reconciled ? (
           <span
             className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-emerald-400/40 text-emerald-400"
-            title={moeda.reconcile_checked_at ? `Sincronizado com a Bybit · há ${fmtAgo(moeda.reconcile_checked_at)}` : "Sincronizado com a Bybit"}
+            title={moeda.reconcile_checked_at ? `Sincronizado com a Hyperliquid · há ${fmtAgo(moeda.reconcile_checked_at)}` : "Sincronizado com a Hyperliquid"}
           >
             <Check size={12} />
           </span>
         ) : drifted ? (
           <span
             className="inline-flex h-5 w-5 items-center justify-center rounded-full border border-[color:var(--accent-gold)]/60 text-[color:var(--accent-gold)]"
-            title={`Divergência local × Bybit${moeda.reconcile_note ? ` · ${moeda.reconcile_note}` : ""}`}
+            title={`Divergência local × Hyperliquid${moeda.reconcile_note ? ` · ${moeda.reconcile_note}` : ""}`}
           >
             <AlertTriangle size={12} />
           </span>
