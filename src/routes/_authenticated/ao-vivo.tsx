@@ -470,7 +470,7 @@ function PositionsPanel({
                   <Th className="text-right">SL</Th>
                   <Th className="text-center">Camadas</Th>
                   <Th className="text-right">PnL flutuante</Th>
-                  <Th className="text-center" title="Sincronização local × exchange (Hyperliquid). Só faz sentido em modos native — dry_run mostra '—'.">SYNC</Th>
+                  <Th className="text-center"><span title="Sincronização local × exchange (Hyperliquid). Só faz sentido em modos native — dry_run mostra '—'.">SYNC</span></Th>
                   <Th>Portfólio</Th>
                 </tr>
               </thead>
