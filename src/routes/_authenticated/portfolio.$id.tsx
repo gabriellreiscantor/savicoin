@@ -380,6 +380,26 @@ function PortfolioPage() {
             <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
           </div>
         </div>
+        {(() => {
+          const envAlvo: HlEnv = envAlvoForContext({
+            credentialEnv: p.execucao_modo === "testnet" || p.execucao_modo === "mainnet" ? p.execucao_modo : null,
+            execucaoModo: p.execucao_modo,
+          });
+          // eslint-disable-next-line react-hooks/rules-of-hooks
+          const hlBoth = useHlUniverse("both");
+          const universoAlvo = envAlvo === "mainnet" ? hlBoth.mainnet : hlBoth.testnet;
+          const fora = universoAlvo.size > 0
+            ? visibleMoedas.filter((m: any) => !universoAlvo.has(toHl(m.symbol))).map((m: any) => m.symbol)
+            : [];
+          return fora.length > 0 ? (
+            <div className="mb-3 rounded-[10px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-3 text-[11px] text-[color:var(--accent-gold)] flex items-start gap-2">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              <div>
+                Pares fora do universe Hyperliquid <b>{envAlvo}</b>: <span className="mono">{fora.join(", ")}</span>. O engine pausa cada moeda ausente com aviso claro — troque o par pra evitar silêncio quando ligar em real.
+              </div>
+            </div>
+          ) : null;
+        })()}
         <AddCoinInline portfolio={p} existing={moedas.map((m: any) => m.symbol)} defaultEstrategia={Object.keys(estrategias)[0] ?? "ai"} onAdded={load} />
         <div className="grid gap-2">
           {visibleMoedas.map((m, i) => (
@@ -388,6 +408,7 @@ function PortfolioPage() {
               estrategias={estrategias} onSaved={load} />
           ))}
         </div>
+
       </section>
 
       {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log).
