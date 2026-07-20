@@ -3,7 +3,9 @@ import { toast } from "sonner";
 import { gerarSetup, type SetupResult, type PerfilRisco, MAX_GRID_PCT, MAX_LEVERAGE, SAVISETUP_ESTRATEGIAS } from "@/lib/savisetup";
 import { simular, type PortfolioSimConfig, type BacktestResult } from "@/lib/backtest-engine";
 import { SCENARIOS } from "@/lib/backtest-scenarios";
+import { useHlUniverse } from "@/lib/hlUniverse";
 import { Zap, Check, AlertTriangle, Play } from "lucide-react";
+
 
 export type SaviBacktestSummary = {
   cenariosRodados: number;
@@ -33,6 +35,9 @@ export function SaviSetupCard({ onApply, initialCapital = 1000, initialPerfil }:
   const [result, setResult] = useState<SetupResult | null>(null);
   const [bt, setBt] = useState<SaviBacktestSummary | null>(null);
   const [rodando, setRodando] = useState(false);
+  // Referência de disponibilidade real: mainnet HL. Simulação/dry_run já ensaia com o
+  // universe que vai receber o dinheiro real depois.
+  const hl = useHlUniverse("mainnet");
 
   function trocarPerfil(p: PerfilRisco) {
     setPerfil(p);
@@ -46,10 +51,12 @@ export function SaviSetupCard({ onApply, initialCapital = 1000, initialPerfil }:
       motor,
       perfilRisco: perfil,
       leverage: motor === "spot" ? 1 : leverage,
+      universo: hl.mainnet.size > 0 ? hl.mainnet : undefined,
     });
     setResult(r);
     if (!r.valido) toast.error(r.motivoInvalido ?? "Setup inválido");
   }
+
 
   async function rodarBacktest() {
     if (!result?.valido) return;
