@@ -1,85 +1,59 @@
 
-# Migração dYdX → Hyperliquid
+# Causa raiz — o portfólio testnet está tentando operar XRP em uma Hyperliquid testnet que **não lista XRP**
 
-Baseado nas suas respostas: **testnet + mainnet**, **sem hedge** (força `hedge_mode=false`), **mapper de símbolos no cliente** (`BTCUSDT` → `BTC`), **apagar código dYdX**.
+Confirmado por múltiplas fontes na investigação de hoje:
 
-## Por que Hyperliquid é mais simples que dYdX
+1. **Estado do portfólio (banco):** `538e4ba3…` está `ativo=true`, `kill_switch=false`, sem watchdog trip, sem tick_lock preso. As duas linhas de `moedas_estado` (XRPUSDT long e short) estão `ciclo_ativo=false`, `pausada=false`, sem `erro`. `last_tick_at` bate agora — ou seja, **o engine está tickando o portfólio a cada ~1 min**.
 
-- API REST pura JSON. Ordens são `POST /exchange` com payload assinado via EIP-712 (secp256k1 + keccak256 — libs padrão, funciona em Deno sem SDK pesado).
-- Sem gRPC, sem Cosmos SDK, sem protobuf. Sem SDK npm obrigatório.
-- Leituras (mercado, posições, ordens) em `POST /info` com `{"type": "..."}` — também sem auth.
+2. **eventos_log (últimos 4 dias):** só existe UMA mensagem se repetindo:
+   `XRPUSDT[short]: abertura evitada · preço acima da SMA168 (tendência de alta)`. Não há sequer um evento do lado LONG — nem "abertura bloqueada", nem "adiada", nem "pausada", nada.
 
-## Escopo
+3. **Logs da edge function `engine-tick`** (nas últimas horas, um por tick):
+   `[native] instruments-info transient fail XRPUSDT: instruments-info testnet XRPUSDT retCode=-1 hyperliquid: instruments-info XRP não encontrado`
 
-### 1. Migração DB
-- `exchange_credentials.exchange` CHECK: trocar `('bybit','bitget','dydx')` → `('hyperliquid')` (apaga registros dYdX/Bitget/Bybit legados — testnet-only até agora).
-- Renomear coluna `dydx_address` → `wallet_address` (endereço EVM `0x...` do dono da conta na Hyperliquid).
-- `api_key` continua guardando a **private key da API Wallet** (hex `0x...` de 64 chars).
-- `api_secret` e `api_passphrase` continuam nullable/legado.
+4. **Comparação com "200 ousado" (sim, mesmo XRP):** o sim tem SHORT ativo desde 17/07 (aberto ANTES da tendência virar). One-way guard trava novos LONG e SMA168 trava novos SHORT — por isso o sim também não abre nada NOVO, ele só está segurando a posição antiga. O testnet nunca teve chance de abrir ANTES da tendência virar porque foi vinculado depois.
 
-### 2. Novo shared client `hyperliquid-client.ts`
-Substitui `bybit-client.ts` e (o não-criado) `dydx-client.ts`. Funções:
-- `getInfoBase(env)` / `getExchangeBase(env)` — URLs testnet vs mainnet
-- `getMeta(env)` — tickSize/szDecimals de cada asset (cache 1h)
-- `getCandles(env, coin, interval, startMs)` — POST `/info` `{type:"candleSnapshot", req:{coin,interval,startTime,endTime}}`
-- `getMarkPrice(env, coin)` — POST `/info` `{type:"allMids"}`
-- `getUserState(env, address)` — POST `/info` `{type:"clearinghouseState", user:address}` → margem, posições
-- `getOpenOrders(env, address)` — POST `/info` `{type:"openOrders", user:address}`
-- `placeOrder(creds, env, { coin, isBuy, sz, limitPx, orderType, reduceOnly })` — assina action com EIP-712, POST `/exchange`
-- `cancelOrder(creds, env, coin, oid)`
-- `closePosition(creds, env, coin)` — market reduce-only
+## O caminho de execução, minuto a minuto
 
-O client encapsula assinatura EIP-712 usando `@noble/curves` (secp256k1) + `@noble/hashes` (keccak256) via `npm:` — libs pequenas, funcionam liso em Deno.
+Para o testnet, cada tick:
+- LONG: passa SMA168 (uptrend) → chega em `nativeOpenCycle` → chama `getInstrumentInfo("testnet", "XRPUSDT")` → shim consulta `POST /info {type:"meta"}` na HL testnet, XRP não está no `universe` → devolve `retCode=-1` → `getInstrumentInfo` **lança exceção** → `nativeOpenCycle` cai no `catch` da linha 298-303 de `native-exec.ts` e **retorna silenciosamente** (só `console.warn`, **não** grava em `eventos_log`).
+- SHORT: barrado antes disso pelo filtro SMA168 (aí sim, com evento).
 
-### 3. Reescrever `simfill.ts`
-`getKlines1m` vira POST `/info` com `candleSnapshot`. Ajustar taxas (`taker: 0.00045, maker: 0.00015`).
+Além do `nativeOpenCycle`, o `nativeAdoptOrphan` roda em TODO tick (linha 618-623 do engine) e também dispara `getInstrumentInfo` — daí os logs de "instruments-info transient fail" a cada minuto no worker.
 
-### 4. Reescrever `native-exec.ts`
-- Símbolo mapper: `BTCUSDT` → `BTC`, `ETHUSDT` → `ETH`, etc. (strip `USDT`).
-- Preço/qty step: vem do `meta` endpoint (`szDecimals`, tickSize inferido).
-- Sem hedge nativo: fecha posição contrária antes de abrir nova (net-off implícito da Hyperliquid).
-- TP/SL: ordens condicionais `trigger` (`tpsl: "tp"` / `"sl"`).
-- Reconcile: parse `clearinghouseState.assetPositions[]`.
+**Diagnóstico:** o comentário do código trata "retCode != 0" como falha transitória de rede (proxy/timeout). Mas a HL retornar 200 OK com `universe` sem XRP não é transitório — é a testnet dela que não lista o par. Isso vira um loop silencioso.
 
-### 5. Edge functions
-`engine-tick`, `close-coin`, `close-all`, `backfill-pnl`: swap imports `bybit-client` → `hyperliquid-client`, tipo `BybitCreds` → `HyperliquidCreds`.
+**Ordens de 17/07 no testnet foram simuladas** (`dry_run=true` na `ordens_log`): confirma que o vínculo native só passou a valer depois desse dia e desde então nunca houve ordem real.
 
-### 6. Frontend
-- `credenciais.tsx`:
-  - Form campos: `label`, `env` (testnet/mainnet), `wallet_address` (0x… EVM), `api_private_key` (0x… 64 chars).
-  - Remove `api_secret`, `api_passphrase`, `dydx_address`.
-  - Instruções: "gere em https://app.hyperliquid.xyz/API (ou testnet: https://app.hyperliquid-testnet.xyz/API)".
-- `portfolio.$id.tsx` / `portfolio.$id.coin.$symbol.tsx`: labels "dYdX" → "Hyperliquid". Display de símbolo continua `BTCUSDT` internamente (mapper só na hora de chamar API).
-- `new.tsx`: se `portfolio.credential.exchange === 'hyperliquid'`, força `hedge_mode = false` no form (checkbox desabilitado + tooltip explicando).
+## O que fazer
 
-### 7. Deletar código dYdX
-- `.lovable/plan.md` — reescreve como Hyperliquid.
-- Remove qualquer arquivo/import `dydx-client.ts` (não chegou a existir).
-- `bybit-client.ts` — deletar após migrar imports.
+### 1. Corrigir a visibilidade (patch de código, `native-exec.ts` + `bybit-client.ts`)
 
-### 8. Proxy
-Hyperliquid não bloqueia por região no meu conhecimento. Chamada server-side (edge function), sem CORS problem. **Não vou passar por proxy inicialmente** — se der bloqueio, adiciono rota `hyperliquid` no worker/vps depois.
+- **Distinguir "asset ausente do universe" de "erro de rede":** no shim (`bybit-client.ts`, ramo `/v5/market/instruments-info`), quando `getAssetInfo` devolve null, retornar `retCode=-2` com `retMsg` humano ("XRP não listado na Hyperliquid <env>"). Deixar `retCode=-1` reservado para falhas transitórias reais.
+- **Em `getInstrumentInfo` (`native-exec.ts` L221-244):** tratar `retCode=-2` como retorno `null` (não jogar), preservando o fluxo já existente que chama `pauseCoin(...)` na linha 304-307 com mensagem clara para o usuário.
+- **Em `nativeAdoptOrphan`:** trocar o `console.warn` silencioso por um `eventos_log` no primeiro tick após vínculo/troca de credencial, com throttle (grava só 1× por par symbol+env por hora) — assim o usuário vê a causa raiz sem inundar o feed.
 
-### 9. Secrets
-Nenhum novo secret. `BYBIT_PROXY_*` fica no ambiente sem uso (evita churn de config).
+Resultado esperado depois do patch: o par XRPUSDT no portfólio testnet vai pausar com a mensagem "XRP não listado na Hyperliquid testnet — troque o par ou promova para mainnet". O usuário vê isso no feed em vez de silêncio.
 
-## Fase 2 (só quando o ciclo end-to-end estiver funcionando em testnet)
-Já estava no plano anterior: refinamento de TP/SL condicional, ordens escalonadas, otimizador de grade, dashboard de fills. **Não faz parte desta migração.**
+### 2. Recomendação prática ao usuário (não é código, é decisão)
 
-## Ordem de execução
+O faucet e o depósito **não são o problema** — sem asset no universe, mesmo com $10k de USDC testnet a ordem nunca sai. As opções são:
 
-1. Migração DB (schema + CHECK + rename column).
-2. Escrever `hyperliquid-client.ts` (com assinatura EIP-712 testada em unit local).
-3. Adaptar `native-exec.ts` + `simfill.ts`.
-4. Trocar imports em `engine-tick`/`close-coin`/`close-all`/`backfill-pnl`, deletar `bybit-client.ts`.
-5. Atualizar telas `credenciais.tsx` / `portfolio.*` / `new.tsx`.
-6. Você: gerar API Wallet no Hyperliquid **testnet**, pegar faucet USDC, cadastrar credencial, testar 1 ciclo end-to-end.
-7. Cadastrar credencial mainnet, testar com valor pequeno.
+- **Trocar o par** para algo que a HL testnet lista. Assets que a HL testnet costuma expor: BTC, ETH, SOL, ARB, ATOM, AVAX. Sugiro **SOL** — mesmo perfil de volatilidade do teste anterior, mínimo de $10 fácil de cumprir com capital $200.
+- **Confirmar antes** rodando o smoke test da HL (edge `hl-smoke-test`) contra o símbolo escolhido para validar que o setLeverage assina e que o par existe no universe.
+- **Promover para mainnet** (onde XRP existe) — mas isso quebra o portão de "rode testnet primeiro" e não é a intenção agora.
 
-## Riscos
+### 3. Cleanup do zumbi
 
-- Assinatura EIP-712 da Hyperliquid tem um formato específico (`{action, nonce, vaultAddress}` + hash com prefixo `\x19\x01`). Vou seguir a documentação oficial (https://hyperliquid.gitbook.io/hyperliquid-docs/for-developers/api/signing).
-- Testnet às vezes tem downtime; se der, testamos direto na mainnet com valor mínimo.
-- Taxa taker 0.045% é maior que Bybit (0.055%) mas menor que dYdX v4 (0.05% aprox) — ajustar `feeUsd` no `simfill.ts`.
+Depois do patch, marcar o portfólio SAVI $200 Médio 3x v2 como `pausado_ate = now()+1h` até o usuário decidir trocar o par — evita a nuvem de logs de fundo enquanto ele resolve.
 
-## Confirma pra eu começar pelo passo 1 (migração DB)?
+## Detalhes técnicos
+
+- **Arquivos afetados:** `supabase/functions/_shared/bybit-client.ts` (ramo `instruments-info` do shim), `supabase/functions/_shared/native-exec.ts` (`getInstrumentInfo`, `nativeAdoptOrphan`, `nativeOpenCycle`).
+- **Contrato do shim atual:** o shim mapeia `XRPUSDT → XRP` via `toHl()`. A meta é cacheada por 1h em `_metaCache`. Quando um asset não aparece no universe, o cache "falso positivo" não é o problema — o universe da HL testnet simplesmente não tem o par.
+- **Fail-mode antes vs. depois:** antes silencioso a cada tick; depois pausa a moeda com `eventos_log` e sugestão de par válido, sem afetar outras moedas do portfólio.
+- **Wallet balance / equity guard:** irrelevante neste caso — o guard nem chega a rodar porque `nativeEquityGuard` só dispara com posições abertas. Sem qty aberta, `walletBalance` não é chamado. Mesmo assim, quando o par certo for escolhido, o cut de $140 do config assume que o faucet creditou pelo menos ~$200; se o faucet dá menos, o guard pode disparar de cara. Nada para fazer no código — só orientar o usuário a ver `walletBalance` no smoke test antes de subir capital de config.
+
+## Se você aprovar
+
+Eu implemento os três itens do patch (shim retCode dedicado, `getInstrumentInfo` retornando null, `nativeAdoptOrphan` gravando evento com throttle) e mando um comando pra pausar o portfólio até você escolher o novo par. Pergunta rápida antes: **quer que eu já sugira trocar XRPUSDT → SOLUSDT no portfólio testnet no mesmo commit, ou prefere decidir depois de ver o feed com a mensagem clara?**
