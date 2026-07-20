@@ -98,6 +98,9 @@ function PortfolioPage() {
     return pts.slice(-40);
   }, [ordens]);
 
+  // Universe HL — hook precisa ser chamado antes do early return pra manter ordem estável.
+  const hlBoth = useHlUniverse("both");
+
   if (!p) return <div className="grid gap-3"><div className="h-40 rounded-[14px] shimmer" /></div>;
 
   const modo = MODOS_META.find((m) => m.key === p.modo);
