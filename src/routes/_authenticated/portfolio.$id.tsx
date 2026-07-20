@@ -477,6 +477,8 @@ function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { po
     const symbol = normalizeSymbol(sym);
     if (!symbol) { toast.error("Símbolo inválido"); return; }
     if (existingSet.has(symbol)) { toast.error(`${symbol} já está no portfólio`); return; }
+    if (!inUniverse(symbol)) { toast.error(`${symbol} não existe na Hyperliquid ${envAlvo}. Escolha outro par.`); return; }
+
     setBusy(true);
     try {
       const hedge = !!portfolio?.hedge_mode;
