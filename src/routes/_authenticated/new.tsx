@@ -254,7 +254,16 @@ function NewPortfolioWizard() {
     ? "$—"
     : minFirstUsd === maxFirstUsd ? `$${minFirstUsd}` : `$${minFirstUsd}–$${maxFirstUsd}`;
 
-  const bloqueado = !defaultEst || excede || tpAbaixoPiso || (noLimite && !aceitaLimite);
+  // Universe HL (mainnet como referência — é onde o dinheiro real vai rodar).
+  // fail-open: sem universe carregado, tudo passa; o engine ainda pausa moeda ausente.
+  const hl = useHlUniverse("mainnet");
+  const forasDoUniverse = hl.mainnet.size > 0
+    ? symbols.filter((s) => !hl.mainnet.has(toHl(s)))
+    : [];
+  const setInteiroForaHl = !useCustom && symbols.length > 0 && forasDoUniverse.length === symbols.length;
+
+  const bloqueado = !defaultEst || excede || tpAbaixoPiso || (noLimite && !aceitaLimite) || forasDoUniverse.length > 0;
+
 
   async function salvar() {
     setSaving(true);
