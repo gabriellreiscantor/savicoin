@@ -714,6 +714,24 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
     if (!cred) nextModo = "dry_run";
     else if (modo === "dry_run") nextModo = cred.env === "testnet" ? "testnet" : "dry_run";
     else nextModo = modo === cred.env ? modo : "dry_run";
+
+    // Pré-check universe HL: avisar antes se alguma moeda do portfólio não existe no env.
+    if (cred && nextModo !== "dry_run") {
+      try {
+        const { data: cfgs } = await (supabase as any)
+          .from("moedas_config").select("symbol").eq("portfolio_id", p.id);
+        const symbols = Array.from(new Set(((cfgs as any[]) ?? []).map((c) => c.symbol)));
+        if (symbols.length > 0) {
+          const chk: any = await callEdge("hl-universe-check", { env: cred.env, symbols });
+          if (chk?.faltantes?.length > 0) {
+            const lista = chk.faltantes.join(", ");
+            const sug = (chk.sugestoes ?? []).slice(0, 5).join(", ");
+            toast.warning(`Pares ausentes na Hyperliquid ${cred.env}: ${lista}. Sugestões: ${sug}. Troque na página da moeda antes que o engine pause.`);
+          }
+        }
+      } catch { /* preventivo — não bloqueia */ }
+    }
+
     await patch(
       { credential_id: id || null, execucao_modo: nextModo },
       { credential_id: id || null, execucao_modo: nextModo },
