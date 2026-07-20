@@ -229,6 +229,9 @@ export async function getInstrumentInfo(env: BybitEnv, symbol: string): Promise<
   const r = await bybitFetch(env, `/v5/market/instruments-info?category=linear&symbol=${symbol}`);
   if (!r.ok) throw new Error(`instruments-info ${env} ${symbol} HTTP ${r.status}`);
   const j = await safeJson(r, `instruments-info ${env} ${symbol}`);
+  // retCode=-2 é sinal de "asset ausente do universe" — retorna null pro chamador
+  // pausar a moeda com mensagem clara. Qualquer outro retCode !=0 é transitório.
+  if (j?.retCode === -2) return null;
   if (j?.retCode !== undefined && j.retCode !== 0) {
     throw new Error(`instruments-info ${env} ${symbol} retCode=${j.retCode} ${j?.retMsg ?? ""}`);
   }
