@@ -118,10 +118,15 @@ export function PnlCalendarMonth({ ordens }: { ordens: OrdemLike[] }) {
           <div
             key={i}
             title={`${dayKey(c.d)} · ${formatUsd(c.pnl)}`}
-            className={`aspect-square rounded-[4px] flex items-start justify-end p-[3px] mono text-[8px] text-[color:var(--foreground)]/70 ${toneFor(c.pnl, maxAbs)}`}
+            className={`aspect-square rounded-[4px] flex flex-col justify-between p-[3px] ${toneFor(c.pnl, maxAbs)}`}
             style={styleFor(c.pnl, maxAbs)}
           >
-            {c.d.getDate()}
+            <span className="mono text-[8px] text-[color:var(--foreground)]/70 self-end leading-none">{c.d.getDate()}</span>
+            {c.pnl !== 0 && (
+              <span className={`mono text-[9px] leading-none font-medium truncate w-full ${c.pnl > 0 ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}>
+                {c.pnl > 0 ? "+" : "−"}${Math.abs(c.pnl) >= 100 ? Math.round(Math.abs(c.pnl)) : Math.abs(c.pnl).toFixed(Math.abs(c.pnl) >= 10 ? 1 : 2)}
+              </span>
+            )}
           </div>
         ))}
       </div>
