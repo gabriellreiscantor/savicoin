@@ -570,37 +570,61 @@ function NewPortfolioWizard() {
                       const already = customCoinList.includes(s);
                       const min = MIN_ORDER_USDT[s];
                       const cabe = capital >= (min ?? 0) * 3;
+                      const inUniverse = hl.mainnet.size === 0 || hl.mainnet.has(toHl(s));
                       return (
                         <button key={s}
                           type="button"
-                          onClick={() => toggleCustomCoin(s)}
+                          onClick={() => inUniverse && toggleCustomCoin(s)}
+                          disabled={!inUniverse}
                           className={`rounded-sm border px-2 py-0.5 text-[10px] transition ${
-                            already
-                              ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
-                              : "border-[color:var(--border)] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]"
+                            !inUniverse
+                              ? "border-[color:var(--border)] text-[color:var(--fg-muted)] opacity-40 cursor-not-allowed"
+                              : already
+                                ? "border-[color:var(--accent-gold)] text-[color:var(--accent-gold)]"
+                                : "border-[color:var(--border)] text-[color:var(--fg-secondary)] hover:border-[color:var(--border-strong)]"
                           }`}
-                          style={already ? { background: "rgba(227,179,76,0.06)" } : undefined}
-                          title={min ? `min ~$${min}` : undefined}
+                          style={already && inUniverse ? { background: "rgba(227,179,76,0.06)" } : undefined}
+                          title={!inUniverse ? "indisponível na Hyperliquid mainnet" : (min ? `min ~$${min}` : undefined)}
                         >
                           <span className="mono">{s.replace("USDT", "")}</span>
                           {min ? <span className={`mono ml-1 ${cabe ? "text-[color:var(--fg-muted)]" : "text-[color:var(--loss)]"}`}>~${min}</span> : null}
+                          {!inUniverse && <HlBadge ok={false} env="mainnet" />}
                         </button>
                       );
                     })}
                   </div>
                   <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
-                    Ordem mínima ≈ notional inicial exigido pela Bybit. Se o valor estiver em vermelho, o par não cabe confortavelmente no seu capital.
+                    Ordem mínima ≈ notional inicial exigido pela exchange. Pares em cinza não existem na Hyperliquid mainnet.
                   </p>
                 </div>
               </>
             ) : (
               <div className="mt-3 flex flex-wrap gap-1">
-                {symbols.map((c) => (
-                  <span key={c} className="mono rounded-sm border border-[color:var(--border)] px-2 py-0.5 text-[10px] text-[color:var(--fg-secondary)]">{c}</span>
-                ))}
+                {symbols.map((c) => {
+                  const inUniverse = hl.mainnet.size === 0 || hl.mainnet.has(toHl(c));
+                  return (
+                    <span key={c}
+                      className={`mono rounded-sm border px-2 py-0.5 text-[10px] ${inUniverse ? "border-[color:var(--border)] text-[color:var(--fg-secondary)]" : "border-[color:var(--loss)]/40 text-[color:var(--loss)]"}`}
+                      title={inUniverse ? undefined : "indisponível na Hyperliquid mainnet"}>
+                      {c}
+                      {!inUniverse && <HlBadge ok={false} env="mainnet" />}
+                    </span>
+                  );
+                })}
+                {setInteiroForaHl && (
+                  <div className="mt-2 w-full rounded-[6px] border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/5 px-2.5 py-2 text-[11px] text-[color:var(--loss)]">
+                    Nenhum par deste set está listado na Hyperliquid mainnet. Escolha outro set ou use Custom.
+                  </div>
+                )}
+                {!setInteiroForaHl && forasDoUniverse.length > 0 && (
+                  <div className="mt-2 w-full rounded-[6px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 px-2.5 py-2 text-[11px] text-[color:var(--accent-gold)]">
+                    Pares fora do universe Hyperliquid mainnet: <span className="mono">{forasDoUniverse.join(", ")}</span>. Use Custom pra remover — o engine pausaria essas moedas quando ligado em real.
+                  </div>
+                )}
               </div>
             )}
           </div>
+
 
 
           <button onClick={() => setStep(3)}
