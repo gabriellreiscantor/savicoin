@@ -266,11 +266,16 @@ function NewPortfolioWizard() {
 
 
   async function salvar() {
+    if (forasDoUniverse.length > 0) {
+      toast.error(`Pares fora da Hyperliquid mainnet: ${forasDoUniverse.join(", ")}. Remova antes de criar o portfólio.`);
+      return;
+    }
     setSaving(true);
     try {
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) throw new Error("Sem sessão");
       const nomeFinal = nome.trim() || (presets.find((x) => x.key === presetKey)?.label.split("·")[0].trim() ?? "Portfólio");
+
       const { data: p, error } = await supabase.from("portfolios").insert({
         user_id: user.user.id,
         nome: nomeFinal, capital_usd: capital, modo,
