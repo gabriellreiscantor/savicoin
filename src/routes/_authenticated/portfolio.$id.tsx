@@ -538,12 +538,22 @@ function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { po
       </div>
       {suggestions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {suggestions.map((s) => (
-            <button key={s} onClick={() => add(s)} disabled={busy}
-              className="rounded-[6px] border border-[color:var(--hairline)] px-2 py-0.5 mono text-[10px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">
-              {s.replace(/USDT$/, "").replace(/^1000/, "1000·")}
-            </button>
-          ))}
+          {suggestions.map((s) => {
+            const ok = inUniverse(s);
+            return (
+              <button key={s} onClick={() => add(s)} disabled={busy || !ok}
+                title={ok ? undefined : `indisponível na Hyperliquid ${envAlvo}`}
+                className={`rounded-[6px] border px-2 py-0.5 mono text-[10px] transition disabled:opacity-40 ${
+                  ok
+                    ? "border-[color:var(--hairline)] text-[color:var(--fg-secondary)] hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]"
+                    : "border-[color:var(--border)] text-[color:var(--fg-muted)] cursor-not-allowed"
+                }`}>
+                {s.replace(/USDT$/, "").replace(/^1000/, "1000·")}
+                {!ok && <HlBadge ok={false} env={envAlvo} />}
+              </button>
+            );
+          })}
+
         </div>
       )}
       <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">
