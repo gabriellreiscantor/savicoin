@@ -334,6 +334,8 @@ export type Database = {
           preco_medio: number | null
           qtd_total: number | null
           reconcile_checked_at: string | null
+          reconcile_drift_logged_at: string | null
+          reconcile_drift_streak: number
           reconcile_note: string | null
           reconcile_status: string | null
           recuperacao_ativa: boolean
@@ -362,6 +364,8 @@ export type Database = {
           preco_medio?: number | null
           qtd_total?: number | null
           reconcile_checked_at?: string | null
+          reconcile_drift_logged_at?: string | null
+          reconcile_drift_streak?: number
           reconcile_note?: string | null
           reconcile_status?: string | null
           recuperacao_ativa?: boolean
@@ -390,6 +394,8 @@ export type Database = {
           preco_medio?: number | null
           qtd_total?: number | null
           reconcile_checked_at?: string | null
+          reconcile_drift_logged_at?: string | null
+          reconcile_drift_streak?: number
           reconcile_note?: string | null
           reconcile_status?: string | null
           recuperacao_ativa?: boolean

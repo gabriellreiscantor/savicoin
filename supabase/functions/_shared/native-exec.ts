@@ -455,19 +455,22 @@ export async function nativeReconcile(
     const localQty = Number(moeda.qtd_total ?? 0);
     const localAvg = Number(moeda.preco_medio ?? 0);
 
-    // Reconcile-diff (para o painel POSIÇÕES do AO VIVO).
-    // Compara size e avgPrice ANTES de sync-lo pro estado local; drift aparece
-    // por 1 tick e some no próximo se a Bybit não mostrar novos fills.
+    // Reconcile-diff (para o painel SYNC do AO VIVO).
+    // Compara size e avgPrice ANTES de sync-lo pro estado local.
+    // Tolerância: HL arredonda avgPrice a ~5 sig figs → ruído de até ~0.15%
+    // é cosmético (não é divergência real). qty precisa bater exato.
     let reconcileStatus: "synced" | "drift" = "synced";
     let reconcileNote: string | null = null;
+    const AVG_TOL_PCT = 0.15; // 15 bps — cobre arredondamento da HL
+    const QTY_TOL_ABS = 1e-6; // step mínimo de qty
     if (localQty > 0 && size > 0) {
       const qtyDelta = size - localQty;
       const avgPctDelta = localAvg > 0 ? ((avgPrice - localAvg) / localAvg) * 100 : 0;
-      if (Math.abs(qtyDelta) > 1e-9 || Math.abs(avgPctDelta) > 0.01) {
+      if (Math.abs(qtyDelta) > QTY_TOL_ABS || Math.abs(avgPctDelta) > AVG_TOL_PCT) {
         reconcileStatus = "drift";
         reconcileNote =
-          `size Bybit=${size} vs local=${localQty} (Δ${qtyDelta.toFixed(6)})` +
-          (avgPrice ? ` · avg Bybit=${avgPrice.toFixed(6)} vs local=${localAvg.toFixed(6)} (${avgPctDelta.toFixed(3)}%)` : "");
+          `size HL=${size} vs local=${localQty} (Δ${qtyDelta.toFixed(6)})` +
+          (avgPrice ? ` · avg HL=${avgPrice.toFixed(6)} vs local=${localAvg.toFixed(6)} (${avgPctDelta.toFixed(3)}%)` : "");
       }
     }
 
@@ -629,11 +632,31 @@ export async function nativeReconcile(
       await sb.from("moedas_estado").update({ grade }).eq("id", moeda.id);
     }
 
-    // Marca o resultado da conferência (verde/âmbar no painel POSIÇÕES).
+    // Marca o resultado da conferência (verde/âmbar no painel SYNC).
+    // Streak: conta ticks seguidos em drift; ≥3 consecutivos → evento no feed
+    // (throttle 1h para não poluir).
+    const prevStreak = Number(moeda.reconcile_drift_streak ?? 0);
+    const nextStreak = reconcileStatus === "drift" ? prevStreak + 1 : 0;
+    const DRIFT_STREAK_ALERT = 3;
+    const DRIFT_ALERT_COOLDOWN_MS = 60 * 60 * 1000;
+    const prevLoggedAt = moeda.reconcile_drift_logged_at ? new Date(moeda.reconcile_drift_logged_at).getTime() : 0;
+    const shouldLog = reconcileStatus === "drift"
+      && nextStreak >= DRIFT_STREAK_ALERT
+      && (Date.now() - prevLoggedAt) > DRIFT_ALERT_COOLDOWN_MS;
+    let loggedAt: string | null = moeda.reconcile_drift_logged_at ?? null;
+    if (shouldLog) {
+      loggedAt = new Date().toISOString();
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "warn",
+        mensagem: `[SYNC ${symbol}/${lado}] divergência persistente há ${nextStreak} ticks · ${reconcileNote ?? "sem detalhe"}`,
+      });
+    }
     await sb.from("moedas_estado").update({
       reconcile_status: reconcileStatus,
       reconcile_note: reconcileNote,
       reconcile_checked_at: new Date().toISOString(),
+      reconcile_drift_streak: nextStreak,
+      reconcile_drift_logged_at: loggedAt,
     }).eq("id", moeda.id);
   } catch (err) {
     if (isAuthError(err)) {
