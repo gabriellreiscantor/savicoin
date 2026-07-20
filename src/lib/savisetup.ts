@@ -34,7 +34,11 @@ export interface SetupInput {
   motor: Motor;
   leverage?: number;
   perfilRisco?: PerfilRisco;
+  // Se fornecido, o allocator só escolhe símbolos presentes no universe da HL
+  // (nomes puros: "BTC", "SOL", ...). Padrão: sem filtro (compat com backtests).
+  universo?: Set<string>;
 }
+
 
 export interface SetupResultCoin {
   symbol: string;
@@ -144,9 +148,16 @@ function calcularSetup(
   const gradeSum = montarGrade({ firstOrderUsd: 1, estrategia: est }).totalUsd;
   const hedgeMul = hedgeAlvo ? 2 : 1;
 
+  // Filtra catálogo pelo universe da HL (fail-open: sem filtro = catálogo cheio).
+  const catalogo = input.universo && input.universo.size > 0
+    ? CATALOGO_POR_LIQUIDEZ.filter((s) => input.universo!.has(s.replace(/USDT$/, "")))
+    : CATALOGO_POR_LIQUIDEZ;
+  if (catalogo.length === 0) return null;
+
   for (let n = faixa.max; n >= 1; n--) {
-    if (n > CATALOGO_POR_LIQUIDEZ.length) continue; // faixa pede mais moedas que o catálogo — desce.
-    const simbolos = CATALOGO_POR_LIQUIDEZ.slice(0, n);
+    if (n > catalogo.length) continue; // faixa pede mais moedas que o catálogo — desce.
+    const simbolos = catalogo.slice(0, n);
+
 
     // Leverage efetivo por moeda: min(pedido, teto do ativo).
     const levsPorMoeda = simbolos.map((s) => Math.min(leverageAlvo, leverageCapFor(s)));

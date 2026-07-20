@@ -14,6 +14,9 @@ import { toast } from "sonner";
 import { confirm } from "@/lib/confirm";
 import { ChevronLeft, Play, History, AlertTriangle, ChevronDown, MoreVertical, Archive, Trash2, Settings, X, RefreshCw, Plus } from "lucide-react";
 import { ResumeSafetyDialog } from "@/components/ResumeSafetyDialog";
+import { useHlUniverse, envAlvoForContext, toHl, type HlEnv } from "@/lib/hlUniverse";
+import { HlBadge } from "@/components/HlBadge";
+
 
 export const Route = createFileRoute("/_authenticated/portfolio/$id")({
   ssr: false,
@@ -377,6 +380,26 @@ function PortfolioPage() {
             <span className="mono text-[11px] text-[color:var(--fg-muted)]">{visibleMoedas.length}</span>
           </div>
         </div>
+        {(() => {
+          const envAlvo: HlEnv = envAlvoForContext({
+            credentialEnv: p.execucao_modo === "testnet" || p.execucao_modo === "mainnet" ? p.execucao_modo : null,
+            execucaoModo: p.execucao_modo,
+          });
+          // eslint-disable-next-line react-hooks/rules-of-hooks
+          const hlBoth = useHlUniverse("both");
+          const universoAlvo = envAlvo === "mainnet" ? hlBoth.mainnet : hlBoth.testnet;
+          const fora = universoAlvo.size > 0
+            ? visibleMoedas.filter((m: any) => !universoAlvo.has(toHl(m.symbol))).map((m: any) => m.symbol)
+            : [];
+          return fora.length > 0 ? (
+            <div className="mb-3 rounded-[10px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/5 p-3 text-[11px] text-[color:var(--accent-gold)] flex items-start gap-2">
+              <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+              <div>
+                Pares fora do universe Hyperliquid <b>{envAlvo}</b>: <span className="mono">{fora.join(", ")}</span>. O engine pausa cada moeda ausente com aviso claro — troque o par pra evitar silêncio quando ligar em real.
+              </div>
+            </div>
+          ) : null;
+        })()}
         <AddCoinInline portfolio={p} existing={moedas.map((m: any) => m.symbol)} defaultEstrategia={Object.keys(estrategias)[0] ?? "ai"} onAdded={load} />
         <div className="grid gap-2">
           {visibleMoedas.map((m, i) => (
@@ -385,6 +408,7 @@ function PortfolioPage() {
               estrategias={estrategias} onSaved={load} />
           ))}
         </div>
+
       </section>
 
       {/* Calendário de ganhos — heatmap mensal do PnL fechado (fonte: ordens_log).
@@ -439,12 +463,22 @@ function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { po
   const [raw, setRaw] = useState("");
   const [busy, setBusy] = useState(false);
   const existingSet = new Set(existing);
+  const envAlvo: HlEnv = envAlvoForContext({
+    credentialEnv: portfolio?.execucao_modo === "testnet" || portfolio?.execucao_modo === "mainnet" ? portfolio.execucao_modo : null,
+    execucaoModo: portfolio?.execucao_modo,
+  });
+  const hl = useHlUniverse("both");
+  const universo = envAlvo === "mainnet" ? hl.mainnet : hl.testnet;
+  const inUniverse = (s: string) => universo.size === 0 || universo.has(toHl(s));
   const suggestions = ADD_COIN_SUGGESTIONS.filter((s) => !existingSet.has(s));
+
 
   async function add(sym: string) {
     const symbol = normalizeSymbol(sym);
     if (!symbol) { toast.error("Símbolo inválido"); return; }
     if (existingSet.has(symbol)) { toast.error(`${symbol} já está no portfólio`); return; }
+    if (!inUniverse(symbol)) { toast.error(`${symbol} não existe na Hyperliquid ${envAlvo}. Escolha outro par.`); return; }
+
     setBusy(true);
     try {
       const hedge = !!portfolio?.hedge_mode;
@@ -504,12 +538,22 @@ function AddCoinInline({ portfolio, existing, defaultEstrategia, onAdded }: { po
       </div>
       {suggestions.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1.5">
-          {suggestions.map((s) => (
-            <button key={s} onClick={() => add(s)} disabled={busy}
-              className="rounded-[6px] border border-[color:var(--hairline)] px-2 py-0.5 mono text-[10px] text-[color:var(--fg-secondary)] transition hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)] disabled:opacity-50">
-              {s.replace(/USDT$/, "").replace(/^1000/, "1000·")}
-            </button>
-          ))}
+          {suggestions.map((s) => {
+            const ok = inUniverse(s);
+            return (
+              <button key={s} onClick={() => add(s)} disabled={busy || !ok}
+                title={ok ? undefined : `indisponível na Hyperliquid ${envAlvo}`}
+                className={`rounded-[6px] border px-2 py-0.5 mono text-[10px] transition disabled:opacity-40 ${
+                  ok
+                    ? "border-[color:var(--hairline)] text-[color:var(--fg-secondary)] hover:border-[color:var(--accent-gold)] hover:text-[color:var(--accent-gold)]"
+                    : "border-[color:var(--border)] text-[color:var(--fg-muted)] cursor-not-allowed"
+                }`}>
+                {s.replace(/USDT$/, "").replace(/^1000/, "1000·")}
+                {!ok && <HlBadge ok={false} env={envAlvo} />}
+              </button>
+            );
+          })}
+
         </div>
       )}
       <p className="mt-2 text-[10px] text-[color:var(--fg-muted)]">

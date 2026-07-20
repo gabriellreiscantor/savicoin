@@ -65,10 +65,12 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({
       ok: faltantes.length === 0,
       env,
+      universe,
       universe_size: universe.length,
       faltantes,
       sugestoes,
     }), { headers: CORS });
+
   } catch (e: any) {
     return new Response(JSON.stringify({ error: String(e?.message ?? e) }), { status: 500, headers: CORS });
   }
