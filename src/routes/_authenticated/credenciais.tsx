@@ -92,7 +92,34 @@ function CredsPage() {
       tone: cred.env === "mainnet" ? "danger" : "default",
     }))) return;
 
+    // Pré-check universe HL: quais pares dos portfólios alvo NÃO existem no env da credencial?
+    // Sem isso, moedas ausentes ficam em silêncio de dias (aconteceu com XRP em testnet).
     setApplying(true);
+    try {
+      const { data: cfgs } = await (supabase as any)
+        .from("moedas_config")
+        .select("portfolio_id, symbol")
+        .in("portfolio_id", ids);
+      const symbols = Array.from(new Set(((cfgs as any[]) ?? []).map((c) => c.symbol)));
+      if (symbols.length > 0) {
+        const chk: any = await callEdge("hl-universe-check", { env: cred.env, symbols });
+        if (chk?.faltantes?.length > 0) {
+          const lista = chk.faltantes.join(", ");
+          const sug = (chk.sugestoes ?? []).slice(0, 5).join(", ");
+          const seguir = await confirm({
+            title: "Pares ausentes no universe",
+            description: `Estes pares não existem na Hyperliquid ${cred.env}: ${lista}. O engine vai pausar cada moeda ausente com aviso claro. Sugestões válidas: ${sug}. Trocar credencial mesmo assim?`,
+            confirmText: "Vincular mesmo assim",
+            tone: "danger",
+          });
+          if (!seguir) { setApplying(false); return; }
+        }
+      }
+    } catch (e: any) {
+      // Universe check é preventivo — se falhar, seguimos com aviso mas não bloqueia.
+      toast.warning(`Não deu pra checar universe HL: ${e?.message ?? e}`);
+    }
+
     const { error } = await (supabase as any).from("portfolios").update({ credential_id: targetCred }).in("id", ids);
     if (!error && willPromote.length > 0) {
       const { error: pErr } = await (supabase as any).from("portfolios").update({ execucao_modo: "testnet" }).in("id", willPromote);
