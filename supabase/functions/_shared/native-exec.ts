@@ -451,9 +451,39 @@ export async function nativeReconcile(
   const orderSide = isShort ? "Sell" : "Buy";
 
   try {
+    // ONE-WAY MIRROR GUARD: em portfólio sem hedge (ex: Hyperliquid), positionIdx é
+    // sempre 0. Se as duas rows (hint long + hint short) reconciliarem, ambas leem
+    // a MESMA posição da HL e passam a duplicar qty/avg/funding + disparam falso
+    // "HEDGE DESEQUILIBRADO". Só a row cujo lado_hint bate com o side real da HL
+    // pode processar; a espelho é forçada a inativa e sai imediatamente.
+    if (!portfolio.hedge_mode) {
+      const posMirror = await getPositionByIdx(creds, symbol, 0);
+      const sizeMirror = parseFloat(posMirror?.size ?? "0");
+      const sideMirror = String(posMirror?.side ?? ""); // "Buy" | "Sell" | ""
+      const activeSide: "long" | "short" | null =
+        sizeMirror > 0 ? (sideMirror === "Sell" ? "short" : "long") : null;
+      if (activeSide !== moeda.lado_hint) {
+        // Espelho: garante inativa e limpa qualquer resíduo da duplicação antiga.
+        if (moeda.ciclo_ativo || moeda.qtd_total || moeda.preco_medio) {
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null,
+            reconcile_status: null, reconcile_note: null, reconcile_drift_streak: 0,
+            last_tick_at: new Date().toISOString(),
+          }).eq("id", moeda.id);
+        }
+        return;
+      }
+    }
+
     // Funding accrual (~8h por moeda com posição aberta).
     if (moeda.ciclo_ativo) await maybeAccrueFunding(sb, portfolio, moeda, creds);
     const pos = await getPositionByIdx(creds, symbol, positionIdx);
+    const size = parseFloat(pos?.size ?? "0");
+    const avgPrice = parseFloat(pos?.avgPrice ?? "0");
+    const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
+    const localQty = Number(moeda.qtd_total ?? 0);
+    const localAvg = Number(moeda.preco_medio ?? 0);
     const size = parseFloat(pos?.size ?? "0");
     const avgPrice = parseFloat(pos?.avgPrice ?? "0");
     const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
