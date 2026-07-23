@@ -25,17 +25,22 @@ import {
   walletBalance,
 } from "./bybit-client.ts";
 
-// Rate limiter do accrual de funding — chave portfolio:symbol → ts do último accrual.
-const fundingLastAt = new Map<string, number>();
+// Cadência do accrual de funding: 8h reais, persistido em moedas_estado.funding_last_at.
+// O Map em memória anterior zerava a cada cold start da edge function → funding era
+// logado (e debitado) a cada tick. Agora o gate vive no DB.
 const FUNDING_INTERVAL_MS = 8 * 3600_000; // 8h
 
 async function maybeAccrueFunding(sb: SB, portfolio: any, moeda: any, creds: BybitCreds) {
-  const key = `${portfolio.id}:${moeda.symbol}`;
-  const last = fundingLastAt.get(key) ?? 0;
   const now = Date.now();
-  if (now - last < FUNDING_INTERVAL_MS) return;
-  fundingLastAt.set(key, now); // set antes pra evitar tempestade se demorar
+  const lastIso: string | null = moeda.funding_last_at ?? null;
+  const last = lastIso ? new Date(lastIso).getTime() : 0;
+  if (last > 0 && now - last < FUNDING_INTERVAL_MS) return;
+  // Primeira execução da moeda: janela padrão de 8h para trás (não puxa histórico infinito).
   const since = last > 0 ? last : now - FUNDING_INTERVAL_MS;
+  const nextIso = new Date(now).toISOString();
+  // Escreve o marcador ANTES de chamar a HL — se falhar, não repete no próximo tick
+  // (evita tempestade quando a API estiver lenta ou intermitente).
+  await sb.from("moedas_estado").update({ funding_last_at: nextIso }).eq("id", moeda.id);
   try {
     const delta = await getUserFunding(creds, moeda.symbol, since);
     if (!Number.isFinite(delta) || Math.abs(delta) < 1e-6) return;
