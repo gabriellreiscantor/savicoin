@@ -321,6 +321,7 @@ export type Database = {
           ciclos: number
           erro: string | null
           first_order: boolean
+          funding_last_at: string | null
           grade: Json | null
           id: string
           lado: string | null
@@ -351,6 +352,7 @@ export type Database = {
           ciclos?: number
           erro?: string | null
           first_order?: boolean
+          funding_last_at?: string | null
           grade?: Json | null
           id?: string
           lado?: string | null
@@ -381,6 +383,7 @@ export type Database = {
           ciclos?: number
           erro?: string | null
           first_order?: boolean
+          funding_last_at?: string | null
           grade?: Json | null
           id?: string
           lado?: string | null
