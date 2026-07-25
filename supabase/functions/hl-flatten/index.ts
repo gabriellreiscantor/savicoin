@@ -20,12 +20,14 @@ Deno.serve(async (req) => {
     sb.from("eventos_log").insert({ portfolio_id: pid, nivel, mensagem: `[HL-FLATTEN] ${msg}` });
   try {
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const engineSecret = req.headers.get("x-engine-secret") ?? "";
+    const body = (await req.json().catch(() => ({}))) as { portfolio_id?: string; symbol?: string; engine_secret?: string };
+    const { portfolio_id, symbol, engine_secret } = body;
+    if (!portfolio_id || !symbol) return new Response(JSON.stringify({ error: "portfolio_id e symbol obrigatórios" }), { status: 400, headers: CORS });
+
     const expected = Deno.env.get("ENGINE_TICK_SECRET") ?? "";
     let uid: string | null = null;
-    if (expected && engineSecret === expected) {
-      // Admin bypass (uso pontual de intervenção). Ainda exige portfólio testnet.
-      uid = null;
+    if (expected && engine_secret && engine_secret === expected) {
+      uid = null; // admin bypass (intervenção manual)
     } else {
       const auth = req.headers.get("Authorization") ?? "";
       if (!auth.startsWith("Bearer ")) return new Response(JSON.stringify({ error: "sem auth" }), { status: 401, headers: CORS });
@@ -35,14 +37,12 @@ Deno.serve(async (req) => {
       uid = userRes.user.id;
     }
 
-    const { portfolio_id, symbol } = (await req.json().catch(() => ({}))) as { portfolio_id?: string; symbol?: string };
-    if (!portfolio_id || !symbol) return new Response(JSON.stringify({ error: "portfolio_id e symbol obrigatórios" }), { status: 400, headers: CORS });
-
     const { data: p } = await sb.from("portfolios")
       .select("id, user_id, credential_id, execucao_modo, hedge_mode")
       .eq("id", portfolio_id).maybeSingle();
     if (!p) return new Response(JSON.stringify({ error: "portfólio não encontrado" }), { status: 404, headers: CORS });
     if (uid && (p as any).user_id !== uid) return new Response(JSON.stringify({ error: "não autorizado" }), { status: 403, headers: CORS });
+
 
 
     const creds = await loadCreds(sb, p);
