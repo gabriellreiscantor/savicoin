@@ -39,32 +39,50 @@ export type Database = {
         Row: {
           camadas: number
           desvio_pct: number
+          entrada_rsi: boolean
           estrategia: string
           label: string
           lados: string
           mult_desvio: number
           mult_volume: number
+          rsi_long_max: number | null
+          rsi_short_min: number | null
+          sl_zona_pct: number | null
           tp_pct: number
+          trailing_dev_pct: number | null
+          trailing_tp: boolean
         }
         Insert: {
           camadas: number
           desvio_pct: number
+          entrada_rsi?: boolean
           estrategia: string
           label: string
           lados: string
           mult_desvio: number
           mult_volume: number
+          rsi_long_max?: number | null
+          rsi_short_min?: number | null
+          sl_zona_pct?: number | null
           tp_pct: number
+          trailing_dev_pct?: number | null
+          trailing_tp?: boolean
         }
         Update: {
           camadas?: number
           desvio_pct?: number
+          entrada_rsi?: boolean
           estrategia?: string
           label?: string
           lados?: string
           mult_desvio?: number
           mult_volume?: number
+          rsi_long_max?: number | null
+          rsi_short_min?: number | null
+          sl_zona_pct?: number | null
           tp_pct?: number
+          trailing_dev_pct?: number | null
+          trailing_tp?: boolean
         }
         Relationships: []
       }
@@ -344,6 +362,9 @@ export type Database = {
           stale_alerted: boolean
           stops: number
           symbol: string
+          trailing_alvo: number | null
+          trailing_armed: boolean
+          trailing_peak: number | null
         }
         Insert: {
           ciclo_ativo?: boolean
@@ -375,6 +396,9 @@ export type Database = {
           stale_alerted?: boolean
           stops?: number
           symbol: string
+          trailing_alvo?: number | null
+          trailing_armed?: boolean
+          trailing_peak?: number | null
         }
         Update: {
           ciclo_ativo?: boolean
@@ -406,6 +430,9 @@ export type Database = {
           stale_alerted?: boolean
           stops?: number
           symbol?: string
+          trailing_alvo?: number | null
+          trailing_armed?: boolean
+          trailing_peak?: number | null
         }
         Relationships: [
           {
