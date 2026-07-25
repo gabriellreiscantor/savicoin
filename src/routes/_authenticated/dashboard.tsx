@@ -73,7 +73,11 @@ function DashboardPage() {
     setEstrategias(stMap);
     const lastO = od?.[0]?.created_at;
     const lastE = ed?.[0]?.created_at;
-    const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
+    const lastSnap = (tk ?? []).reduce<string | null>(
+      (acc: string | null, s: any) => (!acc || s.updated_at > acc ? s.updated_at : acc),
+      null,
+    );
+    const cands = [lastO, lastE, lastSnap].filter(Boolean).map((s) => new Date(s as string).getTime());
     setLastTickAt(cands.length ? Math.max(...cands) : null);
     setLoading(false);
   }, []);
@@ -280,7 +284,7 @@ function DashboardPage() {
                     <InfoTip slug="equity" text="Total apostado em dinheiro real (mainnet). Testnet e simulação não entram aqui." />
                   </span>
                   <span>·</span>
-                  <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
+                  <span className={pnlColor(dayPnlReal)}>hoje {formatUsd(dayPnlReal)}</span>
                   <span>·</span>
                   <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
                 </div>
@@ -543,11 +547,11 @@ function DashboardPage() {
       {realItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real · {formatUsd(capitalReal)} capital · {formatUsd(pnlReal)} resultado</div>
+            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real · {formatUsd(capitalReal)} capital · {formatUsd(pnlReal + unrealReal)} resultado vivo</div>
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
-            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} abertas={unrealizedByPortfolio[p.id]?.abertas ?? 0} />)}
           </div>
         </div>
       )}
@@ -555,11 +559,11 @@ function DashboardPage() {
       {fakeItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste e fake · {formatUsd(capitalTestnet + capitalDryRun)} capital · {formatUsd(pnlTestnet + pnlDryRun)} resultado <FakeChip modo="testnet" /></div>
+            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste e fake · {formatUsd(capitalTestnet + capitalDryRun)} capital · {formatUsd(pnlTestnet + pnlDryRun + unrealFake)} resultado vivo <FakeChip modo="testnet" /></div>
             <div className="h-px flex-1 bg-[color:var(--hairline)]" />
           </div>
           <div className="grid gap-3">
-            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} abertas={unrealizedByPortfolio[p.id]?.abertas ?? 0} />)}
           </div>
         </div>
       )}
@@ -626,7 +630,7 @@ function MoneyColumn({
   );
 }
 
-function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; index: number; coins?: any[]; unrealized?: number }) {
+function PortfolioCard({ p, index, coins, unrealized = 0, abertas = 0 }: { p: Portfolio; index: number; coins?: any[]; unrealized?: number; abertas?: number }) {
   const cascade = useCascade(index);
   const modo = MODOS_META.find((m) => m.key === p.modo);
   const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
@@ -698,7 +702,7 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 mono text-[10px] text-[color:var(--fg-muted)]">
             <span className={pnlColor(realized)}>fechado {formatUsd(realized)}</span>
             <span>·</span>
-            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}</span>
+            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}{abertas > 0 ? ` · ${abertas} posição${abertas === 1 ? "" : "ões"}` : ""}</span>
           </div>
         </div>
       </div>
