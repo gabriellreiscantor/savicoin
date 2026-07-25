@@ -49,13 +49,20 @@ Deno.serve(async (req) => {
       if (pnl == null) { results.push({ id: r.id, skipped: "sem_historico_bitget" }); continue; }
 
       const novoTipo = pnl >= 0 ? "tp" : "stop";
+      // perda_dia só recebe débito se a ordem foi criada HOJE (dia_atual do
+      // portfólio). Lançamentos retroativos não devem consumir a cota do dia
+      // corrente — evita pausa por perda_maxima_dia por motivo falso.
+      const ordemDia = String(r.created_at ?? "").slice(0, 10);
+      const hitDia = ordemDia && ordemDia === String(portfolio.dia_atual ?? "").slice(0, 10);
+      const debitaPerdaDia = pnl < 0 && hitDia;
       await sb.from("ordens_log").update({ pnl_usd: pnl, tipo: novoTipo }).eq("id", r.id);
       await sb.from("portfolios").update({
         lucro_acumulado: Number(portfolio.lucro_acumulado) + pnl,
-        ...(pnl < 0 ? { perda_dia: Number(portfolio.perda_dia) + Math.abs(pnl) } : {}),
+        ...(debitaPerdaDia ? { perda_dia: Number(portfolio.perda_dia) + Math.abs(pnl) } : {}),
       }).eq("id", portfolio.id);
       portfolio.lucro_acumulado = Number(portfolio.lucro_acumulado) + pnl;
-      if (pnl < 0) portfolio.perda_dia = Number(portfolio.perda_dia) + Math.abs(pnl);
+      if (debitaPerdaDia) portfolio.perda_dia = Number(portfolio.perda_dia) + Math.abs(pnl);
+
 
       results.push({ id: r.id, symbol: r.symbol, lado: r.lado, pnl_usd: pnl, novo_tipo: novoTipo });
     }
