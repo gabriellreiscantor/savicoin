@@ -952,6 +952,7 @@ async function processPortfolio(
           }
           await sb.from("portfolios").update({
             kill_switch: true,
+            kill_switch_motivo: "trailing_dd",
             lucro_acumulado: realized + totalPnl,
           }).eq("id", portfolio.id);
         }
