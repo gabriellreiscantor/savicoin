@@ -19,13 +19,21 @@ Deno.serve(async (req) => {
   const log = (sb: any, pid: string, nivel: string, msg: string) =>
     sb.from("eventos_log").insert({ portfolio_id: pid, nivel, mensagem: `[HL-FLATTEN] ${msg}` });
   try {
-    const auth = req.headers.get("Authorization") ?? "";
-    if (!auth.startsWith("Bearer ")) return new Response(JSON.stringify({ error: "sem auth" }), { status: 401, headers: CORS });
-    const token = auth.replace(/^Bearer\s+/i, "");
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    const { data: userRes, error: uerr } = await sb.auth.getUser(token);
-    if (uerr || !userRes?.user) return new Response(JSON.stringify({ error: "sessão inválida" }), { status: 401, headers: CORS });
-    const uid = userRes.user.id;
+    const engineSecret = req.headers.get("x-engine-secret") ?? "";
+    const expected = Deno.env.get("ENGINE_TICK_SECRET") ?? "";
+    let uid: string | null = null;
+    if (expected && engineSecret === expected) {
+      // Admin bypass (uso pontual de intervenção). Ainda exige portfólio testnet.
+      uid = null;
+    } else {
+      const auth = req.headers.get("Authorization") ?? "";
+      if (!auth.startsWith("Bearer ")) return new Response(JSON.stringify({ error: "sem auth" }), { status: 401, headers: CORS });
+      const token = auth.replace(/^Bearer\s+/i, "");
+      const { data: userRes, error: uerr } = await sb.auth.getUser(token);
+      if (uerr || !userRes?.user) return new Response(JSON.stringify({ error: "sessão inválida" }), { status: 401, headers: CORS });
+      uid = userRes.user.id;
+    }
 
     const { portfolio_id, symbol } = (await req.json().catch(() => ({}))) as { portfolio_id?: string; symbol?: string };
     if (!portfolio_id || !symbol) return new Response(JSON.stringify({ error: "portfolio_id e symbol obrigatórios" }), { status: 400, headers: CORS });
@@ -33,7 +41,9 @@ Deno.serve(async (req) => {
     const { data: p } = await sb.from("portfolios")
       .select("id, user_id, credential_id, execucao_modo, hedge_mode")
       .eq("id", portfolio_id).maybeSingle();
-    if (!p || (p as any).user_id !== uid) return new Response(JSON.stringify({ error: "portfólio inválido" }), { status: 403, headers: CORS });
+    if (!p) return new Response(JSON.stringify({ error: "portfólio não encontrado" }), { status: 404, headers: CORS });
+    if (uid && (p as any).user_id !== uid) return new Response(JSON.stringify({ error: "não autorizado" }), { status: 403, headers: CORS });
+
 
     const creds = await loadCreds(sb, p);
     if (!creds) return new Response(JSON.stringify({ error: "credencial não carregou" }), { status: 400, headers: CORS });
