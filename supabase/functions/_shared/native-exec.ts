@@ -880,17 +880,13 @@ export async function nativeEquityGuard(
   if (!cut || cut <= 0) return false;
   if (portfolio.kill_switch) return false;
   try {
-    // FAIL-CLOSED: equity local indisponível → não confiamos, pausa aberturas.
+    // engine-tick faz o fail-closed ESCALONADO (retry + streak) antes de nos
+    // chamar. Se ainda assim chegar sem equity, tratamos como no-op silencioso
+    // (o próprio tick já está pulando este bloco quando missingPrice=true).
     if (equityLocal == null || !Number.isFinite(equityLocal) || opts?.missingPrice) {
-      if (!portfolio.parado) {
-        await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
-        await sb.from("eventos_log").insert({
-          portfolio_id: portfolio.id, nivel: "error",
-          mensagem: `[EQUITY GUARD] equity local indisponível (preço público ausente para alguma perna aberta). Aberturas pausadas até o feed voltar. Nenhuma posição foi fechada.`,
-        });
-      }
-      return true; // bloqueia o resto do tick
+      return false;
     }
+
 
     // Sanity opcional (1x por hora): loga divergência entre wallet HL e ledger local.
     try {
