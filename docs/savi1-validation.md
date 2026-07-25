@@ -1,3 +1,6 @@
+> ⚠️ **AVISO — MEDIDAS INFLADAS ~3× (bug de exposição no harness).**
+> O harness original (`runStratOnBlock`) simulou cada moeda em isolamento com o capital cheio ($500) e o first-order cheio, depois somou os PnLs. Isso multiplicou a exposição efetiva por ~3× (número de moedas). **A ordenação relativa entre variantes permanece válida** (savi1-v3 continua pior que `ai`), **mas as magnitudes absolutas não são confiáveis**. Números corrigidos exigem re-run com `simularSavi1Multi` (harness já corrigido em 24/07).
+
 # SAVI-1 v2 — Validação anti-overfitting
 
 _Gerado por `bun scripts/backtest-validation.ts` · 2026-07-25T17:44:16Z_
