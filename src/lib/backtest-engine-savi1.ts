@@ -159,9 +159,9 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
   const stopFrac = cfg.stop_loss_pct / 100;
   const trailingFrac = (flags.trailing_dev_pct ?? 0) / 100;
   const slZonaFrac = (flags.sl_zona_pct ?? 0) / 100;
-  // Última camada = distância cumulativa até max_so
-  const ultimaCamadaPctLong = distSO(cfg.modo, cfg.modo.max_so) / 100; // queda desde open
-  const ultimaCamadaPctShort = ultimaCamadaPctLong; // simétrico p/ short (subida)
+  // Última camada (para sl_zona) é per-ciclo agora — depende do step0 efetivo (fixo ou ATR).
+  // Calculamos on-the-fly usando c.desvio_step0.
+  const fallbackStep0Pct = cfg.modo.desvio_pct;
 
   const equityGuardCut = Number(cfg.guards?.equity_guard_cut_loss_usd ?? cfg.capital_usd * 0.70);
   const trailPct = Number(cfg.guards?.trailing_dd_pct ?? 15);
