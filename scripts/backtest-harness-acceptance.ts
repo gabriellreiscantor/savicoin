@@ -51,12 +51,13 @@ for (const key of CRASH_KEYS) {
   const rOld = simular(cfgOld(), cen.precos, cen.altBeta);
   const oldPct = (rOld.totais.pnl_total / CAPITAL) * 100;
 
-  // New: 3 séries pré-computadas (BTC=beta1, ETH/SOL=altBeta) — MESMO input semântico
-  const seriesBTC = cen.precos.slice();
-  const seriesAlt = cen.precos.map((p) => 1 + (p - 1) * cen.altBeta);
-  const precosPorMoeda = [seriesBTC, seriesAlt, seriesAlt];
+  // New: engine antigo aplica altBeta a TODAS as 3 moedas (só suporta 1 série interna).
+  // Para acceptance semântico, replicamos: 3 séries idênticas com altBeta baked-in.
+  const serie = cen.precos.map((p) => 1 + (p - 1) * cen.altBeta);
+  const precosPorMoeda = [serie, serie, serie];
   const rNew = simularSavi1Multi(cfgNew(), precosPorMoeda);
   const newPct = (rNew.pnl_total / CAPITAL) * 100;
+
 
   const delta = Math.abs(oldPct - newPct);
   const ok = delta < TOLERANCIA_PP;
