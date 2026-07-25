@@ -269,7 +269,7 @@ function DashboardPage() {
                 <div className="mt-1 flex items-baseline gap-3">
                   <CountUpNumber
                     value={pnlReal}
-                    format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
+                      format={(v) => formatUsd(v)}
                     className={`font-mono text-[40px] font-medium leading-none ${pnlColor(pnlReal)}`}
                   />
                   <span className={`font-mono text-xs ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "▲" : "▼"} ganho acumulado</span>
@@ -288,16 +288,16 @@ function DashboardPage() {
                 <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{formatUsd(pnlReal)}</div>
                   </div>
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{formatUsd(unrealReal)}</div>
                     <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
                   </div>
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{formatUsd(pnlReal + unrealReal)}</div>
                   </div>
                 </div>
                 {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
@@ -373,7 +373,7 @@ function DashboardPage() {
               <div className="mt-1 flex items-baseline gap-3">
                 <CountUpNumber
                   value={pnlTestnet + pnlDryRun + unrealFake}
-                  format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
+                    format={(v) => formatUsd(v)}
                   className={`font-mono text-[32px] font-medium leading-none ${pnlColor(pnlTestnet + pnlDryRun + unrealFake)}`}
                 />
                 <span className={`font-mono text-xs ${pnlColor(pnlTestnet + pnlDryRun + unrealFake)}`}>
@@ -383,12 +383,12 @@ function DashboardPage() {
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[color:var(--fg-muted)]">
                 <span>capital simulado {formatUsd(capitalTestnet + capitalDryRun)}</span>
                 <span>·</span>
-                <span className={pnlColor(pnlTestnet + pnlDryRun)}>fechado {(pnlTestnet + pnlDryRun) >= 0 ? "+" : ""}{formatUsd(pnlTestnet + pnlDryRun)}</span>
+                <span className={pnlColor(pnlTestnet + pnlDryRun)}>fechado {formatUsd(pnlTestnet + pnlDryRun)}</span>
                 <span>·</span>
-                <span className={pnlColor(unrealFake)}>aberto {unrealFake >= 0 ? "+" : ""}{formatUsd(unrealFake)}</span>
+                <span className={pnlColor(unrealFake)}>aberto {formatUsd(unrealFake)}</span>
                 <span>·</span>
                 <span className={pnlColor(dayPnlTestnet + dayPnlDryRun)}>
-                  hoje {(dayPnlTestnet + dayPnlDryRun) >= 0 ? "+" : ""}{formatUsd(dayPnlTestnet + dayPnlDryRun)}
+                  hoje {formatUsd(dayPnlTestnet + dayPnlDryRun)}
                 </span>
                 <span>·</span>
                 <span>equity {formatUsd(capitalTestnet + capitalDryRun + pnlTestnet + pnlDryRun + unrealFake)}</span>
@@ -611,9 +611,9 @@ function MoneyColumn({
         </div>
         <div>
           <div className="caps text-[9px] text-[color:var(--fg-muted)]">resultado vivo</div>
-          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(live)}`}>{live >= 0 ? "+" : ""}{formatUsd(live)}</div>
+          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(live)}`}>{formatUsd(live)}</div>
           <div className="mono mt-1 text-[9px] text-[color:var(--fg-muted)]">
-            fechado {pnl >= 0 ? "+" : ""}{formatUsd(pnl)} · aberto {unrealized >= 0 ? "+" : ""}{formatUsd(unrealized)}
+            fechado {formatUsd(pnl)} · aberto {formatUsd(unrealized)}
           </div>
         </div>
       </div>
@@ -685,7 +685,7 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
           <div className="caps text-[10px] text-[color:var(--fg-secondary)]">resultado vivo</div>
           <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline gap-2 ${pnlColor(livePnl)}`}>
             <span className="flex items-baseline">
-              {livePnl >= 0 ? "+" : ""}{formatUsd(livePnl)}
+              {formatUsd(livePnl)}
               <FakeChip modo={p.execucao_modo} className="self-center" />
             </span>
             {capital > 0 && (
@@ -696,9 +696,9 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
             )}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 mono text-[10px] text-[color:var(--fg-muted)]">
-            <span className={pnlColor(realized)}>fechado {realized >= 0 ? "+" : ""}{formatUsd(realized)}</span>
+            <span className={pnlColor(realized)}>fechado {formatUsd(realized)}</span>
             <span>·</span>
-            <span className={pnlColor(openPnl)}>aberto {openPnl >= 0 ? "+" : ""}{formatUsd(openPnl)}</span>
+            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}</span>
           </div>
         </div>
       </div>
