@@ -289,17 +289,18 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
 
     // Bloco 1 — trailing: se armado, atualiza peak e fecha ao devolver
     if (c.trailing_armed) {
+      const dev = c.trailing_dev_frac;
       if (side === "long") {
         c.trailing_peak = Math.max(c.trailing_peak, p);
         const devolveu = (c.trailing_peak - p) / c.trailing_peak;
-        if (devolveu >= trailingFrac && p >= c.trailing_alvo) {
+        if (devolveu >= dev && p >= c.trailing_alvo) {
           fecharPnl(c, side, st, p, "tp_trailing", t);
           return;
         }
       } else {
         c.trailing_peak = c.trailing_peak === 0 ? p : Math.min(c.trailing_peak, p);
         const devolveu = (p - c.trailing_peak) / c.trailing_peak;
-        if (devolveu >= trailingFrac && p <= c.trailing_alvo) {
+        if (devolveu >= dev && p <= c.trailing_alvo) {
           fecharPnl(c, side, st, p, "tp_trailing", t);
           return;
         }
