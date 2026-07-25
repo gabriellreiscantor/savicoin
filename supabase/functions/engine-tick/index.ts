@@ -28,6 +28,14 @@ const POSITION_STALE_HOURS = 72;
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
   desvio_pct: number; tp_pct: number; lados: string;
+  desvio_atr_mult?: number | null;
+  trailing_dev_atr_mult?: number | null;
+  universo_permitido?: string[] | null;
+  entrada_rsi?: boolean | null;
+  rsi_long_max?: number | null;
+  rsi_short_min?: number | null;
+  sl_zona_pct?: number | null;
+  trailing_tp?: boolean | null;
 };
 
 async function getTicker(symbol: string): Promise<number | null> {
