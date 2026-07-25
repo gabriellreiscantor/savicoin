@@ -48,19 +48,21 @@ const SAVI1_V3 = {
 type StratLike = { camadas: number; mult_volume: number; mult_desvio: number; desvio_pct: number; tp_pct: number };
 
 function makeCfg(strat: StratLike, flags: Savi1Flags, trailing_dd_pct = 15): Savi1SimConfig {
+  // UM portfólio com N moedas (capital/guards compartilhados, espelhando produção).
   return {
     capital_usd: CAPITAL, hedge_mode: true, stop_loss_pct: 6,
     modo: { max_so: strat.camadas - 1, desvio_pct: strat.desvio_pct, mult_desvio: strat.mult_desvio, mult_volume: strat.mult_volume, tp_pct: strat.tp_pct },
-    moedas: [{
-      symbol: "SIM",
-      first_order_long_usd: FO_POR_MOEDA * MOEDAS.length,
-      first_order_short_usd: FO_POR_MOEDA * MOEDAS.length,
+    moedas: MOEDAS.map((sym) => ({
+      symbol: sym,
+      first_order_long_usd: FO_POR_MOEDA,
+      first_order_short_usd: FO_POR_MOEDA,
       alavancagem: ALAV, posicao: "long+short", dobrar_long: false, dobrar_short: false,
-    }],
+    })),
     guards: { equity_guard_cut_loss_usd: CAPITAL * 0.70, trailing_dd_pct, perda_maxima_dia_usd: CAPITAL * 0.07, candlesPerDay: 24 },
     savi1: flags,
   };
 }
+
 
 function aplicarCustos(r: Savi1Result, cfg: Savi1SimConfig): number {
   const notionalPorCiclo = FO_POR_MOEDA * MOEDAS.length * cfg.moedas[0].alavancagem;
