@@ -84,7 +84,7 @@ function RelatoriosPage() {
   const ordensView = useMemo(() => ordens.filter((o) => scopeIds.has(o.portfolio_id)), [ordens, scopeIds]);
 
   const globalStats = useMemo(() => {
-    const closed = ordensView.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+    const closed = ordensView.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual"));
     const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
     const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
     const grossWin = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
@@ -109,7 +109,7 @@ function RelatoriosPage() {
   const perPortfolio = useMemo(() => {
     return portfoliosView.map((p) => {
       const os = ordensView.filter((o) => o.portfolio_id === p.id);
-      const closed = os.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+      const closed = os.filter((o) => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual"));
       const wins = closed.filter((o) => Number(o.pnl_usd) > 0);
       const losses = closed.filter((o) => Number(o.pnl_usd) < 0);
       const grossW = wins.reduce((a, o) => a + Number(o.pnl_usd), 0);
@@ -204,7 +204,7 @@ function RelatoriosPage() {
         
         // Ordens desta moeda neste portfolio
         const os = ordensView.filter(o => o.portfolio_id === p.p.id && o.symbol === c.symbol);
-        const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop"));
+        const closed = os.filter(o => o.pnl_usd != null && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual"));
         
         s.pnl += closed.reduce((a, o) => a + Number(o.pnl_usd), 0);
         s.ciclos += closed.length;
