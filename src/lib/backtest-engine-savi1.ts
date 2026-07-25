@@ -490,15 +490,19 @@ export function simularSavi1Multi(cfg: Savi1SimConfig, precosPorMoeda: number[][
 
   function fecharPnl(c: CicloState, side: "long" | "short", st: MState, p: number, tipo: "tp" | "tp_trailing" | "stop" | "sl_zona", t: number) {
     let pnl = 0;
-    if (tipo === "tp" || tipo === "tp_trailing") {
+    if (tipo === "tp") {
+      // Alinhado ao engine antigo: TP como ordem-limite que enche em avg × (1+tpFrac).
+      // Ganho realizado = usdSize × tpFrac × alav (não movePct do candle, que pode overshoot).
+      pnl = c.usdSize * tpFrac * st.alav;
+      out.tps++;
+    } else if (tipo === "tp_trailing") {
+      // Trailing captura o overshoot real (é essa a razão do bloco existir).
       const movePct = side === "long" ? (p - c.avgPreco) / c.avgPreco : (c.avgPreco - p) / c.avgPreco;
       pnl = c.usdSize * movePct * st.alav;
       out.tps++;
-      if (tipo === "tp_trailing") {
-        out.tps_trailing++;
-        const extraMove = Math.max(0, movePct - tpFrac);
-        out.trailing_extra_usd += c.usdSize * extraMove * st.alav;
-      }
+      out.tps_trailing++;
+      const extraMove = Math.max(0, movePct - tpFrac);
+      out.trailing_extra_usd += c.usdSize * extraMove * st.alav;
     } else if (tipo === "stop") {
       pnl = -c.usdSize * stopFrac * st.alav;
       out.stops++;
@@ -507,6 +511,7 @@ export function simularSavi1Multi(cfg: Savi1SimConfig, precosPorMoeda: number[][
       pnl = c.usdSize * movePct * st.alav;
       out.sl_zona_hits++;
     }
+
     pnlReal += pnl;
     if (pnl < 0) perdaDia += -pnl;
     c.ativo = false;
