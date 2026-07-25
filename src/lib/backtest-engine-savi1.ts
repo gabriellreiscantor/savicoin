@@ -513,11 +513,19 @@ export function simularSavi1Multi(cfg: Savi1SimConfig, precosPorMoeda: number[][
     }
 
     pnlReal += pnl;
-    if (pnl < 0) perdaDia += -pnl;
+    if (pnl < 0) {
+      perdaDia += -pnl;
+      // Alinhado ao engine antigo: pausa por perda-máxima-dia é setada INLINE ao stop,
+      // bloqueando reopen imediato no mesmo tick.
+      if (perdaMaxDia > 0 && perdaDia >= perdaMaxDia && pauseUntil <= t) {
+        pauseUntil = (diaAtual + 1) * candlesPerDay;
+      }
+    }
     c.ativo = false;
     const firstUsd = side === "long" ? st.foLong : st.foShort;
     const dob = side === "long" ? st.dobLong : st.dobShort;
     tryOpen(c, side, firstUsd, dob, st, t);
+
   }
 
   function processarCiclo(c: CicloState, side: "long" | "short", st: MState, t: number) {
