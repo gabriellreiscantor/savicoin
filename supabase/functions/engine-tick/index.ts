@@ -884,9 +884,10 @@ async function processPortfolio(
     }
 
 
-    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar).
+    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar). Fail-closed: só
+    // avalia com equity confiável.
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
-    if (meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
+    if (equityConfiavel && meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
       const protegido = equityDry - capital;
       await sb.from("portfolios").update({
         profit_guard_hit_at: new Date().toISOString(),
@@ -899,6 +900,7 @@ async function processPortfolio(
       portfolio.profit_guard_hit_at = new Date().toISOString();
       portfolio.lucro_protegido_usd = protegido;
     }
+
 
     // Tier 1 · D — Alerta de posição parada há muito tempo (sem TP).
     // Loga UMA vez por ciclo (via stale_alerted) — não fecha nada automaticamente.
