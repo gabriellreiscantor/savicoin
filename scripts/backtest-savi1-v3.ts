@@ -12,7 +12,7 @@
 //  (e) Crashes: nenhum cenário pior que -35% em NENHUMA das variantes trailing_dd
 
 import { writeFileSync } from "node:fs";
-import { simularSavi1, type Savi1SimConfig, type Savi1Flags, type Savi1Result } from "../src/lib/backtest-engine-savi1";
+import { simularSavi1Multi, type Savi1SimConfig, type Savi1Flags, type Savi1Result } from "../src/lib/backtest-engine-savi1";
 import { SCENARIOS } from "../src/lib/backtest-scenarios";
 
 const CAPITAL = 500;
