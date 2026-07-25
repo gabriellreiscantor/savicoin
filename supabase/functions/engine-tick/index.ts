@@ -201,6 +201,16 @@ async function processLado(
   if (cfg.posicao === "long" && isShort) return;
   if (cfg.posicao === "short" && !isShort) return;
 
+  // SAVI-1 v2 · universo_permitido: se a estratégia restringe o universo, bloqueia moedas fora dele.
+  // Só bloqueia na ABERTURA (ciclo_ativo=false); posições já abertas seguem até fechar.
+  if (!moeda.ciclo_ativo && Array.isArray(est.universo_permitido) && est.universo_permitido.length > 0) {
+    if (!est.universo_permitido.includes(symbol)) {
+      // Log silencioso (info) — evita poluir o feed a cada tick.
+      return;
+    }
+  }
+
+
   const price = await getTicker(symbol);
   if (price == null) {
     await sb.from("eventos_log").insert({
