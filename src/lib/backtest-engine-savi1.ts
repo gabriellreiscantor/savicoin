@@ -207,7 +207,13 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
       if (side === "long" && r > (flags.rsi_long_max ?? 100)) { out.rsi_blocks++; return; }
       if (side === "short" && r < (flags.rsi_short_min ?? 0)) { out.rsi_blocks++; return; }
     }
-    abrir(c, precoAlt[t], firstUsd * (dob ? 2 : 1));
+    // Espaçamento efetivo desta abertura: ATR (se configurado) OU fixo do modo. Piso = modo.desvio_pct.
+    let step0Pct = fallbackStep0Pct;
+    if (flags.desvio_atr_mult && flags.desvio_atr_mult > 0) {
+      const atrP = atrPct14(precoAlt, t);
+      step0Pct = Math.max(fallbackStep0Pct, flags.desvio_atr_mult * atrP);
+    }
+    abrir(c, precoAlt[t], firstUsd * (dob ? 2 : 1), step0Pct);
     out.ciclos_abertos++;
   };
 
