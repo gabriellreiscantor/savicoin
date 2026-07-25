@@ -340,7 +340,7 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
     const moveFromOpen = side === "long" ? (c.precoOpen - p) / c.precoOpen : (p - c.precoOpen) / c.precoOpen;
     const prox = c.soUsadas + 1;
     const firstUsd = side === "long" ? st.foLong : st.foShort;
-    if (prox <= cfg.modo.max_so && moveFromOpen * 100 >= distSO(cfg.modo, prox)) {
+    if (prox <= cfg.modo.max_so && moveFromOpen * 100 >= distSO(c.desvio_step0, cfg.modo.mult_desvio, prox)) {
       const soSize = firstUsd * Math.pow(cfg.modo.mult_volume, prox);
       aplicarSO(c, p, soSize);
       out.sos_max = Math.max(out.sos_max, c.soUsadas);
