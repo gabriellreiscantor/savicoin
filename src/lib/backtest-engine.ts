@@ -260,7 +260,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
 
     for (const st of states) {
       // ============ LONG ============
-      if (st.ehLong) {
+      longBlock: if (st.ehLong) {
         const c = st.ciclo_long;
         if (c.ativo) {
           c.ticksAbertos++;
@@ -274,7 +274,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             st.r.sos_max_long = Math.max(st.r.sos_max_long, c.soUsadas);
             c.ativo = false;
             tentarReabrir(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1), t);
-            continue;
+            break longBlock; // pula SO/flut do long, mas ainda processa SHORT abaixo
           }
           if (movePct <= -stopFrac) {
             const pnl = -c.usdSize * stopFrac * st.alav;
@@ -286,7 +286,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             registrarPerdaDia(t, pnl);
             c.ativo = false;
             tentarReabrir(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1), t);
-            continue;
+            break longBlock;
           }
           const dropFromOpen = (c.precoOpen - p) / c.precoOpen;
           const proxSO = c.soUsadas + 1;
@@ -305,7 +305,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
         }
       }
       // ============ SHORT ============
-      if (st.ehShort) {
+      shortBlock: if (st.ehShort) {
         const c = st.ciclo_short;
         if (c.ativo) {
           c.ticksAbertos++;
@@ -319,7 +319,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             st.r.sos_max_short = Math.max(st.r.sos_max_short, c.soUsadas);
             c.ativo = false;
             tentarReabrir(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1), t);
-            continue;
+            break shortBlock;
           }
           if (movePct <= -stopFrac) {
             const pnl = -c.usdSize * stopFrac * st.alav;
@@ -331,7 +331,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             registrarPerdaDia(t, pnl);
             c.ativo = false;
             tentarReabrir(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1), t);
-            continue;
+            break shortBlock;
           }
           const riseFromOpen = (p - c.precoOpen) / c.precoOpen;
           const proxSO = c.soUsadas + 1;
@@ -349,6 +349,7 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
         }
       }
     }
+
 
     pnlFlutuantePorSim.push(pnlFlutuanteAgora);
     const equityAtual = cfg.capital_usd + pnlRealizadoAcum.valor + pnlFlutuanteAgora;
