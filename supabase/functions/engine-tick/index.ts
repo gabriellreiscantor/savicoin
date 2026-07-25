@@ -693,9 +693,12 @@ async function processPortfolio(
     };
 
     // V4 · A2 — Equity Guard native no início do tick, usando EQUITY LOCAL.
-    // Fail-closed ESCALONADO: getTicker já faz 2 retries; se ainda assim vier
-    // vazio, aumentamos o streak. 1-2 ticks = warn + bloqueia aberturas; 3+ =
-    // parado=true. Quando o preço volta, o streak zera automaticamente.
+    // Fail-closed HÍBRIDO (Opção C):
+    //   ticks 1-4 sem preço → warn + bloqueia aberturas (guards não avaliados);
+    //   tick 5 sem preço COM posição aberta → FLATTEN GERAL reduce-only + kill_switch;
+    //   tick 5 sem preço SEM posição aberta → parado=true (sem flatten);
+    //   feed voltando em qualquer momento antes do 5 → zera streak.
+    // Reduce-only não depende do nosso feed público, então funciona mesmo cego.
     let feedFailBlockOpenings = false;
     if (creds) {
       const pre = await computeLocalEquity();
@@ -704,24 +707,57 @@ async function processPortfolio(
         const newStreak = prevStreak + 1;
         await sb.from("portfolios").update({ missing_price_streak: newStreak }).eq("id", portfolio.id);
         portfolio.missing_price_streak = newStreak;
-        if (newStreak >= 3) {
-          if (!portfolio.parado) {
-            await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
+        if (newStreak >= 5) {
+          const openLegsCount = pre.openLegs.length; // pernas com ciclo_ativo E preço no cache (algumas podem ter caído). Contamos as ativas no DB.
+          const ativasDb = moedas.filter((m: any) => m.ciclo_ativo);
+          if (ativasDb.length > 0) {
+            // FLATTEN GERAL — cega, market reduce-only por perna. Contabilidade
+            // igual ao hl-flatten (tipo='flatten_feed_morto').
+            let totalPnl = 0;
+            const nowIso = new Date().toISOString();
+            for (const m of ativasDb) {
+              const pnl = await nativeCloseSymbol(sb, portfolio, m, creds);
+              totalPnl += pnl;
+              await sb.from("ordens_log").insert({
+                portfolio_id: portfolio.id, symbol: m.symbol, tipo: "flatten_feed_morto",
+                lado: m.lado, qtd: Number(m.qtd_total ?? 0), preco: null,
+                pnl_usd: pnl, dry_run: false,
+              });
+            }
+            const debitaPerdaDia = totalPnl < 0
+              ? { perda_dia: Number(portfolio.perda_dia ?? 0) + Math.abs(totalPnl) }
+              : {};
+            await sb.from("moedas_estado").update({
+              ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+              so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
+            }).eq("portfolio_id", portfolio.id);
+            await sb.from("portfolios").update({
+              parado: true, kill_switch: true,
+              missing_price_streak: newStreak,
+              lucro_acumulado: Number(portfolio.lucro_acumulado ?? 0) + totalPnl,
+              ...debitaPerdaDia,
+            }).eq("id", portfolio.id);
             await sb.from("eventos_log").insert({
               portfolio_id: portfolio.id, nivel: "error",
-              mensagem: `[EQUITY GUARD] feed público sem preço por ${newStreak} ticks consecutivos. Portfólio PARADO. Nenhuma posição foi fechada; libere manualmente quando o feed voltar.`,
+              mensagem: `[FEED MORTO] feed público sem preço por ${newStreak} ticks e havia ${ativasDb.length} ${ativasDb.length === 1 ? "perna aberta" : "pernas abertas"}. FLATTEN GERAL executado (reduce-only, cego), pnl ${totalPnl.toFixed(2)} USDT contabilizado como flatten_feed_morto. kill_switch ATIVADO.`,
             });
+          } else {
+            if (!portfolio.parado) {
+              await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
+              await sb.from("eventos_log").insert({
+                portfolio_id: portfolio.id, nivel: "error",
+                mensagem: `[FEED MORTO] feed público sem preço por ${newStreak} ticks (nenhuma posição aberta). Portfólio PARADO; libere manualmente quando o feed voltar.`,
+              });
+            }
           }
           return;
         }
-        // 1-2 ticks: só bloqueia aberturas e loga warn (não fecha, não para).
+        // 1-4 ticks: só bloqueia aberturas e loga warn (não fecha, não para).
         feedFailBlockOpenings = true;
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `[EQUITY GUARD] preço público ausente para alguma perna aberta (tick ${newStreak}/3). Aberturas bloqueadas neste tick; guards não avaliados.`,
+          mensagem: `[FEED] preço público ausente para alguma perna aberta (tick ${newStreak}/5). Aberturas bloqueadas; guards não avaliados. Se persistir até 5, flatten geral automático.`,
         });
-        // NÃO chama nativeEquityGuard nem trailing sem equity confiável — pula
-        // para o processamento por-moeda, que também respeita blockNewCycles.
       } else {
         if (prevStreak > 0) {
           await sb.from("portfolios").update({ missing_price_streak: 0 }).eq("id", portfolio.id);
@@ -733,6 +769,7 @@ async function processPortfolio(
         if (tripped) return;
       }
     }
+
 
 
 

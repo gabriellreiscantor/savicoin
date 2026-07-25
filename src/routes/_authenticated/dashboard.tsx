@@ -149,7 +149,7 @@ function DashboardPage() {
   const hitRateFake = useMemo(() => {
     // flatten_manual conta como fechamento; win = pnl_usd > 0.
     const closed = ordens.filter((o) => fakeIds.has(o.portfolio_id)
-      && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual"));
+      && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual" || o.tipo === "flatten_feed_morto"));
     const wins = closed.filter((o) => Number(o.pnl_usd ?? 0) > 0).length;
     return { pct: closed.length > 0 ? (wins / closed.length) * 100 : null, tps: wins, total: closed.length };
   }, [ordens, fakeIds]);
