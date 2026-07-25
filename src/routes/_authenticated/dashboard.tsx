@@ -519,7 +519,7 @@ function DashboardPage() {
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
-            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} />)}
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
           </div>
         </div>
       )}
@@ -531,7 +531,7 @@ function DashboardPage() {
             <div className="h-px flex-1 bg-[color:var(--hairline)]" />
           </div>
           <div className="grid gap-3">
-            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} />)}
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
           </div>
         </div>
       )}
@@ -592,16 +592,19 @@ function MoneyColumn({
   );
 }
 
-function PortfolioCard({ p, index, coins }: { p: Portfolio; index: number; coins?: any[] }) {
+function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; index: number; coins?: any[]; unrealized?: number }) {
   const cascade = useCascade(index);
   const modo = MODOS_META.find((m) => m.key === p.modo);
   const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
 
   const capital = Number(p.capital_usd);
-  const equityNow = capital + Number(p.lucro_acumulado);
+  const equityNow = capital + Number(p.lucro_acumulado) + Number(unrealized || 0);
   const cut = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
   const meta = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
   const pos = Math.max(0, Math.min(1, (equityNow - cut) / Math.max(1, meta - cut)));
+  const pctRange = ((equityNow - cut) / Math.max(1, meta - cut)) * 100;
+  const atFloor = equityNow <= cut;
+  const atCeiling = equityNow >= meta;
 
   const symbols = (coins ?? []).map((c) => String(c.symbol).replace(/USDT$/, "").replace(/^1000/, "1000·"));
 
@@ -660,17 +663,39 @@ function PortfolioCard({ p, index, coins }: { p: Portfolio; index: number; coins
 
       {/* Equity range bar */}
       <div className="mt-4">
-        <div className="flex items-center gap-1 mb-1">
-          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
-          <InfoTip text="Onde seu equity está entre a perda máxima (esquerda) e a meta de saque (direita)." />
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex items-center gap-1">
+            <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
+            <InfoTip text="Onde seu equity (realizado + posições abertas) está entre a perda máxima (esquerda) e a meta de saque (direita). Atualiza em tempo real com o mark-to-market." />
+          </div>
+          <span className={`mono text-[10px] ${atFloor ? "text-[color:var(--loss)]" : atCeiling ? "text-[color:var(--profit)]" : "text-[color:var(--fg-secondary)]"}`}>
+            {formatUsd(equityNow)} · {pctRange.toFixed(1)}%
+          </span>
         </div>
         <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
+          {/* fill from center to current position */}
+          <div
+            className="absolute inset-y-0 rounded-full"
+            style={{
+              left: `${Math.min(50, pos * 100)}%`,
+              width: `${Math.abs(pos * 100 - 50)}%`,
+              background: pos >= 0.5 ? "var(--profit)" : "var(--loss)",
+              opacity: 0.55,
+            }}
+          />
+          {/* center reference tick */}
+          <div className="absolute inset-y-0 left-1/2 w-px bg-[color:var(--hairline)]" />
           <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
           <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
-          <div className="absolute -top-1 h-3 w-0.5 bg-[color:var(--foreground)]" style={{ left: `${pos * 100}%` }} />
+          {/* marker centered on position */}
+          <div
+            className="absolute -top-1 h-3 w-[3px] rounded-sm bg-[color:var(--foreground)] shadow"
+            style={{ left: `${pos * 100}%`, transform: "translateX(-50%)", transition: "left 300ms ease-out" }}
+          />
         </div>
         <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[color:var(--fg-muted)]">
           <span>cut ${cut.toFixed(0)}</span>
+          <span className="text-[color:var(--fg-secondary)]">capital ${capital.toFixed(0)}</span>
           <span>meta ${meta.toFixed(0)}</span>
         </div>
       </div>
