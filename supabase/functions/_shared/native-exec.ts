@@ -774,6 +774,14 @@ export async function nativeAdoptOrphan(
       const lado: "long" | "short" = posSide === "Sell" ? "short" : "long";
       const isShort = lado === "short";
 
+      // ONE-WAY ADOPT GUARD: em portfólio sem hedge, só a row cujo lado_hint bate
+      // com o side real pode adotar a posição de idx=0. Sem esse gate, a row
+      // espelho adota a mesma posição toda tick (mirror-guard do reconcile limpa
+      // logo em seguida) → spam de "posição órfã ADOTADA" no feed.
+      if (!portfolio.hedge_mode && moeda.lado_hint && moeda.lado_hint !== lado) {
+        continue;
+      }
+
       // Reancora TP/SL na Bybit (podem ter ficado sem trading-stop).
       const tpPct = Number(est?.tp_pct ?? 1.3) / 100;
       const tpPrice = isShort ? avgPrice * (1 - tpPct) : avgPrice * (1 + tpPct);
@@ -808,6 +816,7 @@ export async function nativeAdoptOrphan(
   }
   return false;
 }
+
 
 // ============================================================================
 // V4 · A2 — Equity Guard native. Lê wallet-balance (cache 60s por portfólio),

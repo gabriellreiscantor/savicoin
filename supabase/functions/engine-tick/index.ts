@@ -652,10 +652,10 @@ async function processPortfolio(
     const equityDry = capital + realized + unrealized;
 
     // Tier 1 · E — Monitor de desequilíbrio de hedge.
-    // Se a exposição líquida (|long − short|) passar de 40% do capital, o "hedge"
-    // virou aposta direcional — alerta pra revisão. Não fecha automaticamente:
-    // trailing guard/equity guard já cobrem o corte quando vira prejuízo.
-    {
+    // Só faz sentido em portfólios hedge (long+short simultâneos). Em one-way
+    // (Hyperliquid, ex-hedge_mode=false) só existe uma perna por vez → o alerta
+    // vira ruído estrutural. Suprimimos por completo.
+    if (portfolio.hedge_mode) {
       let notionalLong = 0, notionalShort = 0;
       for (const leg of openLegs) {
         const notional = Number(leg.m.preco_medio) * Number(leg.m.qtd_total) * Number(leg.cfg.alavancagem ?? 1);
@@ -675,6 +675,7 @@ async function processPortfolio(
         portfolio.hedge_imbalance_alerted_at = new Date().toISOString();
       }
     }
+
 
     // EQUITY GUARD dry-run (native já tratado acima via walletBalance).
     if (!creds) {
