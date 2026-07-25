@@ -39,13 +39,20 @@ type Estrategia = {
 };
 
 async function getTicker(symbol: string): Promise<number | null> {
-  try {
-    const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
-    const j = await safeJson(r, `public tickers mainnet ${symbol}`);
-    const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
-    return Number.isFinite(price) ? price : null;
-  } catch { return null; }
+  // 2 retries com backoff curto — cobre blip transitório de rede da HL/Bybit.
+  // Persistindo, o chamador é quem decide (missingPrice + streak).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const j = await safeJson(r, `public tickers mainnet ${symbol}`);
+      const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
+      if (Number.isFinite(price)) return price;
+    } catch { /* fall through to retry */ }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+  }
+  return null;
 }
+
 
 async function getKlines(symbol: string, interval: string, limit: number) {
   const r = await bybitFetch(ENV_PUB, `/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
