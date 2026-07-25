@@ -702,7 +702,7 @@ function PortfolioCard({ p, index, coins, unrealized = 0, abertas = 0 }: { p: Po
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 mono text-[10px] text-[color:var(--fg-muted)]">
             <span className={pnlColor(realized)}>fechado {formatUsd(realized)}</span>
             <span>·</span>
-            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}{abertas > 0 ? ` · ${abertas} posição${abertas === 1 ? "" : "ões"}` : ""}</span>
+            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}{abertas > 0 ? ` · ${abertas} ${abertas === 1 ? "posição" : "posições"}` : ""}</span>
           </div>
         </div>
       </div>
