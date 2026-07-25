@@ -42,6 +42,7 @@ type OrdemRow = {
 };
 
 type MoedaEstado = {
+  id?: string;
   portfolio_id: string;
   symbol: string;
   lado: string | null;
@@ -252,10 +253,9 @@ export function CandleChart({
             .limit(MAX_MARKERS),
           supabase
             .from("moedas_estado")
-            .select("portfolio_id, symbol, lado, preco_medio, qtd_total, ciclo_ativo, so_usadas, grade")
+            .select("id, portfolio_id, symbol, lado, preco_medio, qtd_total, ciclo_ativo, so_usadas, grade")
             .eq("portfolio_id", portfolioId)
-            .eq("symbol", symbol)
-            .maybeSingle(),
+            .eq("symbol", symbol),
           supabase
             .from("moedas_config")
             .select("estrategia")
@@ -299,12 +299,14 @@ export function CandleChart({
         const closer = rows.find((r) => r.tipo === "tp" || r.tipo === "stop" || r.tipo === "close_manual");
         setLastClosed(closer ? { tipo: closer.tipo, pnl: closer.pnl_usd, at: closer.created_at } : null);
 
-        setEstado((meRes.data as MoedaEstado) ?? null);
+        const estados = ((meRes.data ?? []) as MoedaEstado[]);
+        const estadoAtual = estados.find((m) => m.ciclo_ativo) ?? estados[0] ?? null;
+        setEstado(estadoAtual);
         setEstrategia(((cfgRes.data as any)?.estrategia as string) ?? null);
         setReason(((snapRes.data as any)?.decisao as string) ?? null);
 
         // Base do ciclo atual (última ordem tipo=base do lado ativo)
-        const me = meRes.data as MoedaEstado | null;
+        const me = estadoAtual;
         if (me?.ciclo_ativo && me.lado) {
           const b = rows.find((r) => r.tipo === "base" && (r.lado ?? "").toLowerCase() === me.lado!.toLowerCase());
           setBasePrice(b?.preco != null ? Number(b.preco) : (me.preco_medio != null ? Number(me.preco_medio) : null));
@@ -382,7 +384,16 @@ export function CandleChart({
         (p: any) => {
           const row = p.new as MoedaEstado;
           if (!row || row.symbol !== symbol) return;
-          setEstado(row);
+          setEstado((prev) => {
+            // Um símbolo pode ter duas linhas (hint long/short). Não deixe a linha
+            // inativa sobrescrever a posição aberta — era isso que fazia o gráfico
+            // abrir em "aguardando entrada" até alguma interação forçar refresh.
+            if (!prev) return row;
+            if (row.id && prev.id && row.id === prev.id) return row;
+            if (row.ciclo_ativo) return row;
+            if (!prev.ciclo_ativo) return row;
+            return prev;
+          });
         })
       .on("postgres_changes",
         { event: "*", schema: "public", table: "tick_snapshot", filter: `portfolio_id=eq.${portfolioId}` },

@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { formatUsd, pnlColor, MODOS_META } from "@/lib/modos";
 import { EnginePulse, Sparkline, CountUpNumber, useCascade } from "@/lib/ui";
@@ -35,8 +35,10 @@ function DashboardPage() {
   const [snaps, setSnaps] = useState<any[]>([]);
   const [lastTickAt, setLastTickAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const refreshTimer = useRef<number | null>(null);
 
-  async function loadAll() {
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     // Portfólios ativos NÃO arquivados primeiro — depois filtramos ordens por eles.
     // Sem esse filtro, ordens de portfólios arquivados (pré-reset ou reset antigo) ainda aparecem no calendário de PnL.
     const { data: pd } = await supabase
@@ -46,7 +48,7 @@ function DashboardPage() {
     const pids = (pd ?? []).map((p: any) => p.id);
 
     const ordensQuery = pids.length > 0
-      ? supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").in("portfolio_id", pids).order("created_at", { ascending: false }).limit(200)
+      ? supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo").in("portfolio_id", pids).order("created_at", { ascending: false }).limit(1000)
       : Promise.resolve({ data: [] as any[] });
 
     const [{ data: od }, { data: ed }, { data: cd }, { data: st }, { data: es }, { data: tk }] = await Promise.all([
@@ -55,7 +57,7 @@ function DashboardPage() {
       supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
       supabase.from("config_estrategias").select("*"),
       supabase.from("moedas_estado").select("portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total"),
-      supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
+      supabase.from("tick_snapshot").select("portfolio_id, symbol, price, updated_at"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
@@ -71,22 +73,43 @@ function DashboardPage() {
     setEstrategias(stMap);
     const lastO = od?.[0]?.created_at;
     const lastE = ed?.[0]?.created_at;
-    const cands = [lastO, lastE].filter(Boolean).map((s) => new Date(s as string).getTime());
+    const lastSnap = (tk ?? []).reduce<string | null>(
+      (acc: string | null, s: any) => (!acc || s.updated_at > acc ? s.updated_at : acc),
+      null,
+    );
+    const cands = [lastO, lastE, lastSnap].filter(Boolean).map((s) => new Date(s as string).getTime());
     setLastTickAt(cands.length ? Math.max(...cands) : null);
     setLoading(false);
-  }
+  }, []);
+
+  const scheduleLoad = useCallback(() => {
+    if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+    refreshTimer.current = window.setTimeout(() => loadAll(true), 250);
+  }, [loadAll]);
 
 
   useEffect(() => {
     loadAll();
-    const t = setInterval(loadAll, 20000);
+    const t = setInterval(() => loadAll(true), 5000);
     const ch = supabase.channel("dash-all")
-      .on("postgres_changes", { event: "*", schema: "public", table: "portfolios" }, loadAll)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "ordens_log" }, loadAll)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "eventos_log" }, loadAll)
+      .on("postgres_changes", { event: "*", schema: "public", table: "portfolios" }, scheduleLoad)
+      .on("postgres_changes", { event: "*", schema: "public", table: "ordens_log" }, scheduleLoad)
+      .on("postgres_changes", { event: "*", schema: "public", table: "eventos_log" }, scheduleLoad)
+      .on("postgres_changes", { event: "*", schema: "public", table: "moedas_estado" }, scheduleLoad)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tick_snapshot" }, scheduleLoad)
       .subscribe();
-    return () => { clearInterval(t); supabase.removeChannel(ch); };
-  }, []);
+    const onFocus = () => loadAll(true);
+    const onVis = () => { if (document.visibilityState === "visible") loadAll(true); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
+    return () => {
+      clearInterval(t);
+      if (refreshTimer.current) window.clearTimeout(refreshTimer.current);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
+      supabase.removeChannel(ch);
+    };
+  }, [loadAll, scheduleLoad]);
 
   // Unrealized PnL (mark-to-market) por portfólio a partir de estados + tick_snapshot + cfgs.
   const unrealizedByPortfolio = useMemo(() => {
@@ -149,6 +172,7 @@ function DashboardPage() {
   const unrealReal = useMemo(() => sumUnr(realIds), [unrealizedByPortfolio, realIds]);
   const unrealTestnet = useMemo(() => sumUnr(testnetIds), [unrealizedByPortfolio, testnetIds]);
   const unrealDryRun = useMemo(() => sumUnr(dryRunIds), [unrealizedByPortfolio, dryRunIds]);
+  const unrealFake = unrealTestnet + unrealDryRun;
   const abertasReal = useMemo(() => abertasFor(realIds), [unrealizedByPortfolio, realIds]);
   const abertasFake = useMemo(() => abertasFor(testnetIds) + abertasFor(dryRunIds), [unrealizedByPortfolio, testnetIds, dryRunIds]);
 
@@ -188,7 +212,7 @@ function DashboardPage() {
   const activityToday = useMemo(() => {
     const today = ordens.filter((o) => o.created_at.slice(0, 10) === todayIso);
     return {
-      aberturas: today.filter((o) => o.tipo === "base" || o.tipo === "so").length,
+      aberturas: today.filter((o) => o.tipo === "base" || o.tipo === "so" || o.tipo === "safety").length,
       tps: today.filter((o) => o.tipo === "tp").length,
       stops: today.filter((o) => o.tipo === "stop").length,
       total: today.length,
@@ -249,7 +273,7 @@ function DashboardPage() {
                 <div className="mt-1 flex items-baseline gap-3">
                   <CountUpNumber
                     value={pnlReal}
-                    format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
+                      format={(v) => formatUsd(v)}
                     className={`font-mono text-[40px] font-medium leading-none ${pnlColor(pnlReal)}`}
                   />
                   <span className={`font-mono text-xs ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "▲" : "▼"} ganho acumulado</span>
@@ -260,7 +284,7 @@ function DashboardPage() {
                     <InfoTip slug="equity" text="Total apostado em dinheiro real (mainnet). Testnet e simulação não entram aqui." />
                   </span>
                   <span>·</span>
-                  <span className={pnlColor(dayPnlReal)}>hoje {dayPnlReal >= 0 ? "+" : ""}{formatUsd(dayPnlReal)}</span>
+                  <span className={pnlColor(dayPnlReal)}>hoje {formatUsd(dayPnlReal)}</span>
                   <span>·</span>
                   <span>equity {formatUsd(capitalReal + pnlReal + unrealReal)}</span>
                 </div>
@@ -268,16 +292,16 @@ function DashboardPage() {
                 <div className="mt-3 grid grid-cols-3 gap-3 rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/40 p-3">
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">realizado <InfoTip text="Posições já fechadas — dinheiro no bolso." /></div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{pnlReal >= 0 ? "+" : ""}{formatUsd(pnlReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal)}`}>{formatUsd(pnlReal)}</div>
                   </div>
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)] flex items-center gap-1">não-realizado <InfoTip text="Mark-to-market das posições AINDA ABERTAS ao preço atual. Pode ser negativo!" /></div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{unrealReal >= 0 ? "+" : ""}{formatUsd(unrealReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(unrealReal)}`}>{formatUsd(unrealReal)}</div>
                     <div className="text-[9px] text-[color:var(--fg-muted)]">{abertasReal} aberta(s)</div>
                   </div>
                   <div>
                     <div className="caps text-[9px] text-[color:var(--fg-muted)]">total (mtm)</div>
-                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{(pnlReal + unrealReal) >= 0 ? "+" : ""}{formatUsd(pnlReal + unrealReal)}</div>
+                    <div className={`mono mt-0.5 text-[15px] font-medium ${pnlColor(pnlReal + unrealReal)}`}>{formatUsd(pnlReal + unrealReal)}</div>
                   </div>
                 </div>
                 {unrealReal < 0 && Math.abs(unrealReal) > Math.max(0, pnlReal) && abertasReal > 0 && (
@@ -348,26 +372,32 @@ function DashboardPage() {
             <div>
               <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
                 lucro / prejuízo — dinheiro fake (testnet + simulação)
-                <InfoTip text="Soma dos resultados fechados de todos os portfólios em testnet e simulação local. Serve para validar estratégia antes de arriscar dinheiro real." />
+                <InfoTip text="Resultado vivo dos portfólios em testnet e simulação: fechado + mark-to-market das posições abertas. Serve para validar estratégia antes de arriscar dinheiro real." />
               </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <CountUpNumber
-                  value={pnlTestnet + pnlDryRun}
-                  format={(v) => `${v >= 0 ? "+" : ""}${formatUsd(v)}`}
-                  className={`font-mono text-[32px] font-medium leading-none ${pnlColor(pnlTestnet + pnlDryRun)}`}
+                  value={pnlTestnet + pnlDryRun + unrealFake}
+                    format={(v) => formatUsd(v)}
+                  className={`font-mono text-[32px] font-medium leading-none ${pnlColor(pnlTestnet + pnlDryRun + unrealFake)}`}
                 />
-                <span className={`font-mono text-xs ${pnlColor(pnlTestnet + pnlDryRun)}`}>
-                  {(pnlTestnet + pnlDryRun) >= 0 ? "▲" : "▼"} acumulado fake
+                <span className={`font-mono text-xs ${pnlColor(pnlTestnet + pnlDryRun + unrealFake)}`}>
+                  {(pnlTestnet + pnlDryRun + unrealFake) >= 0 ? "▲" : "▼"} resultado vivo fake
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-[color:var(--fg-muted)]">
                 <span>capital simulado {formatUsd(capitalTestnet + capitalDryRun)}</span>
                 <span>·</span>
+                <span className={pnlColor(pnlTestnet + pnlDryRun)}>fechado {formatUsd(pnlTestnet + pnlDryRun)}</span>
+                <span>·</span>
+                <span className={pnlColor(unrealFake)}>aberto {formatUsd(unrealFake)}</span>
+                <span>·</span>
                 <span className={pnlColor(dayPnlTestnet + dayPnlDryRun)}>
-                  hoje {(dayPnlTestnet + dayPnlDryRun) >= 0 ? "+" : ""}{formatUsd(dayPnlTestnet + dayPnlDryRun)}
+                  hoje {formatUsd(dayPnlTestnet + dayPnlDryRun)}
                 </span>
                 <span>·</span>
-                <span>equity {formatUsd(capitalTestnet + capitalDryRun + pnlTestnet + pnlDryRun)}</span>
+                <span>equity {formatUsd(capitalTestnet + capitalDryRun + pnlTestnet + pnlDryRun + unrealFake)}</span>
+                <span>·</span>
+                <span>{abertasFake} aberta(s)</span>
                 <span>·</span>
                 <span>{fakeItems.length} portfólio(s)</span>
             </div>
@@ -425,6 +455,7 @@ function DashboardPage() {
               count={testnetItems.length}
               capital={capitalTestnet}
               pnl={pnlTestnet}
+              unrealized={unrealTestnet}
               today={dayPnlTestnet}
               mode="testnet"
             />
@@ -434,6 +465,7 @@ function DashboardPage() {
               count={dryRunItems.length}
               capital={capitalDryRun}
               pnl={pnlDryRun}
+              unrealized={unrealDryRun}
               today={dayPnlDryRun}
               mode="dry_run"
             />
@@ -515,11 +547,11 @@ function DashboardPage() {
       {realItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real · {formatUsd(capitalReal)} capital · {formatUsd(pnlReal)} resultado</div>
+            <div className="caps text-[10px] text-[color:var(--loss)]">dinheiro real · {formatUsd(capitalReal)} capital · {formatUsd(pnlReal + unrealReal)} resultado vivo</div>
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
-            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} abertas={unrealizedByPortfolio[p.id]?.abertas ?? 0} />)}
           </div>
         </div>
       )}
@@ -527,11 +559,11 @@ function DashboardPage() {
       {fakeItems.length > 0 && (
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste e fake · {formatUsd(capitalTestnet + capitalDryRun)} capital · {formatUsd(pnlTestnet + pnlDryRun)} resultado <FakeChip modo="testnet" /></div>
+            <div className="caps text-[10px] text-[color:var(--fg-muted)] flex items-center gap-1.5">teste e fake · {formatUsd(capitalTestnet + capitalDryRun)} capital · {formatUsd(pnlTestnet + pnlDryRun + unrealFake)} resultado vivo <FakeChip modo="testnet" /></div>
             <div className="h-px flex-1 bg-[color:var(--hairline)]" />
           </div>
           <div className="grid gap-3">
-            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
+            {fakeItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i + realItems.length} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} abertas={unrealizedByPortfolio[p.id]?.abertas ?? 0} />)}
           </div>
         </div>
       )}
@@ -545,6 +577,7 @@ function MoneyColumn({
   count,
   capital,
   pnl,
+  unrealized,
   today,
   mode,
 }: {
@@ -553,10 +586,12 @@ function MoneyColumn({
   count: number;
   capital: number;
   pnl: number;
+  unrealized: number;
   today: number;
   mode: "mainnet" | "testnet" | "dry_run";
 }) {
-  const equity = capital + pnl;
+  const live = pnl + unrealized;
+  const equity = capital + live;
 
   return (
     <div className="rounded-[10px] border border-[color:var(--hairline)] bg-[color:var(--surface-muted)]/35 p-3">
@@ -579,8 +614,11 @@ function MoneyColumn({
           <div className="mono mt-0.5 text-[17px] font-medium text-[color:var(--foreground)]">{formatUsd(capital)}</div>
         </div>
         <div>
-          <div className="caps text-[9px] text-[color:var(--fg-muted)]">resultado</div>
-          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(pnl)}`}>{formatUsd(pnl)}</div>
+          <div className="caps text-[9px] text-[color:var(--fg-muted)]">resultado vivo</div>
+          <div className={`mono mt-0.5 text-[17px] font-medium ${pnlColor(live)}`}>{formatUsd(live)}</div>
+          <div className="mono mt-1 text-[9px] text-[color:var(--fg-muted)]">
+            fechado {formatUsd(pnl)} · aberto {formatUsd(unrealized)}
+          </div>
         </div>
       </div>
 
@@ -592,13 +630,16 @@ function MoneyColumn({
   );
 }
 
-function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; index: number; coins?: any[]; unrealized?: number }) {
+function PortfolioCard({ p, index, coins, unrealized = 0, abertas = 0 }: { p: Portfolio; index: number; coins?: any[]; unrealized?: number; abertas?: number }) {
   const cascade = useCascade(index);
   const modo = MODOS_META.find((m) => m.key === p.modo);
   const status = p.parado ? "STOPPED" : (p.pausado_ate && new Date(p.pausado_ate) > new Date()) ? "PAUSED" : p.ativo ? "RUNNING" : "OFF";
 
   const capital = Number(p.capital_usd);
-  const equityNow = capital + Number(p.lucro_acumulado) + Number(unrealized || 0);
+  const realized = Number(p.lucro_acumulado || 0);
+  const openPnl = Number(unrealized || 0);
+  const livePnl = realized + openPnl;
+  const equityNow = capital + livePnl;
   const cut = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
   const meta = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
   const pos = Math.max(0, Math.min(1, (equityNow - cut) / Math.max(1, meta - cut)));
@@ -645,18 +686,23 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
 
       <div className="mt-4 flex items-end justify-between gap-4">
         <div>
-          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">lucro acumulado</div>
-          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline gap-2 ${pnlColor(p.lucro_acumulado)}`}>
+          <div className="caps text-[10px] text-[color:var(--fg-secondary)]">resultado vivo</div>
+          <div className={`mono mt-0.5 text-2xl font-medium flex items-baseline gap-2 ${pnlColor(livePnl)}`}>
             <span className="flex items-baseline">
-              {formatUsd(p.lucro_acumulado)}
+              {formatUsd(livePnl)}
               <FakeChip modo={p.execucao_modo} className="self-center" />
             </span>
             {capital > 0 && (
-              <span className={`mono text-[13px] ${pnlColor(p.lucro_acumulado)}`}>
-                {Number(p.lucro_acumulado) > 0 ? "+" : Number(p.lucro_acumulado) < 0 ? "−" : ""}
-                {Math.abs((Number(p.lucro_acumulado) / capital) * 100).toFixed(2)}%
+              <span className={`mono text-[13px] ${pnlColor(livePnl)}`}>
+                {livePnl > 0 ? "+" : livePnl < 0 ? "−" : ""}
+                {Math.abs((livePnl / capital) * 100).toFixed(2)}%
               </span>
             )}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 mono text-[10px] text-[color:var(--fg-muted)]">
+            <span className={pnlColor(realized)}>fechado {formatUsd(realized)}</span>
+            <span>·</span>
+            <span className={pnlColor(openPnl)}>aberto {formatUsd(openPnl)}{abertas > 0 ? ` · ${abertas} ${abertas === 1 ? "posição" : "posições"}` : ""}</span>
           </div>
         </div>
       </div>
