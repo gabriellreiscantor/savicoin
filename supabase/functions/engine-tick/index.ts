@@ -888,6 +888,7 @@ async function processPortfolio(
         }
         await sb.from("portfolios").update({
           kill_switch: true,
+          kill_switch_motivo: "equity_guard",
           lucro_acumulado: realized + totalPnl,
         }).eq("id", portfolio.id);
         await sb.from("eventos_log").insert({
