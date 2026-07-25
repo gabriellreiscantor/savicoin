@@ -663,17 +663,41 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
 
       {/* Equity range bar */}
       <div className="mt-4">
-        <div className="flex items-center gap-1 mb-1">
-          <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
-          <InfoTip text="Onde seu equity está entre a perda máxima (esquerda) e a meta de saque (direita)." />
+      {/* Equity range bar */}
+      <div className="mt-4">
+        <div className="flex items-center justify-between gap-2 mb-1">
+          <div className="flex items-center gap-1">
+            <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
+            <InfoTip text="Onde seu equity (realizado + posições abertas) está entre a perda máxima (esquerda) e a meta de saque (direita). Atualiza em tempo real com o mark-to-market." />
+          </div>
+          <span className={`mono text-[10px] ${atFloor ? "text-[color:var(--loss)]" : atCeiling ? "text-[color:var(--profit)]" : "text-[color:var(--fg-secondary)]"}`}>
+            {formatUsd(equityNow)} · {pctRange.toFixed(1)}%
+          </span>
         </div>
         <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
+          {/* fill from center to current position */}
+          <div
+            className="absolute inset-y-0 rounded-full"
+            style={{
+              left: `${Math.min(50, pos * 100)}%`,
+              width: `${Math.abs(pos * 100 - 50)}%`,
+              background: pos >= 0.5 ? "var(--profit)" : "var(--loss)",
+              opacity: 0.55,
+            }}
+          />
+          {/* center reference tick */}
+          <div className="absolute inset-y-0 left-1/2 w-px bg-[color:var(--hairline)]" />
           <div className="absolute inset-y-0 left-0 w-px bg-[color:var(--loss)]" />
           <div className="absolute inset-y-0 right-0 w-px bg-[color:var(--accent-gold)]" />
-          <div className="absolute -top-1 h-3 w-0.5 bg-[color:var(--foreground)]" style={{ left: `${pos * 100}%` }} />
+          {/* marker centered on position */}
+          <div
+            className="absolute -top-1 h-3 w-[3px] rounded-sm bg-[color:var(--foreground)] shadow"
+            style={{ left: `${pos * 100}%`, transform: "translateX(-50%)", transition: "left 300ms ease-out" }}
+          />
         </div>
         <div className="mt-1.5 flex justify-between font-mono text-[10px] text-[color:var(--fg-muted)]">
           <span>cut ${cut.toFixed(0)}</span>
+          <span className="text-[color:var(--fg-secondary)]">capital ${capital.toFixed(0)}</span>
           <span>meta ${meta.toFixed(0)}</span>
         </div>
       </div>
