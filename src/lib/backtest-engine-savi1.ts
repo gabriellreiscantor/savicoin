@@ -279,7 +279,8 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
     // Bloco 3 — sl_zona: rompeu além da última camada?
     if (flags.sl_zona_pct && slZonaFrac > 0) {
       const dropFromOpen = side === "long" ? (c.precoOpen - p) / c.precoOpen : (p - c.precoOpen) / c.precoOpen;
-      const zonaLimite = ultimaCamadaPctLong + slZonaFrac;
+      const ultimaCamadaFrac = distSO(c.desvio_step0, cfg.modo.mult_desvio, cfg.modo.max_so) / 100;
+      const zonaLimite = ultimaCamadaFrac + slZonaFrac;
       if (dropFromOpen >= zonaLimite) {
         fecharPnl(c, side, st, p, "sl_zona", t);
         return;
