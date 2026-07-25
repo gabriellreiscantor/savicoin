@@ -347,7 +347,7 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
     }
   }
 
-  void ultimaCamadaPctShort;
+
 
   for (let t = 1; t < precoAlt.length; t++) {
     const p = precoAlt[t];
