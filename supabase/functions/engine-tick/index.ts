@@ -520,7 +520,7 @@ async function processLado(
   }
 
   // V3 · item 7 — espaçamento adaptativo por ATR 1h.
-  const vol = await volatilityAware(symbol, est.desvio_pct);
+  const vol = await volatilityAware(symbol, est);
   // Fonte da verdade da grade: first_order_* da moeda + estratégia + max_so_override do portfólio.
   // Não usa base_pct/mult_volume do modo; o wizard converte o modo em first_order/max_so ao criar.
   const gradePlan = montarGrade({
