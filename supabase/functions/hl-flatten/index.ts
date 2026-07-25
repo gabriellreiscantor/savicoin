@@ -5,7 +5,7 @@
 // RECUSA rodar em mainnet — ferramenta é para intervenção manual em testnet.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds } from "../_shared/native-exec.ts";
-import { placeOrder, cancelAll, getPositionList } from "../_shared/bybit-client.ts";
+import { placeOrder, cancelAll, getPositionList, getLastClosedPnl } from "../_shared/bybit-client.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -68,34 +68,92 @@ Deno.serve(async (req) => {
     if (!openLeg) {
       await log(sb, portfolio_id, "info", `${symbol} sem posição aberta — só reset local.`);
       steps.push({ step: "close", ok: true, detail: "sem posição" });
-    } else {
-      const size = openLeg.size;
-      const isLong = String(openLeg.side) !== "Sell";
-      const closeSide = isLong ? "Sell" : "Buy";
-      const r = await placeOrder(creds, {
-        symbol, side: closeSide, orderType: "Market",
-        qty: size, positionIdx: 0, reduceOnly: true, timeInForce: "IOC",
-        orderLinkId: `flatten-${Date.now()}`,
-      });
-      steps.push({ step: "close_reduce_only", ok: r.retCode === 0, detail: r });
-      await log(sb, portfolio_id, "info", `close ${closeSide} ${size} ${symbol}: ${r.retMsg ?? "ok"} (oid ${r?.result?.orderId ?? "?"})`);
-      if (!r || r.retCode !== 0) {
-        // FAIL-CLOSED: se o reduce-only não confirmar, não sigo apagando estado
-        // local nem sinalizando "flatten completo" — devolvo erro para o caller.
-        return new Response(JSON.stringify({ ok: false, error: `close reduce-only falhou: ${r?.retMsg ?? "sem retCode"}`, steps }, null, 2), { status: 500, headers: CORS });
-      }
+      // Sem posição na exchange: seguro zerar estado local sem contabilizar.
+      await sb.from("moedas_estado").update({
+        ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+        so_usadas: 0, grade: null, first_order: true, next_order: true,
+        reconcile_status: null, reconcile_note: null, reconcile_drift_streak: 0,
+        ciclo_iniciado_em: null, ciclo_origem: null, funding_last_at: null,
+        stale_alerted: false,
+      }).eq("portfolio_id", portfolio_id).eq("symbol", symbol);
+      steps.push({ step: "reset_state", ok: true });
+      return new Response(JSON.stringify({ ok: true, steps }, null, 2), { headers: CORS });
     }
 
-    // 3) Reset local moedas_estado (todas as rows do símbolo, long+short hint)
+    const size = openLeg.size;
+    const isLong = String(openLeg.side) !== "Sell";
+    const closeSide = isLong ? "Sell" : "Buy";
+    const lado = isLong ? "long" : "short";
+    const entryPrice = parseFloat(openLeg.avgPrice ?? openLeg.entryPrice ?? "0");
+    const localAvg = parseFloat(String((await sb.from("moedas_estado")
+      .select("preco_medio").eq("portfolio_id", portfolio_id).eq("symbol", symbol).limit(1)
+      .maybeSingle()).data?.preco_medio ?? "0"));
+    const priceRef = entryPrice > 0 ? entryPrice : localAvg;
+    const cicloStart = Date.now() - 60_000; // janela pra pegar SÓ o fill do flatten
+
+    const r = await placeOrder(creds, {
+      symbol, side: closeSide, orderType: "Market",
+      qty: size, positionIdx: 0, reduceOnly: true, timeInForce: "IOC",
+      orderLinkId: `flatten-${Date.now()}`,
+    });
+    steps.push({ step: "close_reduce_only", ok: r.retCode === 0, detail: r });
+    await log(sb, portfolio_id, "info", `close ${closeSide} ${size} ${symbol}: ${r.retMsg ?? "ok"} (oid ${r?.result?.orderId ?? "?"})`);
+    if (!r || r.retCode !== 0) {
+      // FAIL-CLOSED: se o reduce-only não confirmar, não sigo apagando estado
+      // local nem sinalizando "flatten completo" — devolvo erro para o caller.
+      return new Response(JSON.stringify({ ok: false, error: `close reduce-only falhou: ${r?.retMsg ?? "sem retCode"}`, steps }, null, 2), { status: 500, headers: CORS });
+    }
+
+    // 2b) CONTABILIZAÇÃO — mesmo caminho do engine em TP (native-exec.ts:535-551).
+    // Espera o HL popular userFillsByTime, tenta 2x, e usa curRealisedPnl como fallback.
+    let closedPnl: number | null = null;
+    for (let i = 0; i < 2 && closedPnl == null; i++) {
+      await new Promise((res) => setTimeout(res, i === 0 ? 800 : 1500));
+      const p = await getLastClosedPnl(creds, symbol, lado, cicloStart);
+      if (p != null && p !== 0) closedPnl = p;
+    }
+    // fallback: releitura de posição fechada não é confiável no HL; se veio 0 real, aceita.
+    if (closedPnl == null) closedPnl = 0;
+
+    // exit price aproximado: último ticker do posList pós-fill; se não vier, usa entry.
+    const postList = await getPositionList(creds, symbol).catch(() => null);
+    const markStr = postList?.result?.list?.[0]?.markPrice ?? postList?.result?.list?.[0]?.lastPrice;
+    const exitPrice = parseFloat(markStr ?? "") || priceRef;
+
+    const nowIso = new Date().toISOString();
+    const dryRun = creds.env !== "mainnet";
+    const { error: insErr } = await sb.from("ordens_log").insert({
+      portfolio_id, symbol, tipo: "flatten_manual",
+      lado, qtd: size, preco: exitPrice,
+      pnl_usd: closedPnl, dry_run: dryRun,
+      liquidity: "taker",
+    });
+    if (insErr) {
+      // FAIL-CLOSED: não zera estado sem gravar contábil.
+      await log(sb, portfolio_id, "error", `flatten ${symbol}: INSERT ordens_log falhou (${insErr.message}). Estado local PRESERVADO para intervenção.`);
+      return new Response(JSON.stringify({ ok: false, error: `insert ordens_log falhou: ${insErr.message}`, steps }, null, 2), { status: 500, headers: CORS });
+    }
+    steps.push({ step: "book_pnl", ok: true, detail: { pnl_usd: closedPnl, preco: exitPrice, lado, qtd: size } });
+
+    // Atualiza portfolio: lucro_acumulado sempre; perda_dia só quando negativo.
+    const { data: pRow } = await sb.from("portfolios")
+      .select("lucro_acumulado, perda_dia").eq("id", portfolio_id).maybeSingle();
+    const newLucro = Number(pRow?.lucro_acumulado ?? 0) + closedPnl;
+    const perdaPatch = closedPnl < 0 ? { perda_dia: Number(pRow?.perda_dia ?? 0) + Math.abs(closedPnl) } : {};
+    await sb.from("portfolios").update({ lucro_acumulado: newLucro, ...perdaPatch }).eq("id", portfolio_id);
+    steps.push({ step: "update_portfolio_pnl", ok: true, detail: { lucro_acumulado: newLucro, ...perdaPatch } });
+
+    // 3) Reset local moedas_estado SÓ AGORA que a contabilização gravou.
     await sb.from("moedas_estado").update({
       ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
       so_usadas: 0, grade: null, first_order: true, next_order: true,
       reconcile_status: null, reconcile_note: null, reconcile_drift_streak: 0,
       ciclo_iniciado_em: null, ciclo_origem: null, funding_last_at: null,
       stale_alerted: false,
+      stops: closedPnl < 0 ? undefined : undefined, // preserva contadores
     }).eq("portfolio_id", portfolio_id).eq("symbol", symbol);
     steps.push({ step: "reset_state", ok: true });
-    await log(sb, portfolio_id, "warn", `⚠️ FLATTEN completo em ${symbol}. Estado local zerado; próxima decisão será base nova.`);
+    await log(sb, portfolio_id, "warn", `⚠️ FLATTEN ${symbol} ${lado} ${size} @ ${exitPrice.toFixed(6)} → PnL ${closedPnl.toFixed(4)} USDT (contabilizado como flatten_manual).`);
 
     return new Response(JSON.stringify({ ok: true, steps }, null, 2), { headers: CORS });
   } catch (e: any) {

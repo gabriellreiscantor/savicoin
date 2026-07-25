@@ -857,48 +857,59 @@ export async function nativeAdoptOrphan(
 
 
 // ============================================================================
-// V4 · A2 — Equity Guard native. Lê wallet-balance (cache 60s por portfólio),
-// se equity <= cut_loss → fecha TODAS as moedas do portfólio, kill_switch=true.
+// V4 · A2 — Equity Guard native. Fonte AGORA é o EQUITY LOCAL do portfólio
+// (capital + realizado + flutuante), calculado pelo engine-tick e passado por
+// parâmetro. walletBalance() (accountValue da conta HL inteira) NÃO serve como
+// fonte porque múltiplos portfólios podem compartilhar a mesma wallet — o cut
+// por-portfólio ficaria comparado contra o saldo da conta inteira e nunca
+// dispararia. Aqui apenas usamos walletBalance() como sanity-check opcional.
+// FAIL-CLOSED: se equity_local for null (dado faltando / preço sem tick),
+// pausa aberturas do portfólio e loga erro em vez de deixar passar.
 // ============================================================================
-const equityCache = new Map<string, { equity: number; ts: number }>();
+const equitySanityCache = new Map<string, number>();
 
 export async function nativeEquityGuard(
   sb: SB,
   portfolio: any,
   moedas: any[],
   creds: BybitCreds,
+  equityLocal: number | null,
+  opts?: { openLegsCount?: number; missingPrice?: boolean },
 ): Promise<boolean> {
   const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
   if (!cut || cut <= 0) return false;
-  // Já disparou antes — não re-executa nem spamma o feed. Usuário destrava via "Retomar".
   if (portfolio.kill_switch) return false;
   try {
-    let eq: number | null = null;
-    const cached = equityCache.get(portfolio.id);
-    if (cached && Date.now() - cached.ts < 60_000) {
-      eq = cached.equity;
-    } else {
-      eq = await walletBalance(creds);
-      if (eq != null) equityCache.set(portfolio.id, { equity: eq, ts: Date.now() });
-    }
-    if (eq == null) return false;
-
-    // Conta vazia (sem test funds / sem depósito) → NÃO tratamos como drawdown.
-    // Trava o portfólio com kill_switch para não spammar, mas com mensagem específica.
-    if (eq === 0) {
-      await sb.from("portfolios").update({ kill_switch: true }).eq("id", portfolio.id);
-      await sb.from("eventos_log").insert({
-        portfolio_id: portfolio.id, nivel: "error",
-        mensagem: `[EQUITY GUARD] Conta ${creds.env} sem saldo (equity = 0). Deposite fundos${creds.env === "testnet" ? " de teste" : ""} na exchange e clique em Retomar. Nenhuma posição foi fechada.`,
-      });
-      equityCache.delete(portfolio.id);
-      return true;
+    // FAIL-CLOSED: equity local indisponível → não confiamos, pausa aberturas.
+    if (equityLocal == null || !Number.isFinite(equityLocal) || opts?.missingPrice) {
+      if (!portfolio.parado) {
+        await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[EQUITY GUARD] equity local indisponível (preço público ausente para alguma perna aberta). Aberturas pausadas até o feed voltar. Nenhuma posição foi fechada.`,
+        });
+      }
+      return true; // bloqueia o resto do tick
     }
 
-    if (eq > cut) return false;
+    // Sanity opcional (1x por hora): loga divergência entre wallet HL e ledger local.
+    try {
+      const last = equitySanityCache.get(portfolio.id) ?? 0;
+      if (Date.now() - last > 3600_000) {
+        const wb = await walletBalance(creds);
+        if (wb != null && Math.abs(wb - equityLocal) / Math.max(1, equityLocal) > 0.5) {
+          await sb.from("eventos_log").insert({
+            portfolio_id: portfolio.id, nivel: "info",
+            mensagem: `[EQUITY SANITY] wallet HL $${wb.toFixed(2)} vs equity_local $${equityLocal.toFixed(2)} — divergência >50%. Provável: outros portfólios/posições manuais na mesma wallet. Guard segue usando equity_local (correto por portfólio).`,
+          });
+        }
+        equitySanityCache.set(portfolio.id, Date.now());
+      }
+    } catch { /* sanity é best-effort */ }
 
-    // DISPAROU. Conta só moedas com lado efetivamente ativo (ciclo_ativo) — evita
-    // contar shorts inativos num portfólio long-only.
+    if (equityLocal > cut) return false;
+
+    // DISPAROU. Fecha só moedas com ciclo ativo.
     const ativas = moedas.filter((m: any) => m.ciclo_ativo);
     let total = 0;
     for (const m of ativas) {
@@ -914,16 +925,18 @@ export async function nativeEquityGuard(
     }).eq("portfolio_id", portfolio.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "error",
-      mensagem: `[EQUITY GUARD] equity ${eq.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${ativas.length} ${ativas.length === 1 ? "posição" : "posições"}, pnl ${total.toFixed(2)}), kill_switch ATIVADO.`,
+      mensagem: `[EQUITY GUARD] equity_local ${equityLocal.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${ativas.length} ${ativas.length === 1 ? "posição" : "posições"}, pnl ${total.toFixed(2)}), kill_switch ATIVADO.`,
     });
-    equityCache.delete(portfolio.id);
+    equitySanityCache.delete(portfolio.id);
     return true;
   } catch (err) {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "error",
       mensagem: `[EQUITY GUARD] falha ao checar: ${String(err).slice(0, 200)}`,
     });
-    return false;
+    // fail-closed em exceção também.
+    return true;
   }
 }
+
 

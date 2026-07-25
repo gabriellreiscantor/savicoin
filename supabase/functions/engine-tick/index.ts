@@ -660,9 +660,37 @@ async function processPortfolio(
     // Credenciais nativas — carregadas 1x por tick.
     const creds = await loadCreds(sb, portfolio);
 
-    // V4 · A2 — Equity Guard native no início do tick. Se disparou, para tudo aqui.
+    // Helper: computa equity LOCAL do portfólio (capital + realizado + flutuante).
+    // Usado pelo equity guard (native e dry-run) e pelos guards de trailing/profit.
+    const capital = Number(portfolio.capital_usd);
+    const computeLocalEquity = async () => {
+      const realized = Number(portfolio.lucro_acumulado ?? 0);
+      let unrealized = 0;
+      let missingPrice = false;
+      const openLegs: { m: any; cfg: any; price: number; pnl: number }[] = [];
+      for (const m of moedas) {
+        if (!m.ciclo_ativo || !m.preco_medio || !m.qtd_total) continue;
+        const cfg = cfgBySym.get(m.symbol);
+        if (!cfg) continue;
+        const price = await getTicker(m.symbol);
+        if (price == null) { missingPrice = true; continue; }
+        const avg = Number(m.preco_medio);
+        const qty = Number(m.qtd_total);
+        const alav = Number(cfg.alavancagem ?? 1);
+        const isShort = m.lado === "short";
+        const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
+        unrealized += pnl;
+        openLegs.push({ m, cfg, price, pnl });
+      }
+      return { realized, unrealized, openLegs, missingPrice, equityLocal: capital + realized + unrealized };
+    };
+
+    // V4 · A2 — Equity Guard native no início do tick, usando EQUITY LOCAL.
     if (creds) {
-      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds);
+      const pre = await computeLocalEquity();
+      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
+        openLegsCount: pre.openLegs.length, missingPrice: pre.missingPrice,
+      });
       if (tripped) return;
     }
 
@@ -681,28 +709,11 @@ async function processPortfolio(
 
     // ────────────────────────────────────────────────────────────────
     // V5 · Guards ligados no engine (equity guard dry-run + profit guard universal).
-    // Calcula PnL não-realizado (mark-to-market) das posições abertas usando
-    // preço público. Equity = capital + realizado + não-realizado.
+    // Recomputa após adopt para pegar novas órfãs adotadas.
     // ────────────────────────────────────────────────────────────────
-    const capital = Number(portfolio.capital_usd);
-    const realized = Number(portfolio.lucro_acumulado ?? 0);
-    let unrealized = 0;
-    const openLegs: { m: any; cfg: any; price: number; pnl: number }[] = [];
-    for (const m of moedas) {
-      if (!m.ciclo_ativo || !m.preco_medio || !m.qtd_total) continue;
-      const cfg = cfgBySym.get(m.symbol);
-      if (!cfg) continue;
-      const price = await getTicker(m.symbol);
-      if (price == null) continue;
-      const avg = Number(m.preco_medio);
-      const qty = Number(m.qtd_total);
-      const alav = Number(cfg.alavancagem ?? 1);
-      const isShort = m.lado === "short";
-      const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
-      unrealized += pnl;
-      openLegs.push({ m, cfg, price, pnl });
-    }
-    const equityDry = capital + realized + unrealized;
+    const { realized, unrealized, openLegs, equityLocal: equityDry } = await computeLocalEquity();
+    void unrealized;
+
 
     // Tier 1 · E — Monitor de desequilíbrio de hedge.
     // Só faz sentido em portfólios hedge (long+short simultâneos). Em one-way

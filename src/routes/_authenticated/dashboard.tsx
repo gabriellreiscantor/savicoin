@@ -147,9 +147,11 @@ function DashboardPage() {
   const dryRunIds = useMemo(() => new Set(dryRunItems.map((p) => p.id)), [dryRunItems]);
   const fakeIds = useMemo(() => new Set(fakeItems.map((p) => p.id)), [fakeItems]);
   const hitRateFake = useMemo(() => {
-    const closed = ordens.filter((o) => fakeIds.has(o.portfolio_id) && (o.tipo === "tp" || o.tipo === "stop"));
-    const tps = closed.filter((o) => o.tipo === "tp").length;
-    return { pct: closed.length > 0 ? (tps / closed.length) * 100 : null, tps, total: closed.length };
+    // flatten_manual conta como fechamento; win = pnl_usd > 0.
+    const closed = ordens.filter((o) => fakeIds.has(o.portfolio_id)
+      && (o.tipo === "tp" || o.tipo === "stop" || o.tipo === "flatten_manual"));
+    const wins = closed.filter((o) => Number(o.pnl_usd ?? 0) > 0).length;
+    return { pct: closed.length > 0 ? (wins / closed.length) * 100 : null, tps: wins, total: closed.length };
   }, [ordens, fakeIds]);
 
   const sumCapital = (list: Portfolio[]) => list.reduce((a, p) => a + Number(p.capital_usd), 0);
