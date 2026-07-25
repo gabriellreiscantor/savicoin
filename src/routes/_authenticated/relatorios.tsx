@@ -56,7 +56,7 @@ function RelatoriosPage() {
         supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao, alavancagem"),
         supabase.from("config_estrategias").select("*"),
         supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
-        supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop'),
+        supabase.from("ordens_log").select("*", { count: 'exact', head: true }).or('tipo.eq.tp,tipo.eq.stop,tipo.eq.flatten_manual'),
       ]);
       setClosedOrdersCount(oc ?? 0);
       setPortfolios((pd ?? []) as Portfolio[]);
