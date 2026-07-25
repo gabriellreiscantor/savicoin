@@ -663,8 +663,6 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
 
       {/* Equity range bar */}
       <div className="mt-4">
-      {/* Equity range bar */}
-      <div className="mt-4">
         <div className="flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-1">
             <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
