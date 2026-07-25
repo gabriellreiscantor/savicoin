@@ -262,12 +262,26 @@ function NewPortfolioWizard() {
     : [];
   const setInteiroForaHl = !useCustom && symbols.length > 0 && forasDoUniverse.length === symbols.length;
 
-  const bloqueado = !defaultEst || excede || tpAbaixoPiso || (noLimite && !aceitaLimite) || forasDoUniverse.length > 0;
+  // SAVI-1 v2: se a estratégia efetiva restringe o universo (universo_permitido),
+  // detectar pares fora — mesmo raciocínio do engine, mas antecipado no wizard.
+  const estrategiaAlvo = saviSetup?.estrategia ?? DEFAULT_ESTRATEGIA;
+  const estObj = estByKey[estrategiaAlvo] as any;
+  const universoPermitido: string[] | null = Array.isArray(estObj?.universo_permitido) && estObj.universo_permitido.length > 0
+    ? estObj.universo_permitido : null;
+  const forasDoUniversoEst = universoPermitido
+    ? symbols.filter((s) => !universoPermitido.includes(s))
+    : [];
+
+  const bloqueado = !defaultEst || excede || tpAbaixoPiso || (noLimite && !aceitaLimite) || forasDoUniverse.length > 0 || forasDoUniversoEst.length > 0;
 
 
   async function salvar() {
     if (forasDoUniverse.length > 0) {
       toast.error(`Pares fora da Hyperliquid mainnet: ${forasDoUniverse.join(", ")}. Remova antes de criar o portfólio.`);
+      return;
+    }
+    if (forasDoUniversoEst.length > 0) {
+      toast.error(`Estratégia "${estrategiaAlvo}" só aceita ${universoPermitido!.join(", ")}. Remova: ${forasDoUniversoEst.join(", ")}.`);
       return;
     }
     setSaving(true);
