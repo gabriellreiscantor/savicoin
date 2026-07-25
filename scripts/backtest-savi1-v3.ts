@@ -113,31 +113,36 @@ function makeBlocks(train_start: number, train_end: number, blocks: number): Blo
 type Row = { block: string; range: string; strat: string; pnl: number; pnl_pct: number; eq_min: number; dd: number; trades: number; sortino: number; sobreviveu: boolean; guard: string | null };
 
 function runStratOnBlock(strat: StratLike, flags: Savi1Flags, precosPorMoeda: Record<string, number[]>, trailing_dd = 15) {
-  let pnlAcum = 0, trades = 0, eqMin = 100;
-  const dailyReturns: number[] = [];
-  let guard: string | null = null;
-  let sobreviveu = true;
-  const runs: Savi1Result[] = [];
+  // UMA simulação com N moedas dentro do mesmo portfólio (capital/guards compartilhados).
+  const cfg = makeCfg(strat, flags, trailing_dd);
+  const series: number[][] = [];
+  let minLen = Infinity;
   for (const sym of MOEDAS) {
     const p = precosPorMoeda[sym];
-    if (!p || p.length < 24) continue;
-    const cfg = makeCfg(strat, flags, trailing_dd);
-    const r = simularSavi1(cfg, p, 1);
-    runs.push(r);
-    pnlAcum += aplicarCustos(r, cfg);
-    trades += r.tps + r.stops + r.sl_zona_hits;
-    if (r.guardHit) { guard = r.guardHit; sobreviveu = false; }
-    if (r.equity_min_pct < eqMin) eqMin = r.equity_min_pct;
+    if (!p || p.length < 24) return { pnl_liq: 0, pnl_pct: 0, eq_min_pct: 100, sobreviveu: true, trades: 0, sortino: 0, drawdown_pct: 0, guard: null };
+    series.push(p);
+    if (p.length < minLen) minLen = p.length;
   }
-  if (runs[0]) {
-    const ec = runs[0].equity_curve;
-    for (let i = 24; i < ec.length; i += 24) dailyReturns.push((ec[i] - ec[i - 24]) / ec[i - 24]);
-  }
+  // Alinha comprimentos (mesmo grid t obrigatório no engine multi-série).
+  const alinhado = series.map((s) => s.slice(0, minLen));
+  const r = simularSavi1Multi(cfg, alinhado);
+  const pnlLiq = aplicarCustos(r, cfg);
+  const trades = r.tps + r.stops + r.sl_zona_hits;
+  const ec = r.equity_curve;
+  const dailyReturns: number[] = [];
+  for (let i = 24; i < ec.length; i += 24) dailyReturns.push((ec[i] - ec[i - 24]) / ec[i - 24]);
   const meanR = dailyReturns.reduce((s, x) => s + x, 0) / Math.max(1, dailyReturns.length);
-  const downside = dailyReturns.filter((r) => r < 0);
+  const downside = dailyReturns.filter((x) => x < 0);
   const downStd = Math.sqrt(downside.reduce((s, x) => s + x * x, 0) / Math.max(1, downside.length));
   const sortino = downStd > 0 ? (meanR / downStd) * Math.sqrt(365) : 0;
-  return { pnl_liq: pnlAcum, pnl_pct: (pnlAcum / CAPITAL) * 100, eq_min_pct: eqMin, sobreviveu, trades, sortino, drawdown_pct: 100 - eqMin, guard };
+  return {
+    pnl_liq: pnlLiq, pnl_pct: (pnlLiq / CAPITAL) * 100,
+    eq_min_pct: r.equity_min_pct, sobreviveu: !r.guardHit,
+    trades, sortino, drawdown_pct: 100 - r.equity_min_pct,
+    guard: r.guardHit as string | null,
+  };
+}
+
 }
 
 async function main() {
