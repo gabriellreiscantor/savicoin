@@ -164,13 +164,19 @@ async function writeSnapshot(
 
 
 // V3 · item 7 — desvio efetivo por volatilidade. Retorna { desvio_efetivo, atr_pct_1h }.
-async function volatilityAware(symbol: string, desvio_config: number) {
+// SAVI-1 v2: se `est.desvio_atr_mult` estiver definido, usa esse multiplicador; senão fallback 0.8×
+// (compatibilidade retro — comportamento idêntico ao anterior para todas as demais estratégias).
+// Floor: `est.desvio_pct` da estratégia (savi1 v2 tem 1.0% como piso mínimo).
+async function volatilityAware(symbol: string, est: Estrategia) {
+  const desvio_config = Number(est.desvio_pct) || 0;
   const k1h = await getKlines(symbol, "60", 30);
   if (k1h.length < 15) return { desvio_efetivo: desvio_config, atr_pct_1h: null as number | null };
   const atr = computeATR(k1h, 14);
   const lastClose = k1h[k1h.length - 1].close;
   const atrPct = atr && lastClose > 0 ? (atr / lastClose) * 100 : 0;
-  const desvio_efetivo = Math.max(desvio_config, 0.8 * atrPct);
+  const mult = Number(est.desvio_atr_mult);
+  const useMult = Number.isFinite(mult) && mult > 0 ? mult : 0.8;
+  const desvio_efetivo = Math.max(desvio_config, useMult * atrPct);
   return { desvio_efetivo, atr_pct_1h: atrPct };
 }
 
