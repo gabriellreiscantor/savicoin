@@ -14,11 +14,13 @@
 
 export type Savi1Flags = {
   trailing_tp?: boolean;
-  trailing_dev_pct?: number; // % do peak que o preço pode devolver
+  trailing_dev_pct?: number; // % do peak que o preço pode devolver (fallback fixo)
+  trailing_dev_atr_mult?: number; // multiplicador do ATR14(1h) — sobrepõe trailing_dev_pct quando setado
   entrada_rsi?: boolean;
   rsi_long_max?: number;
   rsi_short_min?: number;
   sl_zona_pct?: number; // % além da última camada
+  desvio_atr_mult?: number; // multiplicador do ATR14(1h) para espaçamento — sobrepõe desvio fixo (floor = modo.desvio_pct)
 };
 
 export type Savi1SimConfig = {
