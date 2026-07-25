@@ -65,7 +65,8 @@ function makeCfg(strat: StratLike, flags: Savi1Flags, trailing_dd_pct = 15): Sav
 
 
 function aplicarCustos(r: Savi1Result, cfg: Savi1SimConfig): number {
-  const notionalPorCiclo = FO_POR_MOEDA * MOEDAS.length * cfg.moedas[0].alavancagem;
+  // Fricção AGREGADA sobre todas as moedas do portfólio (não por-moeda separado).
+  const notionalPorCiclo = FO_POR_MOEDA * cfg.moedas[0].alavancagem;
   const ciclos = Math.max(1, r.ciclos_abertos);
   const custoTakerRoundtrip = ciclos * notionalPorCiclo * (TAKER_FEE + SLIPPAGE) * 2;
   const totalSOs = r.sos_max * ciclos;
@@ -74,6 +75,7 @@ function aplicarCustos(r: Savi1Result, cfg: Savi1SimConfig): number {
   const custoFunding = ciclos * notionalPorCiclo * (horasPorCiclo / 8) * FUNDING_PER_8H;
   return r.pnl_total - (custoTakerRoundtrip + custoMaker + custoFunding);
 }
+
 
 type Kline = { t: number; c: number };
 async function fetchKlines(symbol: string, fromMs: number, toMs: number): Promise<Kline[]> {
