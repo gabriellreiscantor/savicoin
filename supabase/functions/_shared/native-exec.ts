@@ -413,6 +413,7 @@ export async function nativeOpenCycle(
     await sb.from("ordens_log").insert({
       portfolio_id: portfolio.id, symbol, tipo: "base",
       lado: side, qtd: parseFloat(qtyBase), preco: price, dry_run: false,
+      liquidity: "taker",
     });
     await sb.from("moedas_estado").update({
       ciclo_ativo: true, lado: side, preco_medio: price,
