@@ -81,16 +81,19 @@ type CicloState = {
   trailing_armed: boolean;
   trailing_peak: number;
   trailing_alvo: number; // preço-do-TP-original (piso)
+  desvio_step0: number; // desvio efetivo (%) do 1º passo — capturado no abrir()
+  trailing_dev_frac: number; // deviation do trailing capturada no arm()
 };
 
 function novoCiclo(): CicloState {
   return {
     ativo: false, precoOpen: 0, qtdTotal: 0, usdSize: 0, avgPreco: 0, soUsadas: 0,
     trailing_armed: false, trailing_peak: 0, trailing_alvo: 0,
+    desvio_step0: 0, trailing_dev_frac: 0,
   };
 }
 
-function abrir(c: CicloState, preco: number, usd: number) {
+function abrir(c: CicloState, preco: number, usd: number, desvio_step0: number) {
   c.ativo = true;
   c.precoOpen = preco;
   c.qtdTotal = usd / preco;
@@ -100,7 +103,10 @@ function abrir(c: CicloState, preco: number, usd: number) {
   c.trailing_armed = false;
   c.trailing_peak = 0;
   c.trailing_alvo = 0;
+  c.desvio_step0 = desvio_step0;
+  c.trailing_dev_frac = 0;
 }
+
 
 function aplicarSO(c: CicloState, preco: number, usd: number) {
   const newQtd = usd / preco;
