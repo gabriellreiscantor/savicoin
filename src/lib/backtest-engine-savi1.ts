@@ -306,11 +306,24 @@ export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.
       }
     } else if (movePct >= tpFrac) {
       // Bateu TP
-      if (flags.trailing_tp && trailingFrac > 0) {
-        c.trailing_armed = true;
-        c.trailing_peak = p;
-        // piso: preço-do-TP original
-        c.trailing_alvo = side === "long" ? c.avgPreco * (1 + tpFrac) : c.avgPreco * (1 - tpFrac);
+      if (flags.trailing_tp) {
+        // Trailing dev: ATR-based (se configurado) OU fixo. Capturado no arm() pra ficar
+        // congelado durante o rastreamento (evita oscilar dev enquanto persegue peak).
+        let devFrac = trailingFrac;
+        if (flags.trailing_dev_atr_mult && flags.trailing_dev_atr_mult > 0) {
+          const atrP = atrPct14(precoAlt, t);
+          devFrac = (flags.trailing_dev_atr_mult * atrP) / 100;
+        }
+        if (devFrac > 0) {
+          c.trailing_armed = true;
+          c.trailing_peak = p;
+          c.trailing_dev_frac = devFrac;
+          // piso: preço-do-TP original
+          c.trailing_alvo = side === "long" ? c.avgPreco * (1 + tpFrac) : c.avgPreco * (1 - tpFrac);
+        } else {
+          fecharPnl(c, side, st, p, "tp", t);
+          return;
+        }
       } else {
         fecharPnl(c, side, st, p, "tp", t);
         return;
