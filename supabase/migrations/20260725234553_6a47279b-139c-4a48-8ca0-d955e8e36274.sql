@@ -1,0 +1,1 @@
+ALTER TABLE public.portfolios ADD COLUMN IF NOT EXISTS missing_price_streak int NOT NULL DEFAULT 0;

@@ -535,6 +535,7 @@ export type Database = {
           market_circuit_paused_at: string | null
           max_so_override: number | null
           mercado: string
+          missing_price_streak: number
           modo: string
           nome: string
           parado: boolean
@@ -577,6 +578,7 @@ export type Database = {
           market_circuit_paused_at?: string | null
           max_so_override?: number | null
           mercado?: string
+          missing_price_streak?: number
           modo: string
           nome: string
           parado?: boolean
@@ -619,6 +621,7 @@ export type Database = {
           market_circuit_paused_at?: string | null
           max_so_override?: number | null
           mercado?: string
+          missing_price_streak?: number
           modo?: string
           nome?: string
           parado?: boolean

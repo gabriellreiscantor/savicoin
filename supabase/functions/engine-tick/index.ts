@@ -2,7 +2,7 @@
 // DRY-RUN por padrão. Cada moeda opera em hedge real: uma linha por lado (long/short)
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { loadCreds, nativeAdoptOrphan, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
+import { loadCreds, nativeAdoptOrphan, nativeCloseSymbol, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
 import { montarGrade, type GradeLevel } from "../_shared/grade.ts";
 import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
 import { bybitFetch, safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
@@ -39,13 +39,20 @@ type Estrategia = {
 };
 
 async function getTicker(symbol: string): Promise<number | null> {
-  try {
-    const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
-    const j = await safeJson(r, `public tickers mainnet ${symbol}`);
-    const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
-    return Number.isFinite(price) ? price : null;
-  } catch { return null; }
+  // 2 retries com backoff curto — cobre blip transitório de rede da HL/Bybit.
+  // Persistindo, o chamador é quem decide (missingPrice + streak).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const j = await safeJson(r, `public tickers mainnet ${symbol}`);
+      const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
+      if (Number.isFinite(price)) return price;
+    } catch { /* fall through to retry */ }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
+  }
+  return null;
 }
+
 
 async function getKlines(symbol: string, interval: string, limit: number) {
   const r = await bybitFetch(ENV_PUB, `/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}`);
@@ -686,13 +693,48 @@ async function processPortfolio(
     };
 
     // V4 · A2 — Equity Guard native no início do tick, usando EQUITY LOCAL.
+    // Fail-closed ESCALONADO: getTicker já faz 2 retries; se ainda assim vier
+    // vazio, aumentamos o streak. 1-2 ticks = warn + bloqueia aberturas; 3+ =
+    // parado=true. Quando o preço volta, o streak zera automaticamente.
+    let feedFailBlockOpenings = false;
     if (creds) {
       const pre = await computeLocalEquity();
-      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
-        openLegsCount: pre.openLegs.length, missingPrice: pre.missingPrice,
-      });
-      if (tripped) return;
+      const prevStreak = Number(portfolio.missing_price_streak ?? 0);
+      if (pre.missingPrice) {
+        const newStreak = prevStreak + 1;
+        await sb.from("portfolios").update({ missing_price_streak: newStreak }).eq("id", portfolio.id);
+        portfolio.missing_price_streak = newStreak;
+        if (newStreak >= 3) {
+          if (!portfolio.parado) {
+            await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
+            await sb.from("eventos_log").insert({
+              portfolio_id: portfolio.id, nivel: "error",
+              mensagem: `[EQUITY GUARD] feed público sem preço por ${newStreak} ticks consecutivos. Portfólio PARADO. Nenhuma posição foi fechada; libere manualmente quando o feed voltar.`,
+            });
+          }
+          return;
+        }
+        // 1-2 ticks: só bloqueia aberturas e loga warn (não fecha, não para).
+        feedFailBlockOpenings = true;
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[EQUITY GUARD] preço público ausente para alguma perna aberta (tick ${newStreak}/3). Aberturas bloqueadas neste tick; guards não avaliados.`,
+        });
+        // NÃO chama nativeEquityGuard nem trailing sem equity confiável — pula
+        // para o processamento por-moeda, que também respeita blockNewCycles.
+      } else {
+        if (prevStreak > 0) {
+          await sb.from("portfolios").update({ missing_price_streak: 0 }).eq("id", portfolio.id);
+          portfolio.missing_price_streak = 0;
+        }
+        const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
+          openLegsCount: pre.openLegs.length, missingPrice: false,
+        });
+        if (tripped) return;
+      }
     }
+
+
 
     // V4 · A3 — Adoção de órfãs ANTES de processar cada moeda em native.
     if (creds) {
@@ -708,11 +750,14 @@ async function processPortfolio(
     }
 
     // ────────────────────────────────────────────────────────────────
-    // V5 · Guards ligados no engine (equity guard dry-run + profit guard universal).
+    // V5 · Guards ligados no engine (equity guard dry-run + trailing + profit).
     // Recomputa após adopt para pegar novas órfãs adotadas.
     // ────────────────────────────────────────────────────────────────
-    const { realized, unrealized, openLegs, equityLocal: equityDry } = await computeLocalEquity();
-    void unrealized;
+    const post = await computeLocalEquity();
+    const realized = post.realized;
+    const openLegs = post.openLegs;
+    const equityDry = post.equityLocal;
+    const equityConfiavel = !post.missingPrice && !feedFailBlockOpenings;
 
 
     // Tier 1 · E — Monitor de desequilíbrio de hedge.
@@ -741,20 +786,17 @@ async function processPortfolio(
     }
 
 
-    // EQUITY GUARD dry-run (native já tratado acima via walletBalance).
-    if (!creds) {
+    // EQUITY GUARD dry-run (native já tratado acima).
+    if (!creds && equityConfiavel) {
       const cut = Number(portfolio.equity_guard_cut_loss_usd ?? 0);
       if (cut > 0 && !portfolio.kill_switch && equityDry <= cut) {
-        // Fecha TODAS as posições abertas a mercado (preço público), grava stops.
         let totalPnl = 0;
         const nowIso = new Date().toISOString();
         for (const leg of openLegs) {
           const avg = Number(leg.m.preco_medio);
           const qty = Number(leg.m.qtd_total);
           const notional = avg * qty;
-          const feeIn = feeUsd(notional, "taker");
-          const feeOut = feeUsd(notional, "taker");
-          const pnlNet = leg.pnl - feeIn - feeOut;
+          const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
           totalPnl += pnlNet;
           await sb.from("ordens_log").insert({
             portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
@@ -774,14 +816,16 @@ async function processPortfolio(
           portfolio_id: portfolio.id, nivel: "error",
           mensagem: `[EQUITY GUARD] equity ${equityDry.toFixed(2)} <= cut ${cut.toFixed(2)}. Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
         });
-        return; // aborta o tick — nada mais a fazer.
+        return;
       }
     }
 
-    // Tier 1 · B — Trailing equity guard (dry-run).
-    // Atualiza o pico observado; se equity cair mais que trailing_dd_pct do pico,
-    // fecha tudo e ativa kill_switch (protege lucro acumulado, não só piso fixo).
-    if (!creds) {
+    // Tier 1 · B — TRAILING equity guard (universal: dry_run + native).
+    // Atualiza o pico com equity LOCAL mark-to-market (capital + realizado +
+    // flutuante). Se equity cair mais que trailing_dd_pct do pico → fecha tudo
+    // e ativa kill_switch. Só dispara se pico > capital (evita trip no boot).
+    // FAIL-CLOSED: só roda se o feed veio; sem preço confiável, pula.
+    if (equityConfiavel) {
       const trailPct = Number(portfolio.trailing_dd_pct ?? 15);
       const prevPeak = Number(portfolio.equity_peak_usd ?? capital);
       const peak = Math.max(prevPeak, equityDry, capital);
@@ -789,44 +833,61 @@ async function processPortfolio(
         await sb.from("portfolios").update({ equity_peak_usd: peak }).eq("id", portfolio.id);
         portfolio.equity_peak_usd = peak;
       }
-      // Só dispara se o pico já subiu acima do capital inicial — evita trip por
-      // ruído do primeiro tick quando ainda não houve lucro nenhum.
       const drawdown = peak > 0 ? ((peak - equityDry) / peak) * 100 : 0;
       if (peak > capital && trailPct > 0 && !portfolio.kill_switch && drawdown >= trailPct) {
         let totalPnl = 0;
         const nowIso = new Date().toISOString();
-        for (const leg of openLegs) {
-          const avg = Number(leg.m.preco_medio);
-          const qty = Number(leg.m.qtd_total);
-          const notional = avg * qty;
-          const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
-          totalPnl += pnlNet;
-          await sb.from("ordens_log").insert({
-            portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
-            lado: leg.m.lado, qtd: qty, preco: leg.price, pnl_usd: pnlNet, dry_run: true,
-          });
+        if (creds) {
+          // NATIVE: fecha via nativeCloseSymbol (mercado reduce-only na HL).
+          const ativas = moedas.filter((m: any) => m.ciclo_ativo);
+          for (const m of ativas) {
+            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds);
+          }
           await sb.from("moedas_estado").update({
             ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
-            so_usadas: 0, grade: null, stops: (leg.m.stops ?? 0) + 1,
-            lucro_moeda: Number(leg.m.lucro_moeda ?? 0) + pnlNet, last_tick_at: nowIso,
-            stale_alerted: false,
-          }).eq("id", leg.m.id);
+            so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
+          }).eq("portfolio_id", portfolio.id);
+          await sb.from("portfolios").update({
+            kill_switch: true,
+            lucro_acumulado: Number(portfolio.lucro_acumulado) + totalPnl,
+          }).eq("id", portfolio.id);
+        } else {
+          // DRY-RUN: fecha simulado a preço público.
+          for (const leg of openLegs) {
+            const avg = Number(leg.m.preco_medio);
+            const qty = Number(leg.m.qtd_total);
+            const notional = avg * qty;
+            const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
+            totalPnl += pnlNet;
+            await sb.from("ordens_log").insert({
+              portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
+              lado: leg.m.lado, qtd: qty, preco: leg.price, pnl_usd: pnlNet, dry_run: true,
+            });
+            await sb.from("moedas_estado").update({
+              ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+              so_usadas: 0, grade: null, stops: (leg.m.stops ?? 0) + 1,
+              lucro_moeda: Number(leg.m.lucro_moeda ?? 0) + pnlNet, last_tick_at: nowIso,
+              stale_alerted: false,
+            }).eq("id", leg.m.id);
+          }
+          await sb.from("portfolios").update({
+            kill_switch: true,
+            lucro_acumulado: realized + totalPnl,
+          }).eq("id", portfolio.id);
         }
-        await sb.from("portfolios").update({
-          kill_switch: true,
-          lucro_acumulado: realized + totalPnl,
-        }).eq("id", portfolio.id);
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
-          mensagem: `[TRAILING GUARD] drawdown ${drawdown.toFixed(2)}% do pico $${peak.toFixed(2)} (limite ${trailPct}%). Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
+          mensagem: `[TRAILING GUARD${creds ? " · native" : ""}] drawdown ${drawdown.toFixed(2)}% do pico $${peak.toFixed(2)} (limite ${trailPct}%). Fechado tudo (${openLegs.length} ${openLegs.length === 1 ? "posição" : "posições"}, pnl ${totalPnl.toFixed(2)}), kill_switch ATIVADO.`,
         });
         return;
       }
     }
 
-    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar).
+
+    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar). Fail-closed: só
+    // avalia com equity confiável.
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
-    if (meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
+    if (equityConfiavel && meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
       const protegido = equityDry - capital;
       await sb.from("portfolios").update({
         profit_guard_hit_at: new Date().toISOString(),
@@ -839,6 +900,7 @@ async function processPortfolio(
       portfolio.profit_guard_hit_at = new Date().toISOString();
       portfolio.lucro_protegido_usd = protegido;
     }
+
 
     // Tier 1 · D — Alerta de posição parada há muito tempo (sem TP).
     // Loga UMA vez por ciclo (via stale_alerted) — não fecha nada automaticamente.
@@ -878,7 +940,7 @@ async function processPortfolio(
         if (!cfg) continue;
         const est = estMap.get(cfg.estrategia);
         if (!est) continue;
-        await processLado(sb, portfolio, m, cfg, est, blockNewCycles, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds);
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles || feedFailBlockOpenings, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds);
       } catch (err) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
