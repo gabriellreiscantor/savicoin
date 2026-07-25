@@ -693,13 +693,48 @@ async function processPortfolio(
     };
 
     // V4 · A2 — Equity Guard native no início do tick, usando EQUITY LOCAL.
+    // Fail-closed ESCALONADO: getTicker já faz 2 retries; se ainda assim vier
+    // vazio, aumentamos o streak. 1-2 ticks = warn + bloqueia aberturas; 3+ =
+    // parado=true. Quando o preço volta, o streak zera automaticamente.
+    let feedFailBlockOpenings = false;
     if (creds) {
       const pre = await computeLocalEquity();
-      const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
-        openLegsCount: pre.openLegs.length, missingPrice: pre.missingPrice,
-      });
-      if (tripped) return;
+      const prevStreak = Number(portfolio.missing_price_streak ?? 0);
+      if (pre.missingPrice) {
+        const newStreak = prevStreak + 1;
+        await sb.from("portfolios").update({ missing_price_streak: newStreak }).eq("id", portfolio.id);
+        portfolio.missing_price_streak = newStreak;
+        if (newStreak >= 3) {
+          if (!portfolio.parado) {
+            await sb.from("portfolios").update({ parado: true }).eq("id", portfolio.id);
+            await sb.from("eventos_log").insert({
+              portfolio_id: portfolio.id, nivel: "error",
+              mensagem: `[EQUITY GUARD] feed público sem preço por ${newStreak} ticks consecutivos. Portfólio PARADO. Nenhuma posição foi fechada; libere manualmente quando o feed voltar.`,
+            });
+          }
+          return;
+        }
+        // 1-2 ticks: só bloqueia aberturas e loga warn (não fecha, não para).
+        feedFailBlockOpenings = true;
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `[EQUITY GUARD] preço público ausente para alguma perna aberta (tick ${newStreak}/3). Aberturas bloqueadas neste tick; guards não avaliados.`,
+        });
+        // NÃO chama nativeEquityGuard nem trailing sem equity confiável — pula
+        // para o processamento por-moeda, que também respeita blockNewCycles.
+      } else {
+        if (prevStreak > 0) {
+          await sb.from("portfolios").update({ missing_price_streak: 0 }).eq("id", portfolio.id);
+          portfolio.missing_price_streak = 0;
+        }
+        const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
+          openLegsCount: pre.openLegs.length, missingPrice: false,
+        });
+        if (tripped) return;
+      }
     }
+
+
 
     // V4 · A3 — Adoção de órfãs ANTES de processar cada moeda em native.
     if (creds) {
