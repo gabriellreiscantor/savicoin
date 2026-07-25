@@ -484,11 +484,6 @@ export async function nativeReconcile(
     const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
     const localQty = Number(moeda.qtd_total ?? 0);
     const localAvg = Number(moeda.preco_medio ?? 0);
-    const size = parseFloat(pos?.size ?? "0");
-    const avgPrice = parseFloat(pos?.avgPrice ?? "0");
-    const leverage = Math.max(1, Number(pos?.leverage ?? 1) || 1);
-    const localQty = Number(moeda.qtd_total ?? 0);
-    const localAvg = Number(moeda.preco_medio ?? 0);
 
     // Reconcile-diff (para o painel SYNC do AO VIVO).
     // Compara size e avgPrice ANTES de sync-lo pro estado local.
