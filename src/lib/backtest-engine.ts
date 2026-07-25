@@ -343,9 +343,11 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             aplicarSO(c, p, soSize);
             st.r.eventos.push({ candle: t, tipo: "so", lado: "short", preco: p });
           }
-          const flut = c.usdSize * movePct * st.alav;
+          const movePctMTM = (c.avgPreco - p) / c.avgPreco;
+          const flut = c.usdSize * movePctMTM * st.alav;
           pnlFlutuanteAgora += flut;
           st.r.max_dd_flutuante = Math.min(st.r.max_dd_flutuante, flut);
+
         } else if (!killSwitch && t >= pauseUntilCandle) {
           abrirFirst(c, p, st.firstOrderShort * (st.dobrarShort ? 2 : 1));
           st.r.eventos.push({ candle: t, tipo: "open", lado: "short", preco: p });
