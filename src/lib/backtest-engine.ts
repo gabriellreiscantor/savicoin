@@ -295,9 +295,12 @@ export function simular(cfg: PortfolioSimConfig, precosRel: number[], altBeta: n
             aplicarSO(c, p, soSize);
             st.r.eventos.push({ candle: t, tipo: "so", lado: "long", preco: p });
           }
-          const flut = c.usdSize * movePct * st.alav;
+          // Mark-to-market pós-SO (movePct recomputado c/ avgPreco atualizado, senão infla flut).
+          const movePctMTM = (p - c.avgPreco) / c.avgPreco;
+          const flut = c.usdSize * movePctMTM * st.alav;
           pnlFlutuanteAgora += flut;
           st.r.max_dd_flutuante = Math.min(st.r.max_dd_flutuante, flut);
+
         } else if (!killSwitch && t >= pauseUntilCandle) {
           // Ciclo fechado — reabre (respeitando guardas)
           abrirFirst(c, p, st.firstOrderLong * (st.dobrarLong ? 2 : 1));
