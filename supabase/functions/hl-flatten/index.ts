@@ -5,7 +5,7 @@
 // RECUSA rodar em mainnet — ferramenta é para intervenção manual em testnet.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { loadCreds } from "../_shared/native-exec.ts";
-import { placeOrder, cancelAll, getPositionList } from "../_shared/bybit-client.ts";
+import { placeOrder, cancelAll, getPositionList, getLastClosedPnl } from "../_shared/bybit-client.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
