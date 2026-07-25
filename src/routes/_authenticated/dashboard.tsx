@@ -57,7 +57,7 @@ function DashboardPage() {
       supabase.from("moedas_config").select("portfolio_id, symbol, posicao, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, alavancagem"),
       supabase.from("config_estrategias").select("*"),
       supabase.from("moedas_estado").select("portfolio_id, symbol, ciclo_ativo, lado, preco_medio, qtd_total"),
-      supabase.from("tick_snapshot").select("portfolio_id, symbol, price"),
+      supabase.from("tick_snapshot").select("portfolio_id, symbol, price, updated_at"),
     ]);
     setItems((pd ?? []) as Portfolio[]);
     setOrdens((od ?? []) as Ordem[]);
@@ -372,7 +372,7 @@ function DashboardPage() {
             <div>
               <div className="caps text-[10px] text-[color:var(--fg-secondary)] flex items-center gap-1.5">
                 lucro / prejuízo — dinheiro fake (testnet + simulação)
-                <InfoTip text="Soma dos resultados fechados de todos os portfólios em testnet e simulação local. Serve para validar estratégia antes de arriscar dinheiro real." />
+                <InfoTip text="Resultado vivo dos portfólios em testnet e simulação: fechado + mark-to-market das posições abertas. Serve para validar estratégia antes de arriscar dinheiro real." />
               </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <CountUpNumber
