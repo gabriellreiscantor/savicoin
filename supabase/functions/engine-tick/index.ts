@@ -529,6 +529,35 @@ async function processLado(
     }
   }
 
+  // SAVI-1 v2 · entrada por RSI (só bloqueia ABERTURA de ciclo; safeties intactas).
+  if (est.entrada_rsi) {
+    const k1hRsi = await getKlines(symbol, "60", 30);
+    const rsi = computeRSI(k1hRsi.map((c) => c.close), 14);
+    if (rsi == null) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[${lado}]: abertura adiada · RSI indisponível`,
+      });
+      return;
+    }
+    const rsiMax = Number(est.rsi_long_max);
+    const rsiMin = Number(est.rsi_short_min);
+    if (!isShort && Number.isFinite(rsiMax) && rsi > rsiMax) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[long]: abertura evitada · RSI ${rsi.toFixed(1)} > ${rsiMax} (não sobrevendido)`,
+      });
+      return;
+    }
+    if (isShort && Number.isFinite(rsiMin) && rsi < rsiMin) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[short]: abertura evitada · RSI ${rsi.toFixed(1)} < ${rsiMin} (não sobrecomprado)`,
+      });
+      return;
+    }
+  }
+
   // V3 · item 7 — espaçamento adaptativo por ATR 1h.
   const vol = await volatilityAware(symbol, est);
   // Fonte da verdade da grade: first_order_* da moeda + estratégia + max_so_override do portfólio.
