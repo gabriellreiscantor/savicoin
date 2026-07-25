@@ -28,6 +28,14 @@ const POSITION_STALE_HOURS = 72;
 type Estrategia = {
   estrategia: string; camadas: number; mult_volume: number; mult_desvio: number;
   desvio_pct: number; tp_pct: number; lados: string;
+  desvio_atr_mult?: number | null;
+  trailing_dev_atr_mult?: number | null;
+  universo_permitido?: string[] | null;
+  entrada_rsi?: boolean | null;
+  rsi_long_max?: number | null;
+  rsi_short_min?: number | null;
+  sl_zona_pct?: number | null;
+  trailing_tp?: boolean | null;
 };
 
 async function getTicker(symbol: string): Promise<number | null> {
@@ -156,13 +164,19 @@ async function writeSnapshot(
 
 
 // V3 · item 7 — desvio efetivo por volatilidade. Retorna { desvio_efetivo, atr_pct_1h }.
-async function volatilityAware(symbol: string, desvio_config: number) {
+// SAVI-1 v2: se `est.desvio_atr_mult` estiver definido, usa esse multiplicador; senão fallback 0.8×
+// (compatibilidade retro — comportamento idêntico ao anterior para todas as demais estratégias).
+// Floor: `est.desvio_pct` da estratégia (savi1 v2 tem 1.0% como piso mínimo).
+async function volatilityAware(symbol: string, est: Estrategia) {
+  const desvio_config = Number(est.desvio_pct) || 0;
   const k1h = await getKlines(symbol, "60", 30);
   if (k1h.length < 15) return { desvio_efetivo: desvio_config, atr_pct_1h: null as number | null };
   const atr = computeATR(k1h, 14);
   const lastClose = k1h[k1h.length - 1].close;
   const atrPct = atr && lastClose > 0 ? (atr / lastClose) * 100 : 0;
-  const desvio_efetivo = Math.max(desvio_config, 0.8 * atrPct);
+  const mult = Number(est.desvio_atr_mult);
+  const useMult = Number.isFinite(mult) && mult > 0 ? mult : 0.8;
+  const desvio_efetivo = Math.max(desvio_config, useMult * atrPct);
   return { desvio_efetivo, atr_pct_1h: atrPct };
 }
 
@@ -186,6 +200,16 @@ async function processLado(
   // Permissão pela posição configurada
   if (cfg.posicao === "long" && isShort) return;
   if (cfg.posicao === "short" && !isShort) return;
+
+  // SAVI-1 v2 · universo_permitido: se a estratégia restringe o universo, bloqueia moedas fora dele.
+  // Só bloqueia na ABERTURA (ciclo_ativo=false); posições já abertas seguem até fechar.
+  if (!moeda.ciclo_ativo && Array.isArray(est.universo_permitido) && est.universo_permitido.length > 0) {
+    if (!est.universo_permitido.includes(symbol)) {
+      // Log silencioso (info) — evita poluir o feed a cada tick.
+      return;
+    }
+  }
+
 
   const price = await getTicker(symbol);
   if (price == null) {
@@ -505,8 +529,37 @@ async function processLado(
     }
   }
 
+  // SAVI-1 v2 · entrada por RSI (só bloqueia ABERTURA de ciclo; safeties intactas).
+  if (est.entrada_rsi) {
+    const k1hRsi = await getKlines(symbol, "60", 30);
+    const rsi = computeRSI(k1hRsi.map((c) => c.close), 14);
+    if (rsi == null) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[${lado}]: abertura adiada · RSI indisponível`,
+      });
+      return;
+    }
+    const rsiMax = Number(est.rsi_long_max);
+    const rsiMin = Number(est.rsi_short_min);
+    if (!isShort && Number.isFinite(rsiMax) && rsi > rsiMax) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[long]: abertura evitada · RSI ${rsi.toFixed(1)} > ${rsiMax} (não sobrevendido)`,
+      });
+      return;
+    }
+    if (isShort && Number.isFinite(rsiMin) && rsi < rsiMin) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: "info",
+        mensagem: `${symbol}[short]: abertura evitada · RSI ${rsi.toFixed(1)} < ${rsiMin} (não sobrecomprado)`,
+      });
+      return;
+    }
+  }
+
   // V3 · item 7 — espaçamento adaptativo por ATR 1h.
-  const vol = await volatilityAware(symbol, est.desvio_pct);
+  const vol = await volatilityAware(symbol, est);
   // Fonte da verdade da grade: first_order_* da moeda + estratégia + max_so_override do portfólio.
   // Não usa base_pct/mult_volume do modo; o wizard converte o modo em first_order/max_so ao criar.
   const gradePlan = montarGrade({

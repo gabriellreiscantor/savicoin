@@ -38,6 +38,7 @@ export type Database = {
       config_estrategias: {
         Row: {
           camadas: number
+          desvio_atr_mult: number | null
           desvio_pct: number
           entrada_rsi: boolean
           estrategia: string
@@ -49,11 +50,14 @@ export type Database = {
           rsi_short_min: number | null
           sl_zona_pct: number | null
           tp_pct: number
+          trailing_dev_atr_mult: number | null
           trailing_dev_pct: number | null
           trailing_tp: boolean
+          universo_permitido: string[] | null
         }
         Insert: {
           camadas: number
+          desvio_atr_mult?: number | null
           desvio_pct: number
           entrada_rsi?: boolean
           estrategia: string
@@ -65,11 +69,14 @@ export type Database = {
           rsi_short_min?: number | null
           sl_zona_pct?: number | null
           tp_pct: number
+          trailing_dev_atr_mult?: number | null
           trailing_dev_pct?: number | null
           trailing_tp?: boolean
+          universo_permitido?: string[] | null
         }
         Update: {
           camadas?: number
+          desvio_atr_mult?: number | null
           desvio_pct?: number
           entrada_rsi?: boolean
           estrategia?: string
@@ -81,8 +88,10 @@ export type Database = {
           rsi_short_min?: number | null
           sl_zona_pct?: number | null
           tp_pct?: number
+          trailing_dev_atr_mult?: number | null
           trailing_dev_pct?: number | null
           trailing_tp?: boolean
+          universo_permitido?: string[] | null
         }
         Relationships: []
       }
@@ -333,6 +342,8 @@ export type Database = {
       }
       moedas_estado: {
         Row: {
+          atr_cached_at: string | null
+          atr_pct_cache: number | null
           ciclo_ativo: boolean
           ciclo_iniciado_em: string | null
           ciclo_origem: string | null
@@ -367,6 +378,8 @@ export type Database = {
           trailing_peak: number | null
         }
         Insert: {
+          atr_cached_at?: string | null
+          atr_pct_cache?: number | null
           ciclo_ativo?: boolean
           ciclo_iniciado_em?: string | null
           ciclo_origem?: string | null
@@ -401,6 +414,8 @@ export type Database = {
           trailing_peak?: number | null
         }
         Update: {
+          atr_cached_at?: string | null
+          atr_pct_cache?: number | null
           ciclo_ativo?: boolean
           ciclo_iniciado_em?: string | null
           ciclo_origem?: string | null
@@ -450,6 +465,7 @@ export type Database = {
           dry_run: boolean
           id: string
           lado: string | null
+          liquidity: string | null
           pnl_usd: number | null
           portfolio_id: string
           preco: number | null
@@ -462,6 +478,7 @@ export type Database = {
           dry_run?: boolean
           id?: string
           lado?: string | null
+          liquidity?: string | null
           pnl_usd?: number | null
           portfolio_id: string
           preco?: number | null
@@ -474,6 +491,7 @@ export type Database = {
           dry_run?: boolean
           id?: string
           lado?: string | null
+          liquidity?: string | null
           pnl_usd?: number | null
           portfolio_id?: string
           preco?: number | null

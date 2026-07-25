@@ -413,6 +413,7 @@ export async function nativeOpenCycle(
     await sb.from("ordens_log").insert({
       portfolio_id: portfolio.id, symbol, tipo: "base",
       lado: side, qtd: parseFloat(qtyBase), preco: price, dry_run: false,
+      liquidity: "taker",
     });
     await sb.from("moedas_estado").update({
       ciclo_ativo: true, lado: side, preco_medio: price,
@@ -535,6 +536,7 @@ export async function nativeReconcile(
         portfolio_id: portfolio.id, symbol, tipo,
         lado, qtd: localQty, preco: avgPrice || Number(moeda.preco_medio),
         pnl_usd: pnlUnknown ? null : closedPnl, dry_run: false,
+        liquidity: "taker",
       });
 
       if (pnlUnknown) {
@@ -565,16 +567,28 @@ export async function nativeReconcile(
     // (A) Safety layer(s) fillaram → size cresceu. Reancora TP/SL no novo avgPrice.
     if (size > localQty + 1e-9) {
       const priceRef = avgPrice || Number(moeda.preco_medio);
+      const filledLevels: GradeLevel[] = [];
       for (const g of grade) {
         if (!g.executado && g.price != null) {
           const cruzou = isShort ? priceRef >= g.price : priceRef <= g.price;
-          if (cruzou) { g.executado = true; gradeMutated = true; }
+          if (cruzou) { g.executado = true; gradeMutated = true; filledLevels.push(g); }
         }
       }
       const soUsadas = grade.filter((g) => g.executado).length;
       await sb.from("moedas_estado").update({
         preco_medio: avgPrice, qtd_total: size, so_usadas: soUsadas, grade,
       }).eq("id", moeda.id);
+
+      // SAVI-1 v2 · log de fills de safety com liquidity=maker (PostOnly filled).
+      // Emergency fallbacks (repost como Market) são logados como taker no bloco (B) abaixo.
+      for (const g of filledLevels) {
+        await sb.from("ordens_log").insert({
+          portfolio_id: portfolio.id, symbol, tipo: `so${g.idx}`,
+          lado, qtd: g.valor_usd / (g.price ?? priceRef), preco: g.price ?? priceRef,
+          dry_run: false, liquidity: "maker",
+        });
+      }
+
 
       // CRÍTICO: TP/SL nativos foram calculados sobre o preço médio ANTIGO.
       // Re-ancora agora, senão o TP fica inalcançável após a 1ª camada.
