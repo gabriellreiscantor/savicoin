@@ -666,12 +666,28 @@ function PortfolioCard({ p, index, coins, unrealized = 0 }: { p: Portfolio; inde
         <div className="flex items-center justify-between gap-2 mb-1">
           <div className="flex items-center gap-1">
             <span className="caps text-[10px] text-[color:var(--fg-secondary)]">medidor cut loss ↔ meta</span>
-            <InfoTip text="Onde seu equity (realizado + posições abertas) está entre a perda máxima (esquerda) e a meta de saque (direita). Atualiza em tempo real com o mark-to-market." />
+            <InfoTip text="Onde seu equity (realizado + posições abertas) está entre a perda máxima (esquerda) e a meta de saque (direita). A seta mostra o delta vs capital inicial em tempo real." />
           </div>
-          <span className={`mono text-[10px] ${atFloor ? "text-[color:var(--loss)]" : atCeiling ? "text-[color:var(--profit)]" : "text-[color:var(--fg-secondary)]"}`}>
-            {formatUsd(equityNow)} · {pctRange.toFixed(1)}%
-          </span>
+          <div className="flex items-center gap-2">
+            {(() => {
+              const deltaPct = ((equityNow - capital) / Math.max(1, capital)) * 100;
+              const up = deltaPct >= 0;
+              return (
+                <span
+                  className={`mono text-[11px] font-semibold inline-flex items-center gap-0.5 ${up ? "text-[color:var(--profit)]" : "text-[color:var(--loss)]"}`}
+                  title={`Delta vs capital inicial (${formatUsd(capital)})`}
+                >
+                  <span aria-hidden>{up ? "▲" : "▼"}</span>
+                  {up ? "+" : ""}{deltaPct.toFixed(2)}%
+                </span>
+              );
+            })()}
+            <span className={`mono text-[10px] ${atFloor ? "text-[color:var(--loss)]" : atCeiling ? "text-[color:var(--profit)]" : "text-[color:var(--fg-secondary)]"}`}>
+              {formatUsd(equityNow)} · {pctRange.toFixed(1)}%
+            </span>
+          </div>
         </div>
+
         <div className="relative h-[6px] rounded-full bg-[color:var(--surface-muted)]">
           {/* fill from center to current position */}
           <div
