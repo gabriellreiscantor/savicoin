@@ -536,6 +536,7 @@ export async function nativeReconcile(
         portfolio_id: portfolio.id, symbol, tipo,
         lado, qtd: localQty, preco: avgPrice || Number(moeda.preco_medio),
         pnl_usd: pnlUnknown ? null : closedPnl, dry_run: false,
+        liquidity: "taker",
       });
 
       if (pnlUnknown) {
