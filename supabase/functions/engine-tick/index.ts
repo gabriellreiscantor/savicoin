@@ -833,7 +833,19 @@ async function processPortfolio(
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  // Vacina 2 — SMOKE DE BOOT: health-check auth-free, sem side-effects.
+  // Se o módulo tem boot error (syntax, duplicate decl, import quebrado), Deno.serve
+  // nunca chega a rodar → curl abaixo retorna 5xx/timeout e o deploy é reprovado.
+  // Chegou aqui = todos os imports (native-exec, grade, simfill, bybit-client) subiram.
+  const url = new URL(req.url);
+  if (url.searchParams.get("health") === "1") {
+    return new Response(JSON.stringify({ ok: true, boot: "ok", ts: new Date().toISOString() }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+
 
   // AUTH: shared-secret enviado pelo pg_cron via header x-engine-secret.
   // Valor armazenado em public.internal_config (RLS deny-all; só service_role lê).
