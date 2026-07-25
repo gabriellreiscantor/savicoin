@@ -519,7 +519,7 @@ function DashboardPage() {
             <div className="h-px flex-1 bg-[color:var(--loss)]/30" />
           </div>
           <div className="grid gap-3">
-            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} />)}
+            {realItems.map((p, i) => <PortfolioCard key={p.id} p={p} index={i} coins={cfgs[p.id]} unrealized={unrealizedByPortfolio[p.id]?.pnl ?? 0} />)}
           </div>
         </div>
       )}
