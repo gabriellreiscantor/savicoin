@@ -803,22 +803,46 @@ export async function nativeAdoptOrphan(
       const slPrice = slPctPort > 0
         ? (isShort ? avgPrice * (1 + slPctPort) : avgPrice * (1 - slPctPort))
         : undefined;
-      await setTradingStop(creds, {
+      const tsRes = await setTradingStop(creds, {
         symbol, positionIdx: idx,
         takeProfit: tpPrice.toString(),
         stopLoss: slPrice ? slPrice.toString() : "0",
         tpTriggerBy: "LastPrice", slTriggerBy: "LastPrice",
       });
+      // FAIL-CLOSED (26/07): se não conseguir ancorar TP/SL, NÃO deixamos a órfã
+      // solta com apenas adoção lógica — força reduce-only market close e reseta o
+      // estado. É a origem do "zumbi da testnet SOL": TP/SL falhava silencioso e
+      // a posição ficava sangrando sem barreira até intervenção manual.
+      if (!tsRes || tsRes.retCode !== 0) {
+        try { await cancelAll(creds, symbol); } catch (_) { /* best-effort */ }
+        const closeSide = isShort ? "Buy" : "Sell";
+        const cr = await placeOrder(creds, {
+          symbol, side: closeSide as "Buy" | "Sell", orderType: "Market",
+          qty: size.toString(), positionIdx: idx,
+          reduceOnly: true, timeInForce: "IOC",
+          orderLinkId: `sav-adopt-forceclose-${moeda.id}-${Date.now()}`,
+        });
+        await sb.from("moedas_estado").update({
+          ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+          so_usadas: 0, grade: null, first_order: true, next_order: true,
+        }).eq("id", moeda.id);
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[NATIVE ${symbol}] adopt ABORTADA — setTradingStop falhou (${tsRes?.retMsg ?? "sem retCode"}). Força reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}. Estado local zerado.`,
+        });
+        return false;
+      }
 
       await sb.from("moedas_estado").update({
         ciclo_ativo: true, lado, preco_medio: avgPrice, qtd_total: size,
         so_usadas: 0, grade: null, last_tick_at: new Date().toISOString(),
         ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
+        ciclo_origem: "adopt_orphan",
       }).eq("id", moeda.id);
 
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
-        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA (${lado}, size ${size}, avg ${avgPrice}). TP/SL reancorados.`,
+        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA (${lado}, size ${size}, avg ${avgPrice}). TP/SL reancorados @ tp=${tpPrice.toFixed(4)} sl=${slPrice?.toFixed(4) ?? "off"}.`,
       });
       return true;
     }

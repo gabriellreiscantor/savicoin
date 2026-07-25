@@ -59,8 +59,12 @@ Deno.serve(async (req) => {
     }
 
     // 2) Ler posição atual e fechar reduce-only
+    // BUG FIX 26/07: getPositionList retorna { retCode, retMsg, result: { list } }.
+    // O código antigo lia `posList?.list` (undefined) e sempre caía em "sem posição",
+    // deixando a posição real intacta enquanto zerava o estado local — o "flatten
+    // silencioso" que virou zumbi na testnet SOL.
     const posList = await getPositionList(creds, symbol);
-    const openLeg = (posList?.list ?? []).find((x: any) => parseFloat(x?.size ?? "0") > 0);
+    const openLeg = (posList?.result?.list ?? []).find((x: any) => parseFloat(x?.size ?? "0") > 0);
     if (!openLeg) {
       await log(sb, portfolio_id, "info", `${symbol} sem posição aberta — só reset local.`);
       steps.push({ step: "close", ok: true, detail: "sem posição" });
@@ -75,6 +79,11 @@ Deno.serve(async (req) => {
       });
       steps.push({ step: "close_reduce_only", ok: r.retCode === 0, detail: r });
       await log(sb, portfolio_id, "info", `close ${closeSide} ${size} ${symbol}: ${r.retMsg ?? "ok"} (oid ${r?.result?.orderId ?? "?"})`);
+      if (!r || r.retCode !== 0) {
+        // FAIL-CLOSED: se o reduce-only não confirmar, não sigo apagando estado
+        // local nem sinalizando "flatten completo" — devolvo erro para o caller.
+        return new Response(JSON.stringify({ ok: false, error: `close reduce-only falhou: ${r?.retMsg ?? "sem retCode"}`, steps }, null, 2), { status: 500, headers: CORS });
+      }
     }
 
     // 3) Reset local moedas_estado (todas as rows do símbolo, long+short hint)
