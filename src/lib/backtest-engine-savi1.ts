@@ -117,9 +117,9 @@ function aplicarSO(c: CicloState, preco: number, usd: number) {
   c.soUsadas += 1;
 }
 
-function distSO(modo: Savi1SimConfig["modo"], i: number): number {
+function distSO(step0Pct: number, multDesvio: number, i: number): number {
   let acc = 0;
-  for (let k = 0; k < i; k++) acc += modo.desvio_pct * Math.pow(modo.mult_desvio, k);
+  for (let k = 0; k < i; k++) acc += step0Pct * Math.pow(multDesvio, k);
   return acc;
 }
 
@@ -136,6 +136,20 @@ function rsi14(precos: number[], idx: number): number {
   const rs = gains / losses;
   return 100 - 100 / (1 + rs);
 }
+
+// ATR14 aproximado a partir de closes 1h: média móvel de |Δclose|/close × 100.
+// Precisão suficiente pro backtest (TR real precisaria de high/low; para spacing
+// dinâmico o proxy captura o regime de volatilidade que interessa).
+function atrPct14(precos: number[], idx: number): number {
+  const period = 14;
+  if (idx < period + 1) return 0;
+  let acc = 0;
+  for (let i = idx - period + 1; i <= idx; i++) {
+    acc += Math.abs(precos[i] - precos[i - 1]) / precos[i];
+  }
+  return (acc / period) * 100;
+}
+
 
 export function simularSavi1(cfg: Savi1SimConfig, precos: number[], altBeta = 1.0): Savi1Result {
   const flags: Savi1Flags = cfg.savi1 ?? {};
