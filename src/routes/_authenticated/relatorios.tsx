@@ -457,7 +457,7 @@ function PortfolioReport({ r }: { r: any }) {
               {p.nome}
             </Link>
             <ExecBadge modo={p.execucao_modo ?? "dry_run"} />
-            {p.kill_switch && <span className="text-[9px] px-1.5 py-0.5 rounded border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/10 text-[color:var(--loss)]">KILL SWITCH</span>}
+            {p.kill_switch && <span className="text-[9px] px-1.5 py-0.5 rounded border border-[color:var(--loss)]/40 bg-[color:var(--loss)]/10 text-[color:var(--loss)]">KILL SWITCH{p.kill_switch_motivo ? ` · ${p.kill_switch_motivo}` : ""}</span>}
           </div>
           <div className="mt-1 text-[10px] text-[color:var(--fg-muted)]">
             {r.moedas} moeda(s) · <b>{r.abertas}</b> aberta(s) · {p.hedge_mode ? "long+short" : "long"} · {p.modo} · {r.dias.toFixed(0)} dias
