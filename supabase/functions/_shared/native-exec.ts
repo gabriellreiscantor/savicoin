@@ -717,13 +717,27 @@ export async function nativeReconcile(
 // nos DOIS positionIdx (hedge) ou no 0 (one-way). PnL vem do curRealisedPnl da Bybit.
 // Retorna PnL total realizado neste fechamento.
 // ============================================================================
+// Fecha uma moeda no modo native (reduce-only market) E FAZ A CONTABILIDADE:
+// mesma cadeia usada pelo hl-flatten (Fase A) — getLastClosedPnl com retry,
+// insert em ordens_log com tipo configurável, update em lucro_acumulado +
+// perda_dia (quando pnl<0). Fail-closed: se a exchange fecha mas a contábil
+// falha, grava eventos_log 'error' e sinaliza divergência.
+//
+// `opts.tipo` diferencia a origem no livro ('flatten_guard' default;
+// 'flatten_feed_morto', 'close_manual' etc). Callers NÃO devem escrever
+// ordens_log nem lucro_acumulado com o valor retornado — essa função já fez.
+// Mutação in-memory de portfolio.lucro_acumulado / .perda_dia mantém callers
+// que releem esses campos coerentes no mesmo tick.
 export async function nativeCloseSymbol(
   sb: SB,
   portfolio: any,
   moeda: any,
   creds: BybitCreds,
+  opts?: { tipo?: string },
 ): Promise<number> {
   const symbol: string = moeda.symbol;
+  const tipo = opts?.tipo ?? "flatten_guard";
+  const dryRun = creds.env !== "mainnet";
   let realized = 0;
   try {
     // 1) Cancela todas as ordens pendentes (limits pré-postadas).
@@ -736,6 +750,13 @@ export async function nativeCloseSymbol(
       if (size <= 0) continue;
       const posSide = String(pos?.side ?? "");
       const closeSide = posSide === "Buy" ? "Sell" : "Buy";
+      // one-way: lado deriva da posição. hedge: idx 1=long, 2=short.
+      const lado: "long" | "short" = portfolio.hedge_mode
+        ? (idx === 1 ? "long" : "short")
+        : (posSide === "Buy" ? "long" : "short");
+      const entryPrice = parseFloat(pos?.avgPrice ?? pos?.entryPrice ?? "0");
+      const cicloStart = Date.now() - 60_000;
+
       const linkId = `sav-${moeda.id}-close-${idx}-${Date.now()}`;
       const res = await placeOrder(creds, {
         symbol, side: closeSide as "Buy" | "Sell", orderType: "Market",
@@ -745,10 +766,60 @@ export async function nativeCloseSymbol(
       if (!bybitOk(res)) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
-          mensagem: `[NATIVE ${symbol}] close reduce-only falhou (idx ${idx}): ${res?.retMsg}`,
+          mensagem: `[NATIVE ${symbol}] ${tipo} reduce-only FALHOU (idx ${idx}): ${res?.retMsg}. Posição PERMANECE aberta — intervenção manual necessária.`,
         });
-      } else {
-        const pnl = parseFloat(pos?.curRealisedPnl ?? "0");
+        continue;
+      }
+
+      // 2b) CONTABILIZAÇÃO — mesmo caminho do hl-flatten Fase A.
+      let closedPnl: number | null = null;
+      for (let i = 0; i < 2 && closedPnl == null; i++) {
+        await new Promise((r) => setTimeout(r, i === 0 ? 800 : 1500));
+        const p = await getLastClosedPnl(creds, symbol, lado, cicloStart);
+        if (p != null && p !== 0) closedPnl = p;
+      }
+      const curReal = parseFloat(pos?.curRealisedPnl ?? "NaN");
+      const pnlUnknown = closedPnl == null && !Number.isFinite(curReal);
+      const pnl = closedPnl != null ? closedPnl : (Number.isFinite(curReal) ? curReal : 0);
+
+      // exit price aproximado: pega markPrice pós-fill; senão avgPrice da posição.
+      let exitPrice = entryPrice;
+      try {
+        const post = await getPositionByIdx(creds, symbol, idx);
+        const mark = parseFloat(post?.markPrice ?? post?.lastPrice ?? "0");
+        if (mark > 0) exitPrice = mark;
+      } catch { /* best-effort */ }
+
+      const { error: insErr } = await sb.from("ordens_log").insert({
+        portfolio_id: portfolio.id, symbol, tipo,
+        lado, qtd: size, preco: exitPrice,
+        pnl_usd: pnlUnknown ? null : pnl, dry_run: dryRun,
+        liquidity: "taker",
+      });
+      if (insErr) {
+        // FAIL-CLOSED contábil: exchange fechou mas livro não gravou.
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[NATIVE ${symbol}] ${tipo} fechou na exchange (oid ${res?.result?.orderId ?? "?"}) mas INSERT ordens_log FALHOU (${insErr.message}). DIVERGÊNCIA CONTÁBIL — pnl ${pnl.toFixed(4)} USDT não registrado.`,
+        });
+        continue;
+      }
+      if (pnlUnknown) {
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "warn",
+          mensagem: `${symbol}[${lado}]: ${tipo} fechou mas PnL não veio da HL (fills atrasados). Row gravada sem valor — será reconciliado no próximo ciclo.`,
+        });
+      }
+      if (!pnlUnknown) {
+        const novoLucro = Number(portfolio.lucro_acumulado ?? 0) + pnl;
+        const patch: Record<string, unknown> = { lucro_acumulado: novoLucro };
+        if (pnl < 0) {
+          const novaPerdaDia = Number(portfolio.perda_dia ?? 0) + Math.abs(pnl);
+          patch.perda_dia = novaPerdaDia;
+          portfolio.perda_dia = novaPerdaDia;
+        }
+        await sb.from("portfolios").update(patch).eq("id", portfolio.id);
+        portfolio.lucro_acumulado = novoLucro;
         realized += pnl;
       }
     }
@@ -909,12 +980,13 @@ export async function nativeEquityGuard(
     const ativas = moedas.filter((m: any) => m.ciclo_ativo);
     let total = 0;
     for (const m of ativas) {
-      total += await nativeCloseSymbol(sb, portfolio, m, creds);
+      // nativeCloseSymbol já grava ordens_log (tipo=flatten_guard) e atualiza
+      // lucro_acumulado + perda_dia com pnl real. Não somamos aqui.
+      total += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_guard" });
     }
     await sb.from("portfolios").update({
       kill_switch: true,
       kill_switch_motivo: "equity_guard",
-      lucro_acumulado: Number(portfolio.lucro_acumulado) + total,
     }).eq("id", portfolio.id);
     await sb.from("moedas_estado").update({
       ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,

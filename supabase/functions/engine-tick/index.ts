@@ -724,17 +724,10 @@ async function processPortfolio(
             let totalPnl = 0;
             const nowIso = new Date().toISOString();
             for (const m of ativasDb) {
-              const pnl = await nativeCloseSymbol(sb, portfolio, m, creds);
-              totalPnl += pnl;
-              await sb.from("ordens_log").insert({
-                portfolio_id: portfolio.id, symbol: m.symbol, tipo: "flatten_feed_morto",
-                lado: m.lado, qtd: Number(m.qtd_total ?? 0), preco: null,
-                pnl_usd: pnl, dry_run: false,
-              });
+              // nativeCloseSymbol já grava ordens_log (tipo=flatten_feed_morto)
+              // e atualiza lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
+              totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_feed_morto" });
             }
-            const debitaPerdaDia = totalPnl < 0
-              ? { perda_dia: Number(portfolio.perda_dia ?? 0) + Math.abs(totalPnl) }
-              : {};
             await sb.from("moedas_estado").update({
               ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
               so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
@@ -742,8 +735,6 @@ async function processPortfolio(
             await sb.from("portfolios").update({
               parado: true, kill_switch: true, kill_switch_motivo: motivo,
               missing_price_streak: newStreak, feed_ok_streak: 0,
-              lucro_acumulado: Number(portfolio.lucro_acumulado ?? 0) + totalPnl,
-              ...debitaPerdaDia,
             }).eq("id", portfolio.id);
             await sb.from("eventos_log").insert({
               portfolio_id: portfolio.id, nivel: "error",
@@ -918,9 +909,11 @@ async function processPortfolio(
         const nowIso = new Date().toISOString();
         if (creds) {
           // NATIVE: fecha via nativeCloseSymbol (mercado reduce-only na HL).
+          // nativeCloseSymbol já grava ordens_log (tipo=flatten_guard) e atualiza
+          // lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
           const ativas = moedas.filter((m: any) => m.ciclo_ativo);
           for (const m of ativas) {
-            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds);
+            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_guard" });
           }
           await sb.from("moedas_estado").update({
             ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
@@ -929,7 +922,6 @@ async function processPortfolio(
           await sb.from("portfolios").update({
             kill_switch: true,
             kill_switch_motivo: "trailing_dd",
-            lucro_acumulado: Number(portfolio.lucro_acumulado) + totalPnl,
           }).eq("id", portfolio.id);
         } else {
           // DRY-RUN: fecha simulado a preço público.
