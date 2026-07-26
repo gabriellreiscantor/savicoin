@@ -39,16 +39,15 @@ Deno.serve(async (req) => {
   if (creds) {
     let total = 0;
     for (const m of moedas ?? []) {
-      total += await nativeCloseSymbol(sb, p, m, creds);
+      // nativeCloseSymbol já grava ordens_log (tipo=close_manual) e atualiza
+      // lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
+      total += await nativeCloseSymbol(sb, p, m, creds, { tipo: "close_manual" });
     }
     await sb.from("moedas_estado").update({
       ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
       so_usadas: 0, grade: null,
     }).eq("portfolio_id", portfolio_id).eq("ciclo_ativo", true);
-    await sb.from("portfolios").update({
-      lucro_acumulado: Number(p.lucro_acumulado) + total,
-      parado: true,
-    }).eq("id", portfolio_id);
+    await sb.from("portfolios").update({ parado: true }).eq("id", portfolio_id);
     await sb.from("eventos_log").insert({
       portfolio_id, nivel: "warn",
       mensagem: `[NATIVE] close-all: ${moedas?.length ?? 0} moedas fechadas, pnl ${total.toFixed(2)}.`,
