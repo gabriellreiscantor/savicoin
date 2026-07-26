@@ -909,9 +909,11 @@ async function processPortfolio(
         const nowIso = new Date().toISOString();
         if (creds) {
           // NATIVE: fecha via nativeCloseSymbol (mercado reduce-only na HL).
+          // nativeCloseSymbol já grava ordens_log (tipo=flatten_guard) e atualiza
+          // lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
           const ativas = moedas.filter((m: any) => m.ciclo_ativo);
           for (const m of ativas) {
-            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds);
+            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_guard" });
           }
           await sb.from("moedas_estado").update({
             ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
@@ -920,7 +922,6 @@ async function processPortfolio(
           await sb.from("portfolios").update({
             kill_switch: true,
             kill_switch_motivo: "trailing_dd",
-            lucro_acumulado: Number(portfolio.lucro_acumulado) + totalPnl,
           }).eq("id", portfolio.id);
         } else {
           // DRY-RUN: fecha simulado a preço público.
