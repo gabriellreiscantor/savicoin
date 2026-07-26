@@ -40,7 +40,7 @@ Deno.serve(async (req) => {
         break;
       }
       case "retomar_portfolio": {
-        await sb.from("portfolios").update({ parado: false, pausado_ate: null, kill_switch: false }).eq("id", portfolio_id);
+        await sb.from("portfolios").update({ parado: false, pausado_ate: null, kill_switch: false, kill_switch_motivo: null, feed_ok_streak: 0, missing_price_streak: 0 }).eq("id", portfolio_id);
         await sb.from("moedas_estado").update({ first_order: true, pausada: false, erro: null })
           .eq("portfolio_id", portfolio_id);
         break;
