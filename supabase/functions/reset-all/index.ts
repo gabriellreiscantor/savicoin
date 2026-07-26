@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     if (p.user_id !== userId) continue;
 
     // 1) kill_switch PRIMEIRO — engine-tick vai pular no próximo poll (linha 377 engine-tick).
-    await sb.from("portfolios").update({ kill_switch: true }).eq("id", p.id).eq("user_id", userId);
+    await sb.from("portfolios").update({ kill_switch: true, kill_switch_motivo: "manual" }).eq("id", p.id).eq("user_id", userId);
 
     // 2) close-all inline
     const { data: moedas } = await sb

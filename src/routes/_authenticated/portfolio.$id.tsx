@@ -874,7 +874,7 @@ function ExecucaoCard({ p, patch }: { p: any; patch: (patch: Record<string, unkn
           </div>
           <p className="mt-0.5 text-[11px]" style={{ color: "#8A8F9E" }}>Não fecha posições — só congela novas aberturas.</p>
         </div>
-        <TrendSwitch value={!!p.kill_switch} onChange={(v) => patch({ kill_switch: v })} />
+        <TrendSwitch value={!!p.kill_switch} onChange={(v) => patch(v ? { kill_switch: true, kill_switch_motivo: "manual" } : { kill_switch: false, kill_switch_motivo: null, feed_ok_streak: 0, missing_price_streak: 0 })} />
       </div>
 
       {modo === "testnet" && linked && (

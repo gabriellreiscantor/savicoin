@@ -523,6 +523,7 @@ export type Database = {
           equity_peak_usd: number | null
           exchange: string
           execucao_modo: string
+          feed_ok_streak: number
           filtro_tendencia_ativo: boolean
           funding_aware: boolean
           hedge_imbalance_alerted_at: string | null
@@ -530,6 +531,8 @@ export type Database = {
           hedge_mode: boolean
           id: string
           kill_switch: boolean
+          kill_switch_motivo: string | null
+          last_auto_resume_at: string | null
           lucro_acumulado: number
           lucro_protegido_usd: number
           market_circuit_paused_at: string | null
@@ -566,6 +569,7 @@ export type Database = {
           equity_peak_usd?: number | null
           exchange?: string
           execucao_modo?: string
+          feed_ok_streak?: number
           filtro_tendencia_ativo?: boolean
           funding_aware?: boolean
           hedge_imbalance_alerted_at?: string | null
@@ -573,6 +577,8 @@ export type Database = {
           hedge_mode?: boolean
           id?: string
           kill_switch?: boolean
+          kill_switch_motivo?: string | null
+          last_auto_resume_at?: string | null
           lucro_acumulado?: number
           lucro_protegido_usd?: number
           market_circuit_paused_at?: string | null
@@ -609,6 +615,7 @@ export type Database = {
           equity_peak_usd?: number | null
           exchange?: string
           execucao_modo?: string
+          feed_ok_streak?: number
           filtro_tendencia_ativo?: boolean
           funding_aware?: boolean
           hedge_imbalance_alerted_at?: string | null
@@ -616,6 +623,8 @@ export type Database = {
           hedge_mode?: boolean
           id?: string
           kill_switch?: boolean
+          kill_switch_motivo?: string | null
+          last_auto_resume_at?: string | null
           lucro_acumulado?: number
           lucro_protegido_usd?: number
           market_circuit_paused_at?: string | null

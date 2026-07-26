@@ -705,14 +705,22 @@ async function processPortfolio(
       const prevStreak = Number(portfolio.missing_price_streak ?? 0);
       if (pre.missingPrice) {
         const newStreak = prevStreak + 1;
-        await sb.from("portfolios").update({ missing_price_streak: newStreak }).eq("id", portfolio.id);
+        // Feed morreu → zera o streak de "feed OK".
+        await sb.from("portfolios").update({
+          missing_price_streak: newStreak,
+          feed_ok_streak: 0,
+        }).eq("id", portfolio.id);
         portfolio.missing_price_streak = newStreak;
+        portfolio.feed_ok_streak = 0;
         if (newStreak >= 5) {
-          const openLegsCount = pre.openLegs.length; // pernas com ciclo_ativo E preço no cache (algumas podem ter caído). Contamos as ativas no DB.
           const ativasDb = moedas.filter((m: any) => m.ciclo_ativo);
           if (ativasDb.length > 0) {
-            // FLATTEN GERAL — cega, market reduce-only por perna. Contabilidade
-            // igual ao hl-flatten (tipo='flatten_feed_morto').
+            // Trava anti-loop: se JÁ religou automaticamente nas últimas 24h,
+            // este é o segundo apagão do dia → marca 'feed_morto_recorrente'
+            // e NÃO religa mais sozinho.
+            const lastAuto = portfolio.last_auto_resume_at ? new Date(portfolio.last_auto_resume_at).getTime() : 0;
+            const recorrente = lastAuto > 0 && (Date.now() - lastAuto) < 24 * 3600_000;
+            const motivo = recorrente ? "feed_morto_recorrente" : "feed_morto";
             let totalPnl = 0;
             const nowIso = new Date().toISOString();
             for (const m of ativasDb) {
@@ -732,14 +740,16 @@ async function processPortfolio(
               so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
             }).eq("portfolio_id", portfolio.id);
             await sb.from("portfolios").update({
-              parado: true, kill_switch: true,
-              missing_price_streak: newStreak,
+              parado: true, kill_switch: true, kill_switch_motivo: motivo,
+              missing_price_streak: newStreak, feed_ok_streak: 0,
               lucro_acumulado: Number(portfolio.lucro_acumulado ?? 0) + totalPnl,
               ...debitaPerdaDia,
             }).eq("id", portfolio.id);
             await sb.from("eventos_log").insert({
               portfolio_id: portfolio.id, nivel: "error",
-              mensagem: `[FEED MORTO] feed público sem preço por ${newStreak} ticks e havia ${ativasDb.length} ${ativasDb.length === 1 ? "perna aberta" : "pernas abertas"}. FLATTEN GERAL executado (reduce-only, cego), pnl ${totalPnl.toFixed(2)} USDT contabilizado como flatten_feed_morto. kill_switch ATIVADO.`,
+              mensagem: recorrente
+                ? `[FEED MORTO · RECORRENTE] segundo apagão em <24h. FLATTEN GERAL executado (pnl ${totalPnl.toFixed(2)} USDT). kill_switch travado com motivo 'feed_morto_recorrente' — NÃO religa sozinho, aguarda intervenção manual.`
+                : `[FEED MORTO] feed público sem preço por ${newStreak} ticks e havia ${ativasDb.length} ${ativasDb.length === 1 ? "perna aberta" : "pernas abertas"}. FLATTEN GERAL executado (reduce-only, cego), pnl ${totalPnl.toFixed(2)} USDT contabilizado como flatten_feed_morto. kill_switch ATIVADO (motivo 'feed_morto', religa auto após 10 ticks estáveis).`,
             });
           } else {
             if (!portfolio.parado) {
@@ -763,12 +773,43 @@ async function processPortfolio(
           await sb.from("portfolios").update({ missing_price_streak: 0 }).eq("id", portfolio.id);
           portfolio.missing_price_streak = 0;
         }
+        // Feed OK → conta streak de estabilidade e tenta religamento automático
+        // se o kill_switch atual for de 'feed_morto'.
+        const prevOk = Number(portfolio.feed_ok_streak ?? 0);
+        const newOk = prevOk + 1;
+        await sb.from("portfolios").update({ feed_ok_streak: newOk }).eq("id", portfolio.id);
+        portfolio.feed_ok_streak = newOk;
+        if (
+          portfolio.kill_switch &&
+          portfolio.kill_switch_motivo === "feed_morto" &&
+          newOk >= 10
+        ) {
+          const ativasDb = moedas.filter((m: any) => m.ciclo_ativo);
+          if (ativasDb.length === 0) {
+            const nowIso = new Date().toISOString();
+            await sb.from("portfolios").update({
+              kill_switch: false, parado: false, kill_switch_motivo: null,
+              feed_ok_streak: 0, missing_price_streak: 0,
+              last_auto_resume_at: nowIso,
+            }).eq("id", portfolio.id);
+            portfolio.kill_switch = false;
+            portfolio.parado = false;
+            portfolio.kill_switch_motivo = null;
+            portfolio.feed_ok_streak = 0;
+            portfolio.last_auto_resume_at = nowIso;
+            await sb.from("eventos_log").insert({
+              portfolio_id: portfolio.id, nivel: "info",
+              mensagem: `[FEED OK] feed público estável por 10 ticks consecutivos. Religamento automático: kill_switch desativado (motivo era 'feed_morto'). Volta a operar do zero — sem posição, grade nova no próximo sinal válido. Trava anti-loop: só religa 1x por 24h.`,
+            });
+          }
+        }
         const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
           openLegsCount: pre.openLegs.length, missingPrice: false,
         });
         if (tripped) return;
       }
     }
+
 
 
 
@@ -847,6 +888,7 @@ async function processPortfolio(
         }
         await sb.from("portfolios").update({
           kill_switch: true,
+          kill_switch_motivo: "equity_guard",
           lucro_acumulado: realized + totalPnl,
         }).eq("id", portfolio.id);
         await sb.from("eventos_log").insert({
@@ -886,6 +928,7 @@ async function processPortfolio(
           }).eq("portfolio_id", portfolio.id);
           await sb.from("portfolios").update({
             kill_switch: true,
+            kill_switch_motivo: "trailing_dd",
             lucro_acumulado: Number(portfolio.lucro_acumulado) + totalPnl,
           }).eq("id", portfolio.id);
         } else {
@@ -909,6 +952,7 @@ async function processPortfolio(
           }
           await sb.from("portfolios").update({
             kill_switch: true,
+            kill_switch_motivo: "trailing_dd",
             lucro_acumulado: realized + totalPnl,
           }).eq("id", portfolio.id);
         }

@@ -913,6 +913,7 @@ export async function nativeEquityGuard(
     }
     await sb.from("portfolios").update({
       kill_switch: true,
+      kill_switch_motivo: "equity_guard",
       lucro_acumulado: Number(portfolio.lucro_acumulado) + total,
     }).eq("id", portfolio.id);
     await sb.from("moedas_estado").update({
