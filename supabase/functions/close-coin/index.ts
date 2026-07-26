@@ -35,14 +35,14 @@ Deno.serve(async (req) => {
   let pnlUsd = 0;
   let fees = 0;
   const creds = await loadCreds(sb, p);
+  let nativeHandled = false;
 
   if (creds && m.ciclo_ativo) {
     // V4 · A1 — fecha de verdade.
-    pnlUsd = await nativeCloseSymbol(sb, p, m, creds);
-    await sb.from("ordens_log").insert({
-      portfolio_id, symbol, tipo: "close_manual",
-      lado: m.lado, qtd: m.qtd_total, preco: m.preco_medio, pnl_usd: pnlUsd, dry_run: false,
-    });
+    // nativeCloseSymbol já grava ordens_log (tipo=close_manual) e atualiza
+    // lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
+    pnlUsd = await nativeCloseSymbol(sb, p, m, creds, { tipo: "close_manual" });
+    nativeHandled = true;
   } else if (m.ciclo_ativo && m.preco_medio) {
     // DRY-RUN
     const r = await bybitFetch("mainnet", `/v5/market/tickers?category=linear&symbol=${symbol}`);
@@ -66,10 +66,13 @@ Deno.serve(async (req) => {
     first_order: false, lucro_moeda: Number(m.lucro_moeda) + pnlUsd,
   }).eq("id", m.id);
 
-  await sb.from("portfolios").update({
-    lucro_acumulado: Number(p.lucro_acumulado) + pnlUsd,
-    taxas_acumuladas_usd: Number(p.taxas_acumuladas_usd ?? 0) + fees,
-  }).eq("id", portfolio_id);
+  // Native já atualizou lucro_acumulado + perda_dia dentro do nativeCloseSymbol.
+  if (!nativeHandled) {
+    await sb.from("portfolios").update({
+      lucro_acumulado: Number(p.lucro_acumulado) + pnlUsd,
+      taxas_acumuladas_usd: Number(p.taxas_acumuladas_usd ?? 0) + fees,
+    }).eq("id", portfolio_id);
+  }
 
   return new Response(JSON.stringify({ ok: true, native: !!creds, pnl: pnlUsd }), {
     headers: { ...corsHeaders, "Content-Type": "application/json" },
