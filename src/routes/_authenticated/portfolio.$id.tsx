@@ -639,7 +639,7 @@ function PortfolioMenu({ portfolio, moedas, onDone }: { portfolio: any; moedas: 
       description: "O portfólio some do dashboard e o motor deixa de operá-lo. Histórico e ordens são preservados. Você pode reativar depois no banco.",
       confirmText: "Arquivar",
     }))) return;
-    const { error } = await (supabase as any).from("portfolios").update({ ativo: false, kill_switch: true }).eq("id", portfolio.id);
+    const { error } = await (supabase as any).from("portfolios").update({ ativo: false, kill_switch: true, kill_switch_motivo: "manual" }).eq("id", portfolio.id);
     if (error) { toast.error(error.message); return; }
     toast.success("Portfólio arquivado");
     onDone();
