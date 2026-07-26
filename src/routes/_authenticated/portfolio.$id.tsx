@@ -221,6 +221,11 @@ function PortfolioPage() {
                   <InfoTip slug="hedge" />
                 </span>
               )}
+              {p.kill_switch && (
+                <span className="caps rounded-sm border border-[color:var(--loss)]/50 bg-[color:var(--loss)]/10 px-1.5 py-0.5 text-[9px] text-[color:var(--loss)] inline-flex items-center gap-1">
+                  KILL SWITCH{p.kill_switch_motivo ? ` · ${p.kill_switch_motivo}` : ""}
+                </span>
+              )}
             </div>
           </div>
           <PortfolioMenu portfolio={p} moedas={moedas} onDone={() => navigate({ to: "/dashboard" })} />
