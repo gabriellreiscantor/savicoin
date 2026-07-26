@@ -980,12 +980,13 @@ export async function nativeEquityGuard(
     const ativas = moedas.filter((m: any) => m.ciclo_ativo);
     let total = 0;
     for (const m of ativas) {
-      total += await nativeCloseSymbol(sb, portfolio, m, creds);
+      // nativeCloseSymbol já grava ordens_log (tipo=flatten_guard) e atualiza
+      // lucro_acumulado + perda_dia com pnl real. Não somamos aqui.
+      total += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_guard" });
     }
     await sb.from("portfolios").update({
       kill_switch: true,
       kill_switch_motivo: "equity_guard",
-      lucro_acumulado: Number(portfolio.lucro_acumulado) + total,
     }).eq("id", portfolio.id);
     await sb.from("moedas_estado").update({
       ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
