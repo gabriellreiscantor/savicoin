@@ -24,6 +24,7 @@
 // ============================================================================
 
 import { withExecRetry } from "./exec-errors.ts";
+import { toHlSymbol, fromHlSymbol } from "./hl-symbols.ts";
 
 export type BybitEnv = "testnet" | "mainnet"; // == HyperliquidEnv
 export type BybitCreds = {
