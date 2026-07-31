@@ -988,7 +988,18 @@ export async function nativeAdoptOrphan(
       // solta com apenas adoção lógica — força reduce-only market close e reseta o
       // estado. É a origem do "zumbi da testnet SOL": TP/SL falhava silencioso e
       // a posição ficava sangrando sem barreira até intervenção manual.
+      // ITEM 1/3 — falha TRANSITÓRIA em setTradingStop não pode destruir nada
+      // nem forçar liquidação: a posição está viva, logo o ciclo existe.
+      // Mantém tudo, marca retry e tenta de novo no próximo tick.
       if (!tsRes || tsRes.retCode !== 0) {
+        const kind = classifyExecError(tsRes?.retMsg, tsRes?.retCode);
+        if (kind === "transient") {
+          await markTransientRetry(sb, portfolio, moeda,
+            `adopt adiada · setTradingStop transitório (${tsRes?.retMsg ?? "sem retCode"}). Posição ${lado} ${size} @ ${avgPrice} intacta na HL.`);
+          return false;
+        }
+        // FAIL-CLOSED só para erro real (auth/fatal): posição sem TP/SL e sem
+        // possibilidade de ancorar é indefensável → fecha reduce-only.
         try { await cancelAll(creds, symbol); } catch (_) { /* best-effort */ }
         const closeSide = isShort ? "Buy" : "Sell";
         const cr = await placeOrder(creds, {
@@ -997,29 +1008,57 @@ export async function nativeAdoptOrphan(
           reduceOnly: true, timeInForce: "IOC",
           orderLinkId: `sav-adopt-forceclose-${moeda.id}-${Date.now()}`,
         });
-        await sb.from("moedas_estado").update({
-          ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
-          so_usadas: 0, grade: null, first_order: true, next_order: true,
-        }).eq("id", moeda.id);
+        // Só zera o estado local se a posição realmente morreu. Se o
+        // reduce-only falhou, a posição continua viva → NUNCA zerar grade.
+        const stillLive = await hasLivePosition(creds, symbol, idx);
+        if (stillLive === 0) {
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null, first_order: true, next_order: true,
+          }).eq("id", moeda.id);
+        }
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
-          mensagem: `[NATIVE ${symbol}] adopt ABORTADA — setTradingStop falhou (${tsRes?.retMsg ?? "sem retCode"}). Força reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}. Estado local zerado.`,
+          mensagem: `[NATIVE ${symbol}] adopt ABORTADA — setTradingStop falhou (${tsRes?.retMsg ?? "sem retCode"}). Força reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}. ${stillLive === 0 ? "Posição encerrada, estado zerado." : "POSIÇÃO AINDA VIVA — estado local PRESERVADO."}`,
+        });
+        return false;
+      }
+
+      // ITEM 3 — RECONSTRUIR, não zerar.
+      const hist = await rebuildCicloFromHistory(sb, portfolio, moeda, cfg, est, lado, avgPrice);
+      if (!hist) {
+        // Sem histórico nenhum e sem como remontar grade com confiança:
+        // posição sem grade é posição indefensável → fecha reduce-only.
+        const closeSide = isShort ? "Buy" : "Sell";
+        const cr = await placeOrder(creds, {
+          symbol, side: closeSide as "Buy" | "Sell", orderType: "Market",
+          qty: size.toString(), positionIdx: idx,
+          reduceOnly: true, timeInForce: "IOC",
+          orderLinkId: `sav-adopt-nohist-${moeda.id}-${Date.now()}`,
+        });
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[NATIVE ${symbol}] órfã SEM histórico em ordens_log — não dá pra remontar grade com confiança. Fechada reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}.`,
         });
         return false;
       }
 
       await sb.from("moedas_estado").update({
         ciclo_ativo: true, lado, preco_medio: avgPrice, qtd_total: size,
-        so_usadas: 0, grade: null, last_tick_at: new Date().toISOString(),
-        ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
+        so_usadas: hist.soUsadas, grade: hist.grade,
+        last_tick_at: new Date().toISOString(),
+        ciclo_iniciado_em: hist.cicloIniciadoEm,
+        stale_alerted: false,
         ciclo_origem: "adopt_orphan",
+        native_retry_streak: 0, native_retry_motivo: null,
       }).eq("id", moeda.id);
 
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
-        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA (${lado}, size ${size}, avg ${avgPrice}). TP/SL reancorados @ tp=${tpPrice.toFixed(4)} sl=${slPrice?.toFixed(4) ?? "off"}.`,
+        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA e RECONSTRUÍDA (${lado}, size ${size}, avg ${avgPrice}) · ${hist.soUsadas} SO já usadas, grade remontada com ${hist.grade.length} camadas, ciclo desde ${hist.cicloIniciadoEm}. TP/SL @ tp=${tpPrice.toFixed(4)} sl=${slPrice?.toFixed(4) ?? "off"}.`,
       });
       return true;
+
     }
   } catch (err) {
     await sb.from("eventos_log").insert({
