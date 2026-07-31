@@ -192,6 +192,68 @@ async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
   });
 }
 
+// ============================================================================
+// ITEM 1 — Rejeição TRANSITÓRIA nunca destrói ciclo.
+// Marca a moeda como "aguardando retry" preservando ciclo_ativo, lado,
+// preco_medio, qtd_total, so_usadas e grade. Só depois de MAX_RETRY_STREAK
+// ticks consecutivos falhando é que a moeda pausa — e AINDA assim sem zerar
+// a grade (pausa é bloqueio de novas ordens, não reset de estado).
+// ============================================================================
+export const MAX_RETRY_STREAK = 5;
+
+export async function markTransientRetry(
+  sb: SB, portfolio: any, moeda: any, motivo: string,
+): Promise<{ streak: number; paused: boolean }> {
+  const streak = Number(moeda.native_retry_streak ?? 0) + 1;
+  const msg = motivo.slice(0, 280);
+  const paused = streak >= MAX_RETRY_STREAK;
+  const patch: any = {
+    native_retry_streak: streak,
+    native_retry_motivo: msg,
+    last_tick_at: new Date().toISOString(),
+  };
+  if (paused) {
+    patch.pausada = true;
+    patch.erro = `NATIVE_RETRY_ESGOTADO: ${msg}`;
+    patch.pausada_desde = new Date().toISOString();
+  }
+  // NOTA: nenhum campo de ciclo (ciclo_ativo/lado/preco_medio/qtd_total/
+  // so_usadas/grade) entra neste patch. Isso é intencional e é a correção raiz.
+  await sb.from("moedas_estado").update(patch).eq("id", moeda.id);
+  moeda.native_retry_streak = streak;
+  await sb.from("eventos_log").insert({
+    portfolio_id: portfolio.id,
+    nivel: paused ? "error" : "warn",
+    mensagem: paused
+      ? `[NATIVE ${moeda.symbol}] ${streak} rejeições transitórias seguidas → moeda PAUSADA. Grade e camadas PRESERVADAS (${Number(moeda.so_usadas ?? 0)} SO usadas). Último erro: ${msg}`
+      : `[NATIVE ${moeda.symbol}] rejeição transitória ${streak}/${MAX_RETRY_STREAK} — estado do ciclo intacto, retry no próximo tick. ${msg}`,
+  });
+  return { streak, paused };
+}
+
+export async function clearTransientRetry(sb: SB, moeda: any) {
+  if (!Number(moeda.native_retry_streak ?? 0)) return;
+  await sb.from("moedas_estado").update({
+    native_retry_streak: 0, native_retry_motivo: null,
+  }).eq("id", moeda.id);
+  moeda.native_retry_streak = 0;
+}
+
+// Guard duro: NUNCA zerar grade/so_usadas enquanto existir posição viva na
+// exchange. Se a posição existe, o ciclo existe.
+export async function hasLivePosition(creds: BybitCreds, symbol: string, positionIdx: 0 | 1 | 2): Promise<number> {
+  try {
+    const pos = await getPositionByIdx(creds, symbol, positionIdx);
+    const size = parseFloat(pos?.size ?? "0");
+    return Number.isFinite(size) ? size : 0;
+  } catch {
+    // Sem leitura confiável → assume viva (fail-closed contra destruição de estado).
+    return -1;
+  }
+}
+
+
+
 async function panic(sb: SB, portfolio: any, symbol: string, err: unknown) {
   // NÃO rebaixa mais o portfólio pra dry_run em erro de auth pontual.
   // Motivo: portfólios sem filtro (ex.: "Sem Freio") tentavam abrir ordem a cada tick,
