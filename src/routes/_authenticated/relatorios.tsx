@@ -50,7 +50,9 @@ function RelatoriosPage() {
   useEffect(() => {
     (async () => {
       const [{ data: pd }, { data: od }, { data: sd }, { data: cd }, { data: st }, { data: tk }, { count: oc }] = await Promise.all([
-        supabase.from("portfolios").select("*").eq("ativo", true).is("archived_at", null).order("created_at", { ascending: false }),
+        // is_lab=false: portfólios de laboratório têm relatório próprio na aba LAB.
+        supabase.from("portfolios").select("*").eq("ativo", true).eq("is_lab", false).is("archived_at", null).order("created_at", { ascending: false }),
+
         supabase.from("ordens_log").select("id, portfolio_id, pnl_usd, created_at, tipo, symbol").order("created_at", { ascending: false }).limit(2000),
         supabase.from("moedas_estado").select("portfolio_id, symbol, pausada, erro, ciclo_ativo, lado, preco_medio, qtd_total, so_usadas"),
         supabase.from("moedas_config").select("portfolio_id, symbol, estrategia, first_order_long_usd, first_order_short_usd, dobrar_long, dobrar_short, posicao, alavancagem"),

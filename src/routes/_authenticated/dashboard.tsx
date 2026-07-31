@@ -41,10 +41,12 @@ function DashboardPage() {
     if (!silent) setLoading(true);
     // Portfólios ativos NÃO arquivados primeiro — depois filtramos ordens por eles.
     // Sem esse filtro, ordens de portfólios arquivados (pré-reset ou reset antigo) ainda aparecem no calendário de PnL.
+    // `is_lab=false`: o sandbox tem painel próprio em /lab e NUNCA entra nos números sérios.
     const { data: pd } = await supabase
       .from("portfolios").select("*")
-      .eq("ativo", true).is("archived_at", null)
+      .eq("ativo", true).eq("is_lab", false).is("archived_at", null)
       .order("created_at", { ascending: false });
+
     const pids = (pd ?? []).map((p: any) => p.id);
 
     const ordensQuery = pids.length > 0

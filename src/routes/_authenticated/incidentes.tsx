@@ -136,7 +136,7 @@ function IncidentesPage() {
           .gte("created_at", desde)
           .order("created_at", { ascending: false })
           .limit(1000),
-        supabase.from("portfolios").select("id, nome, execucao_modo"),
+        supabase.from("portfolios").select("id, nome, execucao_modo").eq("is_lab", false),
       ]);
       setOrdens((od ?? []) as Ordem[]);
       setPortfolios((pd ?? []) as Portfolio[]);
