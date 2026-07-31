@@ -23,6 +23,8 @@
 // "BTCUSDT" — mapper lexical strippa "USDT".
 // ============================================================================
 
+import { withExecRetry } from "./exec-errors.ts";
+
 export type BybitEnv = "testnet" | "mainnet"; // == HyperliquidEnv
 export type BybitCreds = {
   api_key: string;         // private key da API Wallet (hex 0x… 64 chars)
