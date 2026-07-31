@@ -362,6 +362,23 @@ export async function nativeOpenCycle(
   const leverage = Math.max(1, Number(cfg?.alavancagem) || 1);
   const baseNotionalUsd = first_usd * leverage;
 
+  // ITEM 4 — EMPILHAMENTO NA POSIÇÃO NETTED.
+  // Na Hyperliquid a conta é netted: uma "base nova" num símbolo que já tem
+  // posição viva NÃO abre ciclo — ela soma na mesma posição, enquanto o livro
+  // local acha que começou do zero (foi assim que 8 bases viraram uma posição
+  // única sem fechamento). Antes de abrir base, confirma que não há posição viva.
+  const liveSize = await hasLivePosition(creds, symbol, positionIdx);
+  if (liveSize !== 0) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: liveSize > 0
+        ? `[NATIVE ${symbol}] base NÃO aberta · já existe posição viva na HL (size ${liveSize}). É continuação de ciclo — adoção/reconcile assume no próximo tick.`
+        : `[NATIVE ${symbol}] base NÃO aberta · não foi possível ler a posição na HL (fail-closed contra empilhamento netted).`,
+    });
+    return false;
+  }
+
+
   // Resolve qtyStep/minOrderQty/minNotional POR SÍMBOLO. Se a Bybit não
   // reconhecer o símbolo (SHIB delistado no linear, spot-only, etc.), pausa a moeda.
   let instr: InstrInfo | null;
