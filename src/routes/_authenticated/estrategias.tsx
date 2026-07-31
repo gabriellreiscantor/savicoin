@@ -8,6 +8,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isEstrategiaLab } from "@/lib/lab";
+
 import {
   BookMarked, Info, Sparkles, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, AlertTriangle, ArrowRight,
