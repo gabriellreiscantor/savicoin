@@ -24,6 +24,8 @@ import {
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
+import { classifyExecError, execRetryStats } from "./exec-errors.ts";
+import { montarGrade } from "./grade.ts";
 
 // Cadência do accrual de funding: 8h reais, persistido em moedas_estado.funding_last_at.
 // O Map em memória anterior zerava a cada cold start da edge function → funding era
