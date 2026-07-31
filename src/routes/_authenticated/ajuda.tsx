@@ -18,7 +18,17 @@ const CONFIG_OFICIAL: Array<[string, string]> = [
   ["trailing dd", "15%"],
   ["equity guard", "70%"],
   ["perda máx./dia", "6,5%"],
+  ["1ª ordem XRP", "mínimo $13"],
+  ["xrp em testnet", "não existe — validar só em mainnet"],
+  ["entrada em mainnet", "DOGE + ADA primeiro, XRP depois"],
 ];
+
+const NOTAS_XRP = [
+  "XRP na Hyperliquid tem szDecimals=0: a quantidade é arredondada para baixo em unidades inteiras. Com preço acima de ~$1,30 o corte fica agressivo e a ordem pode cair abaixo do mínimo de $10 da exchange. Por isso a primeira ordem de XRP é no mínimo $13.",
+  "XRP não está listado no testnet da Hyperliquid. Não dá para validar XRP em testnet — a validação dele acontece direto em mainnet, com capital pequeno.",
+  "Ordem de entrada em mainnet: sobe DOGE e ADA primeiro (existem nos dois ambientes e já foram validados em testnet), e só depois liga XRP.",
+];
+
 
 function AjudaPage() {
   const sorted = [...GLOSSARY].sort((a, b) => a.term.localeCompare(b.term, "pt-BR"));
@@ -45,7 +55,15 @@ function AjudaPage() {
             </div>
           ))}
         </dl>
+        <ul className="mt-3 space-y-1.5 border-t border-[color:var(--border)] pt-3">
+          {NOTAS_XRP.map((n) => (
+            <li key={n} className="text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
+              <span className="text-[color:var(--accent-gold)]">·</span> {n}
+            </li>
+          ))}
+        </ul>
       </section>
+
 
 
       <nav className="flex flex-wrap gap-1.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-3">
