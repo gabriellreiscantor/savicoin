@@ -75,7 +75,8 @@ export function ResetAllButton({ portfoliosAtivos, scope = "serio" }: { portfoli
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-start gap-2">
                 <AlertTriangle size={20} className="mt-0.5 shrink-0 text-[color:var(--loss)]" />
-                <h3 className="font-display text-[15px]">Recomeçar do zero</h3>
+                <h3 className="font-display text-[15px]">{isLab ? "Recomeçar o LAB" : "Recomeçar do zero"}</h3>
+
               </div>
               <button
                 type="button"
