@@ -1,3 +1,4 @@
+import { tryToHlSymbol, fromHlSymbol } from "../_shared/hl-symbols.ts";
 // Consulta o universe (perp pairs listados) da Hyperliquid num env
 // e cruza contra uma lista de símbolos do app (BTCUSDT / SOLUSDT / …).
 // Devolve quais estão AUSENTES + sugestões válidas (top por ordem alfabética
