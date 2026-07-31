@@ -1,19 +1,23 @@
 // Botão "Recomeçar do Zero" com modal de dupla confirmação.
-// Ação destrutiva: arquiva TODOS os portfólios ativos + fecha posições abertas.
-// PnL histórico e ordens_log ficam preservados.
+// Ação destrutiva: arquiva os portfólios ativos DO ESCOPO + fecha posições abertas.
+// O escopo é obrigatório no servidor: `scope="lab"` zera só o sandbox e
+// `scope="serio"` zera só a operação séria — nunca os dois juntos.
 
 import { useState } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
 import { callEdge } from "@/lib/edge";
+import type { Escopo } from "@/lib/lab";
 import { AlertTriangle, RotateCcw, X } from "lucide-react";
 
-export function ResetAllButton({ portfoliosAtivos }: { portfoliosAtivos: number }) {
+export function ResetAllButton({ portfoliosAtivos, scope = "serio" }: { portfoliosAtivos: number; scope?: Escopo }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [typed, setTyped] = useState("");
   const [rodando, setRodando] = useState(false);
   const navigate = useNavigate();
+  const isLab = scope === "lab";
+
 
   function abrir() {
     setStep(1);
@@ -31,16 +35,17 @@ export function ResetAllButton({ portfoliosAtivos }: { portfoliosAtivos: number 
     if (typed !== "RESETAR") return;
     setRodando(true);
     try {
-      const r = await callEdge<{ ok: boolean; arquivados: number; posicoes_fechadas: number }>("reset-all", {});
+      const r = await callEdge<{ ok: boolean; arquivados: number; posicoes_fechadas: number }>("reset-all", { scope });
       toast.success(`${r.arquivados} portfólio(s) arquivado(s) · ${r.posicoes_fechadas} posição(ões) fechada(s)`);
       setOpen(false);
-      navigate({ to: "/new" });
+      navigate({ to: isLab ? "/lab" : "/new" });
     } catch (e) {
       toast.error(`Falha no reset: ${(e as Error).message}`);
     } finally {
       setRodando(false);
     }
   }
+
 
   return (
     <>
