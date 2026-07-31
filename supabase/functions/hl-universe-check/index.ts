@@ -1,3 +1,4 @@
+import { tryToHlSymbol, fromHlSymbol } from "../_shared/hl-symbols.ts";
 // Consulta o universe (perp pairs listados) da Hyperliquid num env
 // e cruza contra uma lista de símbolos do app (BTCUSDT / SOLUSDT / …).
 // Devolve quais estão AUSENTES + sugestões válidas (top por ordem alfabética
@@ -40,13 +41,12 @@ async function getUniverse(env: Env): Promise<string[]> {
   return assets;
 }
 
-function toHl(symbol: string): string {
-  if (symbol.endsWith("USDT")) return symbol.slice(0, -4);
-  if (symbol.endsWith("USD")) return symbol.slice(0, -3);
-  return symbol;
+// Tabela explícita (mesma do executor). Sem mapeamento = tratado como ausente.
+function toHl(symbol: string): string | null {
+  return tryToHlSymbol(symbol);
 }
 function fromHl(name: string): string {
-  return `${name}USDT`;
+  return fromHlSymbol(name);
 }
 
 Deno.serve(async (req) => {
@@ -59,7 +59,11 @@ Deno.serve(async (req) => {
     const list = Array.isArray(symbols) ? symbols.filter((s) => typeof s === "string" && s) : [];
     const universe = await getUniverse(env);
     const universeSet = new Set(universe);
-    const faltantes = list.filter((s) => !universeSet.has(toHl(s.toUpperCase())));
+    const faltantes = list.filter((s) => {
+      const coin = toHl(s.toUpperCase());
+      return !coin || !universeSet.has(coin);
+    });
+    const nao_mapeados = list.filter((s) => !toHl(s.toUpperCase()));
     // Sugestões: majors preferidas que existem no env, na ordem definida.
     const sugestoes = MAJORS_PREFERIDAS.filter((m) => universeSet.has(m)).map(fromHl);
     return new Response(JSON.stringify({
@@ -68,6 +72,7 @@ Deno.serve(async (req) => {
       universe,
       universe_size: universe.length,
       faltantes,
+      nao_mapeados,
       sugestoes,
     }), { headers: CORS });
 
