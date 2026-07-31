@@ -40,13 +40,12 @@ async function getUniverse(env: Env): Promise<string[]> {
   return assets;
 }
 
-function toHl(symbol: string): string {
-  if (symbol.endsWith("USDT")) return symbol.slice(0, -4);
-  if (symbol.endsWith("USD")) return symbol.slice(0, -3);
-  return symbol;
+// Tabela explícita (mesma do executor). Sem mapeamento = tratado como ausente.
+function toHl(symbol: string): string | null {
+  return tryToHlSymbol(symbol);
 }
 function fromHl(name: string): string {
-  return `${name}USDT`;
+  return fromHlSymbol(name);
 }
 
 Deno.serve(async (req) => {
