@@ -53,11 +53,18 @@ export function ResetAllButton({ portfoliosAtivos, scope = "serio" }: { portfoli
         type="button"
         onClick={abrir}
         disabled={portfoliosAtivos === 0}
-        className="inline-flex items-center gap-1.5 rounded-[8px] border border-[color:var(--loss)]/30 bg-transparent px-2.5 py-1.5 text-[10px] caps text-[color:var(--loss)]/80 transition hover:border-[color:var(--loss)] hover:text-[color:var(--loss)] disabled:opacity-30 disabled:cursor-not-allowed"
-        title={portfoliosAtivos === 0 ? "Nenhum portfólio ativo" : "Arquiva todos os portfólios e começa do zero"}
+        className={`inline-flex items-center gap-1.5 rounded-[8px] border bg-transparent px-2.5 py-1.5 text-[10px] caps transition disabled:opacity-30 disabled:cursor-not-allowed ${
+          isLab
+            ? "border-[#a855f7]/40 text-[#c084fc]/80 hover:border-[#a855f7] hover:text-[#c084fc]"
+            : "border-[color:var(--loss)]/30 text-[color:var(--loss)]/80 hover:border-[color:var(--loss)] hover:text-[color:var(--loss)]"
+        }`}
+        title={portfoliosAtivos === 0
+          ? "Nenhum portfólio ativo"
+          : isLab ? "Arquiva todos os portfólios do LAB (não toca em operação séria)" : "Arquiva todos os portfólios sérios e começa do zero"}
       >
-        <RotateCcw size={11} /> recomeçar do zero
+        <RotateCcw size={11} /> recomeçar {isLab ? "o lab" : "do zero"}
       </button>
+
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" onClick={fechar}>
