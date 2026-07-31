@@ -518,14 +518,24 @@ export async function nativeOpenCycle(
 
     return true;
   } catch (err) {
-    if (isAuthError(err)) {
+    const kind = classifyExecError(err);
+    if (kind === "auth" || isAuthError(err)) {
       await panic(sb, portfolio, symbol, err);
+    } else if (kind === "transient") {
+      // Transitório no meio da abertura: não pausa nem zera. Se a base entrou,
+      // o adopt/reconcile do próximo tick reconstrói a grade a partir dela.
+      await markTransientRetry(sb, portfolio, moeda, String(err instanceof Error ? err.message : err));
+      return false;
     } else {
       await pauseCoin(sb, portfolio, moeda, String(err instanceof Error ? err.message : err));
     }
-    try { await cancelAll(creds, symbol); } catch { /* noop */ }
+    // Só cancela ordens pendentes quando NÃO há posição viva (evita deixar
+    // posição sem grade nem TP por causa de um erro de borda).
+    const live = await hasLivePosition(creds, symbol, positionIdx);
+    if (live === 0) { try { await cancelAll(creds, symbol); } catch { /* noop */ } }
     return false;
   }
+
 }
 
 
