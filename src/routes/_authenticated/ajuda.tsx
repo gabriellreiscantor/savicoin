@@ -55,7 +55,15 @@ function AjudaPage() {
             </div>
           ))}
         </dl>
+        <ul className="mt-3 space-y-1.5 border-t border-[color:var(--border)] pt-3">
+          {NOTAS_XRP.map((n) => (
+            <li key={n} className="text-[12px] leading-relaxed text-[color:var(--fg-secondary)]">
+              <span className="text-[color:var(--accent-gold)]">·</span> {n}
+            </li>
+          ))}
+        </ul>
       </section>
+
 
 
       <nav className="flex flex-wrap gap-1.5 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--card)] p-3">
