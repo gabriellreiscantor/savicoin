@@ -394,6 +394,14 @@ export async function setTradingStop(creds: BybitCreds, args: {
   takeProfit?: string; stopLoss?: string;
   tpTriggerBy?: string; slTriggerBy?: string;
 }) {
+  return await withExecRetry(`setTradingStop ${args.symbol}`, () => setTradingStopOnce(creds, args));
+}
+
+async function setTradingStopOnce(creds: BybitCreds, args: {
+  symbol: string; positionIdx: 0 | 1 | 2;
+  takeProfit?: string; stopLoss?: string;
+  tpTriggerBy?: string; slTriggerBy?: string;
+}) {
   try {
     if (!creds.wallet_address) return { retCode: -1, retMsg: "wallet_address ausente", result: {} };
     const coin = toHl(args.symbol);
