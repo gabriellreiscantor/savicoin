@@ -9,6 +9,8 @@ import { TP_FLOOR_PCT, MIN_ORDER_USDT as SHARED_MIN, minOrderFor, tpBelowFloor }
 import { piorCasoMargemPortfolio, type Estrategia, type MoedaConfig } from "@/lib/estrategias";
 import { ChevronLeft, Check, X, AlertTriangle } from "lucide-react";
 import { SaviSetupCard } from "@/components/SaviSetupCard";
+import { isEstrategiaLab } from "@/lib/lab";
+
 import type { SetupResult } from "@/lib/savisetup";
 import { PREFILL_KEY, type Prefill } from "@/lib/playbooks";
 import { useHlUniverse, toHl } from "@/lib/hlUniverse";
@@ -177,7 +179,9 @@ function NewPortfolioWizard() {
       setModos((m.data ?? []) as Modo[]);
       setCoinSets((c.data ?? []) as CoinSet[]);
       setPresets((p.data ?? []) as Preset[]);
-      setEstrategias((e.data ?? []) as Estrategia[]);
+      // Estratégias com sufixo `_lab` são exclusivas do sandbox e não aparecem aqui.
+      setEstrategias(((e.data ?? []) as Estrategia[]).filter((x) => !isEstrategiaLab(x.estrategia)));
+
     })();
   }, []);
 

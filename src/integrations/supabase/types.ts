@@ -536,6 +536,7 @@ export type Database = {
           hedge_imbalance_pct: number
           hedge_mode: boolean
           id: string
+          is_lab: boolean
           kill_switch: boolean
           kill_switch_motivo: string | null
           last_auto_resume_at: string | null
@@ -582,6 +583,7 @@ export type Database = {
           hedge_imbalance_pct?: number
           hedge_mode?: boolean
           id?: string
+          is_lab?: boolean
           kill_switch?: boolean
           kill_switch_motivo?: string | null
           last_auto_resume_at?: string | null
@@ -628,6 +630,7 @@ export type Database = {
           hedge_imbalance_pct?: number
           hedge_mode?: boolean
           id?: string
+          is_lab?: boolean
           kill_switch?: boolean
           kill_switch_motivo?: string | null
           last_auto_resume_at?: string | null

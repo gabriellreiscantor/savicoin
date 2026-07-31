@@ -44,8 +44,11 @@ function CredsPage() {
     const { data: pdata } = await (supabase as any)
       .from("portfolios")
       .select("id, nome, execucao_modo, credential_id")
+      // LAB não recebe credencial: é simulação local por definição (guard no banco).
+      .eq("is_lab", false)
       .is("archived_at", null)
       .order("nome", { ascending: true });
+
     setPorts((pdata as Port[]) ?? []);
   }
   useEffect(() => { load(); }, []);

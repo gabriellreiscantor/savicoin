@@ -72,7 +72,13 @@ type GradeLevel = {
 const credsCache = new Map<string, { creds: BybitCreds; ts: number }>();
 
 export async function loadCreds(sb: SB, portfolio: any): Promise<BybitCreds | null> {
+  // FAIL-CLOSED · SANDBOX: portfólio do LAB NUNCA envia ordem real, mesmo que
+  // alguém anexe credencial e force execucao_modo no banco. Este é o único ponto
+  // por onde engine-tick, reset-all, close-all, close-coin e hl-flatten obtêm
+  // credencial — barrar aqui barra todos os caminhos de execução de uma vez.
+  if (portfolio.is_lab === true) return null;
   if (!portfolio.credential_id || portfolio.execucao_modo === "dry_run") return null;
+
   const cached = credsCache.get(portfolio.id);
   if (cached && Date.now() - cached.ts < 60_000) return cached.creds;
   const { data, error } = await sb

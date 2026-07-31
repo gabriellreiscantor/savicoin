@@ -8,6 +8,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { isEstrategiaLab } from "@/lib/lab";
+
 import {
   BookMarked, Info, Sparkles, ChevronDown, ChevronUp,
   CheckCircle2, XCircle, AlertTriangle, ArrowRight,
@@ -104,16 +106,20 @@ function EstrategiasPage() {
     supabase.from("config_estrategias").select("*").then(({ data, error }) => {
       if (!alive) return;
       if (error) { setErro(error.message); return; }
-      const norm: EstRow[] = (data ?? []).map((d: any) => ({
-        estrategia: String(d.estrategia), label: String(d.label),
-        camadas: Number(d.camadas),
-        mult_volume: Number(d.mult_volume), mult_desvio: Number(d.mult_desvio),
-        desvio_pct: Number(d.desvio_pct), tp_pct: Number(d.tp_pct),
-        lados: String(d.lados),
-      }));
+      const norm: EstRow[] = (data ?? [])
+        // Variantes `_lab` são exclusivas do sandbox — o guia sério não as mostra.
+        .filter((d: any) => !isEstrategiaLab(String(d.estrategia)))
+        .map((d: any) => ({
+          estrategia: String(d.estrategia), label: String(d.label),
+          camadas: Number(d.camadas),
+          mult_volume: Number(d.mult_volume), mult_desvio: Number(d.mult_desvio),
+          desvio_pct: Number(d.desvio_pct), tp_pct: Number(d.tp_pct),
+          lados: String(d.lados),
+        }));
       const ordem = ["ai", "bull_ai", "millionaire", "multiplication"];
       norm.sort((a, b) => ordem.indexOf(a.estrategia) - ordem.indexOf(b.estrategia));
       setRows(norm);
+
     });
     return () => { alive = false; };
   }, []);

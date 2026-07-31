@@ -33,13 +33,23 @@ Deno.serve(async (req) => {
   }
   const userId = userData.user.id;
 
+  // Escopo: "lab" zera SÓ o sandbox; qualquer outro valor zera SÓ os portfólios sérios.
+  // Nunca os dois juntos — "Recomeçar do Zero" do LAB não pode tocar em operação séria.
+  let scope: "lab" | "serio" = "serio";
+  try {
+    const body = await req.json().catch(() => ({}));
+    if (body?.scope === "lab") scope = "lab";
+  } catch { /* body vazio = escopo sério */ }
+
   // Lista de portfólios ativos NÃO arquivados desse usuário (RLS já isola, mas explicitamos).
   const { data: portfolios, error: pErr } = await sbUser
     .from("portfolios")
     .select("*")
     .eq("ativo", true)
+    .eq("is_lab", scope === "lab")
     .is("archived_at", null);
   if (pErr) return new Response(pErr.message, { status: 500, headers: corsHeaders });
+
 
   if (!portfolios || portfolios.length === 0) {
     return new Response(JSON.stringify({ ok: true, arquivados: 0 }), {
