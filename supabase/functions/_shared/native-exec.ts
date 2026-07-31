@@ -417,7 +417,12 @@ export async function nativeOpenCycle(
     const levRes = await setLeverage(creds, { symbol, positionIdx, leverage });
     if (!bybitOk(levRes)) {
       const err = new Error(`leverage: ${levRes?.retMsg}`);
-      if (isAuthError(err, levRes?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      const kind = classifyExecError(levRes?.retMsg, levRes?.retCode);
+      if (kind === "auth" || isAuthError(err, levRes?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      if (kind === "transient") {
+        await markTransientRetry(sb, portfolio, moeda, `leverage ${leverage}x rejeitada (transitório): ${levRes?.retMsg}`);
+        return false;
+      }
       await pauseCoin(sb, portfolio, moeda, `leverage ${leverage}x rejeitada (retCode ${levRes?.retCode}): ${levRes?.retMsg}`);
       return false;
     }
@@ -430,10 +435,18 @@ export async function nativeOpenCycle(
     });
     if (!bybitOk(resBase)) {
       const err = new Error(`base: ${resBase?.retMsg}`);
-      if (isAuthError(err, resBase?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
-      await pauseCoin(sb, portfolio, moeda, `Bybit rejeitou base (retCode ${resBase?.retCode}): ${resBase?.retMsg}`);
+      const kind = classifyExecError(resBase?.retMsg, resBase?.retCode);
+      if (kind === "auth" || isAuthError(err, resBase?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      if (kind === "transient") {
+        // Janela post-only / rate-limit / 5xx: NÃO pausa, NÃO zera nada.
+        await markTransientRetry(sb, portfolio, moeda, `base rejeitada (transitório, após ${execRetryStats.retries} retries acumulados): ${resBase?.retMsg}`);
+        return false;
+      }
+      await pauseCoin(sb, portfolio, moeda, `Hyperliquid rejeitou base (retCode ${resBase?.retCode}): ${resBase?.retMsg}`);
       return false;
     }
+    await clearTransientRetry(sb, moeda);
+
 
     // 2) TP nativo reduce-only
     const tpPct = Number(est.tp_pct) / 100;
