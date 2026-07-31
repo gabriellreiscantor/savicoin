@@ -285,7 +285,23 @@ async function signedExchange(creds: BybitCreds, action: any) {
 // ── placeOrder (item 3) ────────────────────────────────────────────────────
 // Market = IOC com slippage agressiva (default HL). Limit PostOnly = "Alo".
 // Re-fetch mark imediatamente antes pra evitar preço stale.
+//
+// RETRY (item 2): a janela pós network-upgrade da HL devolve
+// "Only post-only orders allowed…". Isso é TRANSITÓRIO — retenta com backoff
+// 2s/5s/10s dentro do mesmo tick. Nunca retenta erro de auth/fatal.
 export async function placeOrder(
+  creds: BybitCreds,
+  args: {
+    symbol: string; side: "Buy" | "Sell"; orderType: "Market" | "Limit";
+    qty: string; price?: string; positionIdx: 0 | 1 | 2;
+    reduceOnly?: boolean; timeInForce?: "GTC" | "IOC" | "FOK" | "PostOnly";
+    orderLinkId?: string;
+  },
+) {
+  return await withExecRetry(`placeOrder ${args.symbol} ${args.side} ${args.orderType}`, () => placeOrderOnce(creds, args));
+}
+
+async function placeOrderOnce(
   creds: BybitCreds,
   args: {
     symbol: string; side: "Buy" | "Sell"; orderType: "Market" | "Limit";
