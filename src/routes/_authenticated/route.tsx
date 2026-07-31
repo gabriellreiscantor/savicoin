@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, Link, useRouter } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy, FileBarChart2, AlertTriangle, MoreHorizontal, X, Skull } from "lucide-react";
+import { LayoutDashboard, Plus, LogOut, HelpCircle, BookMarked, KeyRound, Radar, Trophy, FileBarChart2, AlertTriangle, MoreHorizontal, X, Skull, FlaskConical } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
@@ -24,6 +24,7 @@ const PRIMARY_ITEMS = [
 ] as const;
 
 const MORE_ITEMS = [
+  { to: "/lab", icon: FlaskConical, label: "lab" },
   { to: "/backtest", icon: Skull, label: "backtest" },
   { to: "/comparativo", icon: Trophy, label: "comparar" },
   { to: "/relatorios", icon: FileBarChart2, label: "relatórios" },
@@ -31,6 +32,7 @@ const MORE_ITEMS = [
   { to: "/credenciais", icon: KeyRound, label: "chaves" },
   { to: "/ajuda", icon: HelpCircle, label: "ajuda" },
 ] as const;
+
 
 function AuthedLayout() {
   const router = useRouter();
