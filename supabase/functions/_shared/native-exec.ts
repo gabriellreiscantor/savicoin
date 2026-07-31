@@ -937,6 +937,68 @@ export async function nativeCloseSymbol(
 }
 
 // ============================================================================
+// ITEM 3 — Reconstrução de ciclo a partir do histórico.
+// Deduz quantas camadas já rodaram desde o último fechamento em ordens_log,
+// remonta a grade via montarGrade() ancorada no preço médio REAL da exchange e
+// preserva o início do ciclo. Devolve null quando não há histórico algum —
+// nesse caso a órfã deve ser FECHADA, não adotada zerada.
+// ============================================================================
+const CLOSE_TIPOS = ["tp", "stop", "close_manual", "flatten_manual", "flatten_guard", "flatten_feed_morto"];
+
+export async function rebuildCicloFromHistory(
+  sb: SB, portfolio: any, moeda: any, cfg: any, est: any,
+  lado: "long" | "short", avgPrice: number,
+): Promise<{ soUsadas: number; grade: GradeLevel[]; cicloIniciadoEm: string } | null> {
+  const { data: rows } = await sb
+    .from("ordens_log")
+    .select("tipo, created_at, lado")
+    .eq("portfolio_id", portfolio.id)
+    .eq("symbol", moeda.symbol)
+    .order("created_at", { ascending: false })
+    .limit(60);
+
+  const hist = (rows ?? []) as Array<{ tipo: string; created_at: string; lado: string | null }>;
+  // Varre do mais novo para o mais velho e para no primeiro fechamento:
+  // tudo acima disso pertence ao ciclo atual.
+  const cicloRows: typeof hist = [];
+  for (const r of hist) {
+    if (CLOSE_TIPOS.includes(r.tipo)) break;
+    if (r.lado && r.lado !== lado) continue;
+    cicloRows.push(r);
+  }
+  if (cicloRows.length === 0) return null;
+
+  const soIdxs = cicloRows
+    .map((r) => /^so(\d+)$/.exec(r.tipo)?.[1])
+    .filter(Boolean)
+    .map((n) => Number(n));
+  const soUsadas = soIdxs.length ? Math.max(...soIdxs) : 0;
+  const cicloIniciadoEm = cicloRows[cicloRows.length - 1].created_at;
+
+  const firstUsd = lado === "short"
+    ? Number(cfg?.first_order_short_usd ?? 0)
+    : Number(cfg?.first_order_long_usd ?? 0);
+  const montada = montarGrade({
+    firstOrderUsd: firstUsd,
+    estrategia: est,
+    maxSoOverride: portfolio.max_so_override,
+    dobrarPrimeira: false,
+  });
+
+  const grade: GradeLevel[] = montada.levels.map((g) => {
+    const executado = g.idx <= soUsadas;
+    // trigger reancorado no preço médio REAL da exchange
+    const price = lado === "short"
+      ? avgPrice * (1 + g.trigger_pct / 100)
+      : avgPrice * (1 - g.trigger_pct / 100);
+    return { ...g, executado, price } as GradeLevel;
+  });
+
+  return { soUsadas, grade, cicloIniciadoEm };
+}
+
+
+// ============================================================================
 // V4 · A3 — Adoção de órfãs. Se existe posição na Bybit mas ciclo_ativo=false
 // (crash entre placeOrder e update), reconstrói o estado local e reancora TP/SL.
 // Chamado NO INÍCIO do processamento de cada moeda em modo native, antes de
