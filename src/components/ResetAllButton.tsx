@@ -91,19 +91,22 @@ export function ResetAllButton({ portfoliosAtivos, scope = "serio" }: { portfoli
             {step === 1 && (
               <>
                 <div className="mt-3 space-y-2 text-[12px] text-[color:var(--foreground)]">
-                  <p>Isso é uma ação destrutiva. Vai acontecer o seguinte, em ordem, para <b className="text-[color:var(--loss)]">{portfoliosAtivos}</b> portfólio(s):</p>
+                  <p>Isso é uma ação destrutiva. Vai acontecer o seguinte, em ordem, para <b className="text-[color:var(--loss)]">{portfoliosAtivos}</b> portfólio(s) {isLab ? "do LAB" : "da operação séria"}:</p>
                   <ol className="ml-1 space-y-1.5 text-[11.5px] text-[color:var(--fg-secondary)]">
                     <li><span className="mono text-[color:var(--accent-gold)]">1.</span> <b>Kill-switch ativado</b> — engine para de operar imediatamente.</li>
-                    <li><span className="mono text-[color:var(--accent-gold)]">2.</span> <b>Todas as posições abertas são fechadas</b> a mercado (real ou simulação).</li>
-                    <li><span className="mono text-[color:var(--accent-gold)]">3.</span> <b>Portfólios arquivados</b> — somem do dashboard ativo.</li>
+                    <li><span className="mono text-[color:var(--accent-gold)]">2.</span> <b>Todas as posições abertas são fechadas</b> {isLab ? "(simulação)" : "a mercado (real ou simulação)"}.</li>
+                    <li><span className="mono text-[color:var(--accent-gold)]">3.</span> <b>Portfólios arquivados</b> — somem do {isLab ? "painel do LAB" : "dashboard ativo"}.</li>
                     <li><span className="mono text-[color:var(--accent-gold)]">4.</span> <b>Histórico apagado</b> — ordens, PnL diário e contadores voltam a zero.</li>
                   </ol>
-                  <div className="mt-2 rounded-[8px] border border-[color:var(--loss)]/30 bg-[color:var(--loss)]/5 p-2 text-[11px] text-[color:var(--loss)]">
-                    ⚠ Reset total: <b>não é reversível</b>. O calendário de PnL e o log de ordens serão esvaziados.
+                  <div className={`mt-2 rounded-[8px] border p-2 text-[11px] ${isLab ? "border-[#a855f7]/30 bg-[#a855f7]/5 text-[#c084fc]" : "border-[color:var(--loss)]/30 bg-[color:var(--loss)]/5 text-[color:var(--loss)]"}`}>
+                    {isLab
+                      ? <>✓ Escopo <b>LAB apenas</b>: seus portfólios sérios não são tocados. Ainda assim, <b>não é reversível</b> dentro do laboratório.</>
+                      : <>⚠ Reset total: <b>não é reversível</b>. O calendário de PnL e o log de ordens serão esvaziados. Portfólios do LAB não são afetados.</>}
                   </div>
                   <p className="text-[11px] text-[color:var(--fg-muted)]">
-                    Depois disso você vai pro wizard para começar um setup novo com o SaviSetup.
+                    Depois disso você vai {isLab ? "voltar ao painel do LAB para montar um teste novo." : "pro wizard para começar um setup novo com o SaviSetup."}
                   </p>
+
                 </div>
                 <div className="mt-4 flex justify-end gap-2">
                   <button
