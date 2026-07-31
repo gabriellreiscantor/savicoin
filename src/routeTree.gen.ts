@@ -14,6 +14,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedNewRouteImport } from './routes/_authenticated/new'
+import { Route as AuthenticatedLabRouteImport } from './routes/_authenticated/lab'
 import { Route as AuthenticatedIncidentesRouteImport } from './routes/_authenticated/incidentes'
 import { Route as AuthenticatedEstrategiasRouteImport } from './routes/_authenticated/estrategias'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
@@ -48,6 +49,11 @@ const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
 const AuthenticatedNewRoute = AuthenticatedNewRouteImport.update({
   id: '/new',
   path: '/new',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedLabRoute = AuthenticatedLabRouteImport.update({
+  id: '/lab',
+  path: '/lab',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedIncidentesRoute = AuthenticatedIncidentesRouteImport.update({
@@ -122,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/incidentes': typeof AuthenticatedIncidentesRoute
+  '/lab': typeof AuthenticatedLabRoute
   '/new': typeof AuthenticatedNewRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -139,6 +146,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/estrategias': typeof AuthenticatedEstrategiasRoute
   '/incidentes': typeof AuthenticatedIncidentesRoute
+  '/lab': typeof AuthenticatedLabRoute
   '/new': typeof AuthenticatedNewRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -158,6 +166,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/estrategias': typeof AuthenticatedEstrategiasRoute
   '/_authenticated/incidentes': typeof AuthenticatedIncidentesRoute
+  '/_authenticated/lab': typeof AuthenticatedLabRoute
   '/_authenticated/new': typeof AuthenticatedNewRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/_authenticated/history/$id': typeof AuthenticatedHistoryIdRoute
@@ -177,6 +186,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/estrategias'
     | '/incidentes'
+    | '/lab'
     | '/new'
     | '/relatorios'
     | '/history/$id'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/estrategias'
     | '/incidentes'
+    | '/lab'
     | '/new'
     | '/relatorios'
     | '/history/$id'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/estrategias'
     | '/_authenticated/incidentes'
+    | '/_authenticated/lab'
     | '/_authenticated/new'
     | '/_authenticated/relatorios'
     | '/_authenticated/history/$id'
@@ -260,6 +272,13 @@ declare module '@tanstack/react-router' {
       path: '/new'
       fullPath: '/new'
       preLoaderRoute: typeof AuthenticatedNewRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/lab': {
+      id: '/_authenticated/lab'
+      path: '/lab'
+      fullPath: '/lab'
+      preLoaderRoute: typeof AuthenticatedLabRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/incidentes': {
@@ -366,6 +385,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedEstrategiasRoute: typeof AuthenticatedEstrategiasRoute
   AuthenticatedIncidentesRoute: typeof AuthenticatedIncidentesRoute
+  AuthenticatedLabRoute: typeof AuthenticatedLabRoute
   AuthenticatedNewRoute: typeof AuthenticatedNewRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedHistoryIdRoute: typeof AuthenticatedHistoryIdRoute
@@ -381,6 +401,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedEstrategiasRoute: AuthenticatedEstrategiasRoute,
   AuthenticatedIncidentesRoute: AuthenticatedIncidentesRoute,
+  AuthenticatedLabRoute: AuthenticatedLabRoute,
   AuthenticatedNewRoute: AuthenticatedNewRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedHistoryIdRoute: AuthenticatedHistoryIdRoute,
