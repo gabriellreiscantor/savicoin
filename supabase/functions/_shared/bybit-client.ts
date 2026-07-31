@@ -47,19 +47,13 @@ function logRouteOnce() {
 }
 
 // ── Symbol translator ──────────────────────────────────────────────────────
-// Projeto: "BTCUSDT" / "ETHUSDT" / "1000BONKUSDT".  Hyperliquid: "BTC" / "ETH"
-// / "kBONK" (Hyperliquid usa prefixo "k" pra tokens em base 1000, mas isso
-// varia; por enquanto strip "USDT" simples cobre BTC/ETH/SOL/DOGE/AVAX/etc.).
+// Tabela EXPLÍCITA em _shared/hl-symbols.ts (sem regra genérica "1000X → kX").
+// Símbolo fora da tabela lança SymbolMapError → native-exec pausa a moeda.
 function toHl(symbol: string): string {
-  if (!symbol) return symbol;
-  if (symbol.endsWith("USDT")) return symbol.slice(0, -4);
-  if (symbol.endsWith("USD")) return symbol.slice(0, -3);
-  return symbol;
+  return toHlSymbol(symbol);
 }
 function fromHl(symbol: string): string {
-  if (!symbol) return symbol;
-  if (symbol.endsWith("USDT") || symbol.endsWith("USD")) return symbol;
-  return `${symbol}USDT`;
+  return fromHlSymbol(symbol);
 }
 
 // ── HTTP core (Hyperliquid public info API) ────────────────────────────────
