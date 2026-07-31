@@ -357,6 +357,8 @@ export type Database = {
           lado_hint: string
           last_tick_at: string | null
           lucro_moeda: number
+          native_retry_motivo: string | null
+          native_retry_streak: number
           next_order: boolean
           pausada: boolean
           pausada_desde: string | null
@@ -393,6 +395,8 @@ export type Database = {
           lado_hint?: string
           last_tick_at?: string | null
           lucro_moeda?: number
+          native_retry_motivo?: string | null
+          native_retry_streak?: number
           next_order?: boolean
           pausada?: boolean
           pausada_desde?: string | null
@@ -429,6 +433,8 @@ export type Database = {
           lado_hint?: string
           last_tick_at?: string | null
           lucro_moeda?: number
+          native_retry_motivo?: string | null
+          native_retry_streak?: number
           next_order?: boolean
           pausada?: boolean
           pausada_desde?: string | null
