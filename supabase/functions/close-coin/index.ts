@@ -29,7 +29,12 @@ Deno.serve(async (req) => {
   if (!p) return new Response("Not found", { status: 404, headers: corsHeaders });
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: m } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio_id).eq("symbol", symbol).maybeSingle();
+  // Pode haver mais de uma linha por (portfolio, symbol) — legado de hedge (long/short).
+  // Prioriza a linha com ciclo vivo; maybeSingle() falharia com múltiplas linhas.
+  const { data: mRows } = await sb.from("moedas_estado").select("*")
+    .eq("portfolio_id", portfolio_id).eq("symbol", symbol)
+    .order("ciclo_ativo", { ascending: false });
+  const m = (mRows ?? [])[0];
   if (!m) return new Response("Not found", { status: 404, headers: corsHeaders });
 
   let pnlUsd = 0;
