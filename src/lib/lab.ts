@@ -8,9 +8,9 @@
 // Por isso o filtro é SEMPRE explícito (`.eq("is_lab", ...)`) nos dois lados —
 // nunca confiando no default `false` da coluna.
 
-import type { PostgrestFilterBuilder } from "@supabase/postgrest-js";
 
 export type Escopo = "lab" | "serio";
+
 
 /**
  * Aplica o filtro de escopo numa query sobre `portfolios`.
