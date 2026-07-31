@@ -58,7 +58,11 @@ Deno.serve(async (req) => {
     const list = Array.isArray(symbols) ? symbols.filter((s) => typeof s === "string" && s) : [];
     const universe = await getUniverse(env);
     const universeSet = new Set(universe);
-    const faltantes = list.filter((s) => !universeSet.has(toHl(s.toUpperCase())));
+    const faltantes = list.filter((s) => {
+      const coin = toHl(s.toUpperCase());
+      return !coin || !universeSet.has(coin);
+    });
+    const nao_mapeados = list.filter((s) => !toHl(s.toUpperCase()));
     // Sugestões: majors preferidas que existem no env, na ordem definida.
     const sugestoes = MAJORS_PREFERIDAS.filter((m) => universeSet.has(m)).map(fromHl);
     return new Response(JSON.stringify({
@@ -67,6 +71,7 @@ Deno.serve(async (req) => {
       universe,
       universe_size: universe.length,
       faltantes,
+      nao_mapeados,
       sugestoes,
     }), { headers: CORS });
 
