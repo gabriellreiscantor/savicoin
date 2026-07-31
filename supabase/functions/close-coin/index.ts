@@ -68,7 +68,12 @@ Deno.serve(async (req) => {
 
   await sb.from("moedas_estado").update({
     ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0, grade: null,
-    first_order: false, lucro_moeda: Number(m.lucro_moeda) + pnlUsd,
+    // first_order=true: libera o próximo ciclo a nascer limpo (engine-tick:406 bloqueia se false).
+    first_order: true, next_order: true,
+    trailing_armed: false, trailing_peak: null, trailing_alvo: null,
+    native_retry_streak: 0, native_retry_motivo: null,
+    ciclo_iniciado_em: null, ciclo_origem: null,
+    lucro_moeda: Number(m.lucro_moeda) + pnlUsd,
   }).eq("id", m.id);
 
   // Native já atualizou lucro_acumulado + perda_dia dentro do nativeCloseSymbol.
