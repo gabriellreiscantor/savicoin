@@ -24,6 +24,8 @@ import {
   setTradingStop,
   walletBalance,
 } from "./bybit-client.ts";
+import { classifyExecError, execRetryStats } from "./exec-errors.ts";
+import { montarGrade } from "./grade.ts";
 
 // Cadência do accrual de funding: 8h reais, persistido em moedas_estado.funding_last_at.
 // O Map em memória anterior zerava a cada cold start da edge function → funding era
@@ -190,6 +192,68 @@ async function pauseCoin(sb: SB, portfolio: any, moeda: any, reason: string) {
   });
 }
 
+// ============================================================================
+// ITEM 1 — Rejeição TRANSITÓRIA nunca destrói ciclo.
+// Marca a moeda como "aguardando retry" preservando ciclo_ativo, lado,
+// preco_medio, qtd_total, so_usadas e grade. Só depois de MAX_RETRY_STREAK
+// ticks consecutivos falhando é que a moeda pausa — e AINDA assim sem zerar
+// a grade (pausa é bloqueio de novas ordens, não reset de estado).
+// ============================================================================
+export const MAX_RETRY_STREAK = 5;
+
+export async function markTransientRetry(
+  sb: SB, portfolio: any, moeda: any, motivo: string,
+): Promise<{ streak: number; paused: boolean }> {
+  const streak = Number(moeda.native_retry_streak ?? 0) + 1;
+  const msg = motivo.slice(0, 280);
+  const paused = streak >= MAX_RETRY_STREAK;
+  const patch: any = {
+    native_retry_streak: streak,
+    native_retry_motivo: msg,
+    last_tick_at: new Date().toISOString(),
+  };
+  if (paused) {
+    patch.pausada = true;
+    patch.erro = `NATIVE_RETRY_ESGOTADO: ${msg}`;
+    patch.pausada_desde = new Date().toISOString();
+  }
+  // NOTA: nenhum campo de ciclo (ciclo_ativo/lado/preco_medio/qtd_total/
+  // so_usadas/grade) entra neste patch. Isso é intencional e é a correção raiz.
+  await sb.from("moedas_estado").update(patch).eq("id", moeda.id);
+  moeda.native_retry_streak = streak;
+  await sb.from("eventos_log").insert({
+    portfolio_id: portfolio.id,
+    nivel: paused ? "error" : "warn",
+    mensagem: paused
+      ? `[NATIVE ${moeda.symbol}] ${streak} rejeições transitórias seguidas → moeda PAUSADA. Grade e camadas PRESERVADAS (${Number(moeda.so_usadas ?? 0)} SO usadas). Último erro: ${msg}`
+      : `[NATIVE ${moeda.symbol}] rejeição transitória ${streak}/${MAX_RETRY_STREAK} — estado do ciclo intacto, retry no próximo tick. ${msg}`,
+  });
+  return { streak, paused };
+}
+
+export async function clearTransientRetry(sb: SB, moeda: any) {
+  if (!Number(moeda.native_retry_streak ?? 0)) return;
+  await sb.from("moedas_estado").update({
+    native_retry_streak: 0, native_retry_motivo: null,
+  }).eq("id", moeda.id);
+  moeda.native_retry_streak = 0;
+}
+
+// Guard duro: NUNCA zerar grade/so_usadas enquanto existir posição viva na
+// exchange. Se a posição existe, o ciclo existe.
+export async function hasLivePosition(creds: BybitCreds, symbol: string, positionIdx: 0 | 1 | 2): Promise<number> {
+  try {
+    const pos = await getPositionByIdx(creds, symbol, positionIdx);
+    const size = parseFloat(pos?.size ?? "0");
+    return Number.isFinite(size) ? size : 0;
+  } catch {
+    // Sem leitura confiável → assume viva (fail-closed contra destruição de estado).
+    return -1;
+  }
+}
+
+
+
 async function panic(sb: SB, portfolio: any, symbol: string, err: unknown) {
   // NÃO rebaixa mais o portfólio pra dry_run em erro de auth pontual.
   // Motivo: portfólios sem filtro (ex.: "Sem Freio") tentavam abrir ordem a cada tick,
@@ -298,6 +362,23 @@ export async function nativeOpenCycle(
   const leverage = Math.max(1, Number(cfg?.alavancagem) || 1);
   const baseNotionalUsd = first_usd * leverage;
 
+  // ITEM 4 — EMPILHAMENTO NA POSIÇÃO NETTED.
+  // Na Hyperliquid a conta é netted: uma "base nova" num símbolo que já tem
+  // posição viva NÃO abre ciclo — ela soma na mesma posição, enquanto o livro
+  // local acha que começou do zero (foi assim que 8 bases viraram uma posição
+  // única sem fechamento). Antes de abrir base, confirma que não há posição viva.
+  const liveSize = await hasLivePosition(creds, symbol, positionIdx);
+  if (liveSize !== 0) {
+    await sb.from("eventos_log").insert({
+      portfolio_id: portfolio.id, nivel: "warn",
+      mensagem: liveSize > 0
+        ? `[NATIVE ${symbol}] base NÃO aberta · já existe posição viva na HL (size ${liveSize}). É continuação de ciclo — adoção/reconcile assume no próximo tick.`
+        : `[NATIVE ${symbol}] base NÃO aberta · não foi possível ler a posição na HL (fail-closed contra empilhamento netted).`,
+    });
+    return false;
+  }
+
+
   // Resolve qtyStep/minOrderQty/minNotional POR SÍMBOLO. Se a Bybit não
   // reconhecer o símbolo (SHIB delistado no linear, spot-only, etc.), pausa a moeda.
   let instr: InstrInfo | null;
@@ -336,7 +417,12 @@ export async function nativeOpenCycle(
     const levRes = await setLeverage(creds, { symbol, positionIdx, leverage });
     if (!bybitOk(levRes)) {
       const err = new Error(`leverage: ${levRes?.retMsg}`);
-      if (isAuthError(err, levRes?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      const kind = classifyExecError(levRes?.retMsg, levRes?.retCode);
+      if (kind === "auth" || isAuthError(err, levRes?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      if (kind === "transient") {
+        await markTransientRetry(sb, portfolio, moeda, `leverage ${leverage}x rejeitada (transitório): ${levRes?.retMsg}`);
+        return false;
+      }
       await pauseCoin(sb, portfolio, moeda, `leverage ${leverage}x rejeitada (retCode ${levRes?.retCode}): ${levRes?.retMsg}`);
       return false;
     }
@@ -349,10 +435,18 @@ export async function nativeOpenCycle(
     });
     if (!bybitOk(resBase)) {
       const err = new Error(`base: ${resBase?.retMsg}`);
-      if (isAuthError(err, resBase?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
-      await pauseCoin(sb, portfolio, moeda, `Bybit rejeitou base (retCode ${resBase?.retCode}): ${resBase?.retMsg}`);
+      const kind = classifyExecError(resBase?.retMsg, resBase?.retCode);
+      if (kind === "auth" || isAuthError(err, resBase?.retCode)) { await panic(sb, portfolio, symbol, err); return false; }
+      if (kind === "transient") {
+        // Janela post-only / rate-limit / 5xx: NÃO pausa, NÃO zera nada.
+        await markTransientRetry(sb, portfolio, moeda, `base rejeitada (transitório, após ${execRetryStats.retries} retries acumulados): ${resBase?.retMsg}`);
+        return false;
+      }
+      await pauseCoin(sb, portfolio, moeda, `Hyperliquid rejeitou base (retCode ${resBase?.retCode}): ${resBase?.retMsg}`);
       return false;
     }
+    await clearTransientRetry(sb, moeda);
+
 
     // 2) TP nativo reduce-only
     const tpPct = Number(est.tp_pct) / 100;
@@ -424,14 +518,24 @@ export async function nativeOpenCycle(
 
     return true;
   } catch (err) {
-    if (isAuthError(err)) {
+    const kind = classifyExecError(err);
+    if (kind === "auth" || isAuthError(err)) {
       await panic(sb, portfolio, symbol, err);
+    } else if (kind === "transient") {
+      // Transitório no meio da abertura: não pausa nem zera. Se a base entrou,
+      // o adopt/reconcile do próximo tick reconstrói a grade a partir dela.
+      await markTransientRetry(sb, portfolio, moeda, String(err instanceof Error ? err.message : err));
+      return false;
     } else {
       await pauseCoin(sb, portfolio, moeda, String(err instanceof Error ? err.message : err));
     }
-    try { await cancelAll(creds, symbol); } catch { /* noop */ }
+    // Só cancela ordens pendentes quando NÃO há posição viva (evita deixar
+    // posição sem grade nem TP por causa de um erro de borda).
+    const live = await hasLivePosition(creds, symbol, positionIdx);
+    if (live === 0) { try { await cancelAll(creds, symbol); } catch { /* noop */ } }
     return false;
   }
+
 }
 
 
@@ -833,6 +937,68 @@ export async function nativeCloseSymbol(
 }
 
 // ============================================================================
+// ITEM 3 — Reconstrução de ciclo a partir do histórico.
+// Deduz quantas camadas já rodaram desde o último fechamento em ordens_log,
+// remonta a grade via montarGrade() ancorada no preço médio REAL da exchange e
+// preserva o início do ciclo. Devolve null quando não há histórico algum —
+// nesse caso a órfã deve ser FECHADA, não adotada zerada.
+// ============================================================================
+const CLOSE_TIPOS = ["tp", "stop", "close_manual", "flatten_manual", "flatten_guard", "flatten_feed_morto"];
+
+export async function rebuildCicloFromHistory(
+  sb: SB, portfolio: any, moeda: any, cfg: any, est: any,
+  lado: "long" | "short", avgPrice: number,
+): Promise<{ soUsadas: number; grade: GradeLevel[]; cicloIniciadoEm: string } | null> {
+  const { data: rows } = await sb
+    .from("ordens_log")
+    .select("tipo, created_at, lado")
+    .eq("portfolio_id", portfolio.id)
+    .eq("symbol", moeda.symbol)
+    .order("created_at", { ascending: false })
+    .limit(60);
+
+  const hist = (rows ?? []) as Array<{ tipo: string; created_at: string; lado: string | null }>;
+  // Varre do mais novo para o mais velho e para no primeiro fechamento:
+  // tudo acima disso pertence ao ciclo atual.
+  const cicloRows: typeof hist = [];
+  for (const r of hist) {
+    if (CLOSE_TIPOS.includes(r.tipo)) break;
+    if (r.lado && r.lado !== lado) continue;
+    cicloRows.push(r);
+  }
+  if (cicloRows.length === 0) return null;
+
+  const soIdxs = cicloRows
+    .map((r) => /^so(\d+)$/.exec(r.tipo)?.[1])
+    .filter(Boolean)
+    .map((n) => Number(n));
+  const soUsadas = soIdxs.length ? Math.max(...soIdxs) : 0;
+  const cicloIniciadoEm = cicloRows[cicloRows.length - 1].created_at;
+
+  const firstUsd = lado === "short"
+    ? Number(cfg?.first_order_short_usd ?? 0)
+    : Number(cfg?.first_order_long_usd ?? 0);
+  const montada = montarGrade({
+    firstOrderUsd: firstUsd,
+    estrategia: est,
+    maxSoOverride: portfolio.max_so_override,
+    dobrarPrimeira: false,
+  });
+
+  const grade: GradeLevel[] = montada.levels.map((g) => {
+    const executado = g.idx <= soUsadas;
+    // trigger reancorado no preço médio REAL da exchange
+    const price = lado === "short"
+      ? avgPrice * (1 + g.trigger_pct / 100)
+      : avgPrice * (1 - g.trigger_pct / 100);
+    return { ...g, executado, price } as GradeLevel;
+  });
+
+  return { soUsadas, grade, cicloIniciadoEm };
+}
+
+
+// ============================================================================
 // V4 · A3 — Adoção de órfãs. Se existe posição na Bybit mas ciclo_ativo=false
 // (crash entre placeOrder e update), reconstrói o estado local e reancora TP/SL.
 // Chamado NO INÍCIO do processamento de cada moeda em modo native, antes de
@@ -884,7 +1050,18 @@ export async function nativeAdoptOrphan(
       // solta com apenas adoção lógica — força reduce-only market close e reseta o
       // estado. É a origem do "zumbi da testnet SOL": TP/SL falhava silencioso e
       // a posição ficava sangrando sem barreira até intervenção manual.
+      // ITEM 1/3 — falha TRANSITÓRIA em setTradingStop não pode destruir nada
+      // nem forçar liquidação: a posição está viva, logo o ciclo existe.
+      // Mantém tudo, marca retry e tenta de novo no próximo tick.
       if (!tsRes || tsRes.retCode !== 0) {
+        const kind = classifyExecError(tsRes?.retMsg, tsRes?.retCode);
+        if (kind === "transient") {
+          await markTransientRetry(sb, portfolio, moeda,
+            `adopt adiada · setTradingStop transitório (${tsRes?.retMsg ?? "sem retCode"}). Posição ${lado} ${size} @ ${avgPrice} intacta na HL.`);
+          return false;
+        }
+        // FAIL-CLOSED só para erro real (auth/fatal): posição sem TP/SL e sem
+        // possibilidade de ancorar é indefensável → fecha reduce-only.
         try { await cancelAll(creds, symbol); } catch (_) { /* best-effort */ }
         const closeSide = isShort ? "Buy" : "Sell";
         const cr = await placeOrder(creds, {
@@ -893,29 +1070,57 @@ export async function nativeAdoptOrphan(
           reduceOnly: true, timeInForce: "IOC",
           orderLinkId: `sav-adopt-forceclose-${moeda.id}-${Date.now()}`,
         });
-        await sb.from("moedas_estado").update({
-          ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
-          so_usadas: 0, grade: null, first_order: true, next_order: true,
-        }).eq("id", moeda.id);
+        // Só zera o estado local se a posição realmente morreu. Se o
+        // reduce-only falhou, a posição continua viva → NUNCA zerar grade.
+        const stillLive = await hasLivePosition(creds, symbol, idx);
+        if (stillLive === 0) {
+          await sb.from("moedas_estado").update({
+            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
+            so_usadas: 0, grade: null, first_order: true, next_order: true,
+          }).eq("id", moeda.id);
+        }
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
-          mensagem: `[NATIVE ${symbol}] adopt ABORTADA — setTradingStop falhou (${tsRes?.retMsg ?? "sem retCode"}). Força reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}. Estado local zerado.`,
+          mensagem: `[NATIVE ${symbol}] adopt ABORTADA — setTradingStop falhou (${tsRes?.retMsg ?? "sem retCode"}). Força reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}. ${stillLive === 0 ? "Posição encerrada, estado zerado." : "POSIÇÃO AINDA VIVA — estado local PRESERVADO."}`,
+        });
+        return false;
+      }
+
+      // ITEM 3 — RECONSTRUIR, não zerar.
+      const hist = await rebuildCicloFromHistory(sb, portfolio, moeda, cfg, est, lado, avgPrice);
+      if (!hist) {
+        // Sem histórico nenhum e sem como remontar grade com confiança:
+        // posição sem grade é posição indefensável → fecha reduce-only.
+        const closeSide = isShort ? "Buy" : "Sell";
+        const cr = await placeOrder(creds, {
+          symbol, side: closeSide as "Buy" | "Sell", orderType: "Market",
+          qty: size.toString(), positionIdx: idx,
+          reduceOnly: true, timeInForce: "IOC",
+          orderLinkId: `sav-adopt-nohist-${moeda.id}-${Date.now()}`,
+        });
+        await sb.from("eventos_log").insert({
+          portfolio_id: portfolio.id, nivel: "error",
+          mensagem: `[NATIVE ${symbol}] órfã SEM histórico em ordens_log — não dá pra remontar grade com confiança. Fechada reduce-only ${closeSide} ${size}: ${cr?.retMsg ?? "?"}.`,
         });
         return false;
       }
 
       await sb.from("moedas_estado").update({
         ciclo_ativo: true, lado, preco_medio: avgPrice, qtd_total: size,
-        so_usadas: 0, grade: null, last_tick_at: new Date().toISOString(),
-        ciclo_iniciado_em: new Date().toISOString(), stale_alerted: false,
+        so_usadas: hist.soUsadas, grade: hist.grade,
+        last_tick_at: new Date().toISOString(),
+        ciclo_iniciado_em: hist.cicloIniciadoEm,
+        stale_alerted: false,
         ciclo_origem: "adopt_orphan",
+        native_retry_streak: 0, native_retry_motivo: null,
       }).eq("id", moeda.id);
 
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "warn",
-        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA (${lado}, size ${size}, avg ${avgPrice}). TP/SL reancorados @ tp=${tpPrice.toFixed(4)} sl=${slPrice?.toFixed(4) ?? "off"}.`,
+        mensagem: `[NATIVE ${symbol}] posição órfã ADOTADA e RECONSTRUÍDA (${lado}, size ${size}, avg ${avgPrice}) · ${hist.soUsadas} SO já usadas, grade remontada com ${hist.grade.length} camadas, ciclo desde ${hist.cicloIniciadoEm}. TP/SL @ tp=${tpPrice.toFixed(4)} sl=${slPrice?.toFixed(4) ?? "off"}.`,
       });
       return true;
+
     }
   } catch (err) {
     await sb.from("eventos_log").insert({
