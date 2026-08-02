@@ -957,38 +957,36 @@ async function processPortfolio(
     }
 
 
-    // PROFIT GUARD — TRAVA DE LUCRO.
-    // Ao bater a meta: o lucro JÁ REALIZADO vira capital (novo piso), o robô
-    // para de ABRIR novos ciclos por 24h (posições abertas seguem até TP/stop)
-    // e todos os guards são recalculados na mesma proporção sobre o novo capital.
+    // PROFIT GUARD — RESERVA DE LUCRO PARA SAQUE.
+    // Ao bater a meta: o lucro JÁ REALIZADO sai da mesa operacional e vira
+    // RESERVA (lucro_protegido_usd). O capital operacional NÃO muda — o robô
+    // continua arriscando só o capital original — e os guards continuam
+    // calibrados no mesmo capital. Novas aberturas pausam por 24h; posições
+    // abertas seguem até TP/stop. O saque em si é manual na exchange.
     // Fail-closed: só avalia com equity confiável.
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
     if (equityConfiavel && meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
-      const realizadoTravado = Math.max(0, Number(portfolio.lucro_acumulado ?? 0));
-      const novoCapital = capital + realizadoTravado;
-      const ratio = capital > 0 ? novoCapital / capital : 1;
+      const realizadoReservado = Math.max(0, Number(portfolio.lucro_acumulado ?? 0));
+      const reservaTotal = Number(portfolio.lucro_protegido_usd ?? 0) + realizadoReservado;
       const ate = new Date(Date.now() + 24 * 3_600_000).toISOString();
+      // Equity operacional depois da reserva sair da mesa (capital + flutuante).
+      const equityPos = equityDry - realizadoReservado;
       const patchPG: Record<string, unknown> = {
         profit_guard_hit_at: new Date().toISOString(),
-        lucro_protegido_usd: Number(portfolio.lucro_protegido_usd ?? 0) + realizadoTravado,
-        capital_usd: novoCapital,
+        lucro_protegido_usd: reservaTotal,
         lucro_acumulado: 0,
         pausado_ate: ate,
-        equity_peak_usd: equityDry,
-        profit_guard_transfer_at_usd: meta * ratio,
+        equity_peak_usd: Math.max(capital, equityPos),
       };
-      if (portfolio.equity_guard_cut_loss_usd != null)
-        patchPG.equity_guard_cut_loss_usd = Number(portfolio.equity_guard_cut_loss_usd) * ratio;
-      if (portfolio.perda_maxima_dia_usd != null)
-        patchPG.perda_maxima_dia_usd = Number(portfolio.perda_maxima_dia_usd) * ratio;
 
       await sb.from("portfolios").update(patchPG).eq("id", portfolio.id);
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "info",
-        mensagem: `[PROFIT GUARD] equity ${equityDry.toFixed(2)} >= meta ${meta.toFixed(2)}. Lucro de ${realizadoTravado.toFixed(2)} USDT TRAVADO como capital (novo capital ${novoCapital.toFixed(2)}). Novas aberturas pausadas por 24h; posições abertas seguem até TP/stop. Próxima meta: ${(meta * ratio).toFixed(2)}.`,
+        mensagem: `[PROFIT GUARD] equity ${equityDry.toFixed(2)} >= meta ${meta.toFixed(2)}. ${realizadoReservado.toFixed(2)} USDT movidos para RESERVA (total protegido ${reservaTotal.toFixed(2)}) — disponível para saque manual na exchange. Capital operacional segue ${capital.toFixed(2)}; novas aberturas pausadas por 24h; posições abertas seguem até TP/stop. Rearme a meta quando quiser mirar o próximo lucro.`,
       });
       Object.assign(portfolio, patchPG);
     }
+
 
 
 
