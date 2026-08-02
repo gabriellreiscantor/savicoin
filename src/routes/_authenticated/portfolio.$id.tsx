@@ -297,6 +297,8 @@ function PortfolioPage() {
           </div>
         </div>
 
+        <MetasCard p={p} capital={capital} equityNow={equityNow} onPatch={patchPortfolio} />
+
         {pausadoAte && (
           <div className="mt-4 flex items-center gap-2 rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold-soft)] p-2.5 text-[11px] text-[color:var(--accent-gold)]">
             <AlertTriangle size={13} /> pausado até {pausadoAte.toLocaleString()}
