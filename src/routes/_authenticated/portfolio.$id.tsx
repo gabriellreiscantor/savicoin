@@ -1545,12 +1545,14 @@ function MetasCard({
       {open && (
         <div className="mt-3 space-y-3">
           <p className="text-[11.5px] leading-relaxed text-[color:var(--fg-secondary)]">
-            Escolha <b>quanto de lucro</b> você quer alcançar neste portfólio. Quando o robô chegar lá, ele
-            <b> marca esse lucro como protegido</b> e registra um aviso no histórico — é o seu sinal de sacar
-            ou separar o dinheiro. O robô <b>continua operando normalmente</b> com o capital; ele não some com
-            o dinheiro sozinho. Depois que você sacar (ou decidir seguir), clique em <b>“rearmar meta”</b> e ele
-            volta a mirar o próximo lucro do zero.
+            Escolha <b>quanto de lucro</b> você quer alcançar. Quando o robô chegar lá, ele <b>trava o lucro já
+            realizado dentro do capital</b> (o capital sobe, e a partir daí ele só pode arriscar o que ganhar
+            depois), <b>para de abrir novos ciclos por 24h</b> — as posições que já estão abertas seguem até bater
+            TP ou stop — e recalcula os limites (perda máxima do dia, cut loss e a próxima meta) na mesma
+            proporção do novo capital. Passadas as 24h ele volta a operar sozinho; use <b>“rearmar meta”</b> para
+            liberar antes ou depois de sacar.
           </p>
+
 
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
