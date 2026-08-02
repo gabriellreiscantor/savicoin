@@ -1483,3 +1483,118 @@ function Toggle({ label, value, onChange, disabled, tip }: { label: string; valu
     </span>
   );
 }
+
+// ---------------------------------------------------------------------------
+// Metas & proteções — em linguagem de gente. Aqui o usuário define quanto de
+// lucro quer "guardar" e vê, escrito, o que acontece quando a meta bate e como
+// o robô volta a operar depois.
+// ---------------------------------------------------------------------------
+function MetasCard({
+  p, capital, equityNow, onPatch,
+}: {
+  p: any; capital: number; equityNow: number;
+  onPatch: (patch: Record<string, unknown>, optimistic?: Record<string, unknown>) => Promise<void>;
+}) {
+  const metaAtual = Number(p.profit_guard_transfer_at_usd ?? capital * 1.3);
+  const cutAtual = Number(p.equity_guard_cut_loss_usd ?? capital * 0.7);
+  const [open, setOpen] = useState(false);
+  const [ganho, setGanho] = useState(String(Math.max(0, metaAtual - capital).toFixed(0)));
+  const [cut, setCut] = useState(String(Math.max(0, capital - cutAtual).toFixed(0)));
+  const [saving, setSaving] = useState(false);
+
+  const ganhoNum = Number(ganho) || 0;
+  const cutNum = Number(cut) || 0;
+  const novaMeta = capital + ganhoNum;
+  const novoCut = capital - cutNum;
+  const falta = novaMeta - equityNow;
+  const batida = !!p.profit_guard_hit_at;
+
+  async function salvar() {
+    if (ganhoNum <= 0) { toast.error("A meta de lucro precisa ser maior que zero."); return; }
+    if (cutNum <= 0 || novoCut >= capital) { toast.error("O limite de perda precisa ser maior que zero e menor que o capital."); return; }
+    setSaving(true);
+    try {
+      await onPatch({
+        profit_guard_transfer_at_usd: novaMeta,
+        equity_guard_cut_loss_usd: novoCut,
+      });
+      toast.success(`Meta salva: guardar $${ganhoNum.toFixed(0)} de lucro.`);
+    } finally { setSaving(false); }
+  }
+
+  async function rearmar() {
+    setSaving(true);
+    try {
+      await onPatch({ profit_guard_hit_at: null, lucro_protegido_usd: 0 });
+      toast.success("Meta rearmada — o robô volta a mirar o próximo lucro.");
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <div className="mt-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-muted)]/40 p-3">
+      <button
+        type="button" onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 text-left"
+      >
+        <span className="caps text-[10px] text-[color:var(--fg-secondary)]">meta de lucro · quanto guardar</span>
+        <span className="mono text-[11px] text-[color:var(--accent-gold)]">
+          +${Math.max(0, metaAtual - capital).toFixed(0)} {open ? "▲" : "▼"}
+        </span>
+      </button>
+
+      {open && (
+        <div className="mt-3 space-y-3">
+          <p className="text-[11.5px] leading-relaxed text-[color:var(--fg-secondary)]">
+            Escolha <b>quanto de lucro</b> você quer alcançar neste portfólio. Quando o robô chegar lá, ele
+            <b> marca esse lucro como protegido</b> e registra um aviso no histórico — é o seu sinal de sacar
+            ou separar o dinheiro. O robô <b>continua operando normalmente</b> com o capital; ele não some com
+            o dinheiro sozinho. Depois que você sacar (ou decidir seguir), clique em <b>“rearmar meta”</b> e ele
+            volta a mirar o próximo lucro do zero.
+          </p>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className="caps text-[9px] text-[color:var(--fg-muted)]">guardar quando lucrar (US$)</span>
+              <input
+                type="number" min={1} step={1} value={ganho} onChange={(e) => setGanho(e.target.value)}
+                className="mono mt-1 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] px-2 py-1.5 text-[13px] text-[color:var(--foreground)]"
+              />
+            </label>
+            <label className="block">
+              <span className="caps text-[9px] text-[color:var(--fg-muted)]">parar tudo se perder (US$)</span>
+              <input
+                type="number" min={1} step={1} value={cut} onChange={(e) => setCut(e.target.value)}
+                className="mono mt-1 w-full rounded-[8px] border border-[color:var(--border)] bg-[color:var(--card)] px-2 py-1.5 text-[13px] text-[color:var(--foreground)]"
+              />
+            </label>
+          </div>
+
+          <div className="mono text-[10.5px] text-[color:var(--fg-muted)]">
+            capital ${capital.toFixed(0)} · meta de saída ${novaMeta.toFixed(0)} · corte em ${novoCut.toFixed(0)}
+            {" · "}
+            {batida
+              ? "meta já batida — rearme para valer de novo"
+              : falta > 0 ? `faltam $${falta.toFixed(2)} para bater` : "meta já alcançada no equity atual"}
+          </div>
+
+          <div className="flex gap-2">
+            <button
+              type="button" onClick={salvar} disabled={saving}
+              className="flex-1 rounded-[8px] bg-[color:var(--accent-gold)] py-2 text-[11px] caps text-[color:var(--gold-ink)] disabled:opacity-40"
+            >
+              {saving ? "salvando…" : "salvar meta"}
+            </button>
+            {batida && (
+              <button
+                type="button" onClick={rearmar} disabled={saving}
+                className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[11px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)] disabled:opacity-40"
+              >
+                rearmar meta
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
