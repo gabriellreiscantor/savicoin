@@ -957,22 +957,39 @@ async function processPortfolio(
     }
 
 
-    // PROFIT GUARD (dispara uma vez; usuário reseta ao sacar). Fail-closed: só
-    // avalia com equity confiável.
+    // PROFIT GUARD — TRAVA DE LUCRO.
+    // Ao bater a meta: o lucro JÁ REALIZADO vira capital (novo piso), o robô
+    // para de ABRIR novos ciclos por 24h (posições abertas seguem até TP/stop)
+    // e todos os guards são recalculados na mesma proporção sobre o novo capital.
+    // Fail-closed: só avalia com equity confiável.
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
     if (equityConfiavel && meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
-      const protegido = equityDry - capital;
-      await sb.from("portfolios").update({
+      const realizadoTravado = Math.max(0, Number(portfolio.lucro_acumulado ?? 0));
+      const novoCapital = capital + realizadoTravado;
+      const ratio = capital > 0 ? novoCapital / capital : 1;
+      const ate = new Date(Date.now() + 24 * 3_600_000).toISOString();
+      const patchPG: Record<string, unknown> = {
         profit_guard_hit_at: new Date().toISOString(),
-        lucro_protegido_usd: protegido,
-      }).eq("id", portfolio.id);
+        lucro_protegido_usd: Number(portfolio.lucro_protegido_usd ?? 0) + realizadoTravado,
+        capital_usd: novoCapital,
+        lucro_acumulado: 0,
+        pausado_ate: ate,
+        equity_peak_usd: equityDry,
+        profit_guard_transfer_at_usd: meta * ratio,
+      };
+      if (portfolio.equity_guard_cut_loss_usd != null)
+        patchPG.equity_guard_cut_loss_usd = Number(portfolio.equity_guard_cut_loss_usd) * ratio;
+      if (portfolio.perda_maxima_dia_usd != null)
+        patchPG.perda_maxima_dia_usd = Number(portfolio.perda_maxima_dia_usd) * ratio;
+
+      await sb.from("portfolios").update(patchPG).eq("id", portfolio.id);
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "info",
-        mensagem: `[PROFIT GUARD] equity ${equityDry.toFixed(2)} >= meta ${meta.toFixed(2)}. Lucro protegido: ${protegido.toFixed(2)} USDT. Considere sacar / mover para wallet segura.`,
+        mensagem: `[PROFIT GUARD] equity ${equityDry.toFixed(2)} >= meta ${meta.toFixed(2)}. Lucro de ${realizadoTravado.toFixed(2)} USDT TRAVADO como capital (novo capital ${novoCapital.toFixed(2)}). Novas aberturas pausadas por 24h; posições abertas seguem até TP/stop. Próxima meta: ${(meta * ratio).toFixed(2)}.`,
       });
-      portfolio.profit_guard_hit_at = new Date().toISOString();
-      portfolio.lucro_protegido_usd = protegido;
+      Object.assign(portfolio, patchPG);
     }
+
 
 
     // Tier 1 · D — Alerta de posição parada há muito tempo (sem TP).
