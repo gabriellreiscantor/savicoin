@@ -1508,6 +1508,7 @@ function MetasCard({
   const novoCut = capital - cutNum;
   const falta = novaMeta - equityNow;
   const batida = !!p.profit_guard_hit_at;
+  const reservado = Number(p.lucro_protegido_usd ?? 0);
 
   async function salvar() {
     if (ganhoNum <= 0) { toast.error("A meta de lucro precisa ser maior que zero."); return; }
@@ -1525,10 +1526,20 @@ function MetasCard({
   async function rearmar() {
     setSaving(true);
     try {
-      await onPatch({ profit_guard_hit_at: null, lucro_protegido_usd: 0 });
+      // A reserva NÃO é apagada aqui — ela é o seu dinheiro guardado.
+      await onPatch({ profit_guard_hit_at: null, pausado_ate: null });
       toast.success("Meta rearmada — o robô volta a mirar o próximo lucro.");
     } finally { setSaving(false); }
   }
+
+  async function zerarReserva() {
+    setSaving(true);
+    try {
+      await onPatch({ lucro_protegido_usd: 0 });
+      toast.success("Reserva baixada — marcada como sacada.");
+    } finally { setSaving(false); }
+  }
+
 
   return (
     <div className="mt-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-muted)]/40 p-3">
@@ -1545,13 +1556,25 @@ function MetasCard({
       {open && (
         <div className="mt-3 space-y-3">
           <p className="text-[11.5px] leading-relaxed text-[color:var(--fg-secondary)]">
-            Escolha <b>quanto de lucro</b> você quer alcançar. Quando o robô chegar lá, ele <b>trava o lucro já
-            realizado dentro do capital</b> (o capital sobe, e a partir daí ele só pode arriscar o que ganhar
-            depois), <b>para de abrir novos ciclos por 24h</b> — as posições que já estão abertas seguem até bater
-            TP ou stop — e recalcula os limites (perda máxima do dia, cut loss e a próxima meta) na mesma
-            proporção do novo capital. Passadas as 24h ele volta a operar sozinho; use <b>“rearmar meta”</b> para
-            liberar antes ou depois de sacar.
+            Escolha <b>quanto de lucro</b> você quer alcançar. Quando o robô chegar lá, ele <b>separa o lucro já
+            realizado numa reserva</b> — esse dinheiro sai da mesa: o robô não usa mais nele para calcular ordem
+            nenhuma e continua operando só com o capital original. Ele também <b>para de abrir novos ciclos por
+            24h</b> (as posições já abertas seguem até bater TP ou stop). O <b>saque é manual na exchange</b> — o
+            robô não tem permissão de retirar dinheiro, por segurança. Depois de sacar, toque em <b>“já saquei”</b>
+            para baixar a reserva, e em <b>“rearmar meta”</b> para ele voltar a mirar o próximo lucro.
           </p>
+
+          {reservado > 0 && (
+            <div className="rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 px-3 py-2">
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">guardado · disponível para saque</div>
+              <div className="mono text-[16px] text-[color:var(--accent-gold)]">${reservado.toFixed(2)}</div>
+              <div className="text-[10.5px] text-[color:var(--fg-secondary)]">
+                fora da mesa de operação — saque na exchange quando quiser
+              </div>
+            </div>
+          )}
+
+
 
 
           <div className="grid grid-cols-2 gap-2">
@@ -1594,6 +1617,15 @@ function MetasCard({
                 rearmar meta
               </button>
             )}
+            {reservado > 0 && (
+              <button
+                type="button" onClick={zerarReserva} disabled={saving}
+                className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[11px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)] disabled:opacity-40"
+              >
+                já saquei
+              </button>
+            )}
+
           </div>
         </div>
       )}
