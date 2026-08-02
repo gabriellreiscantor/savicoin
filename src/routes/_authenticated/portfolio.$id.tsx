@@ -1617,6 +1617,15 @@ function MetasCard({
                 rearmar meta
               </button>
             )}
+            {reservado > 0 && (
+              <button
+                type="button" onClick={zerarReserva} disabled={saving}
+                className="rounded-[8px] border border-[color:var(--border)] px-3 py-2 text-[11px] caps text-[color:var(--fg-secondary)] hover:text-[color:var(--foreground)] disabled:opacity-40"
+              >
+                já saquei
+              </button>
+            )}
+
           </div>
         </div>
       )}
