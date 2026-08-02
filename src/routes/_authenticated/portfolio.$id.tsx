@@ -1508,6 +1508,7 @@ function MetasCard({
   const novoCut = capital - cutNum;
   const falta = novaMeta - equityNow;
   const batida = !!p.profit_guard_hit_at;
+  const reservado = Number(p.lucro_protegido_usd ?? 0);
 
   async function salvar() {
     if (ganhoNum <= 0) { toast.error("A meta de lucro precisa ser maior que zero."); return; }
@@ -1525,10 +1526,20 @@ function MetasCard({
   async function rearmar() {
     setSaving(true);
     try {
-      await onPatch({ profit_guard_hit_at: null, lucro_protegido_usd: 0 });
+      // A reserva NÃO é apagada aqui — ela é o seu dinheiro guardado.
+      await onPatch({ profit_guard_hit_at: null, pausado_ate: null });
       toast.success("Meta rearmada — o robô volta a mirar o próximo lucro.");
     } finally { setSaving(false); }
   }
+
+  async function zerarReserva() {
+    setSaving(true);
+    try {
+      await onPatch({ lucro_protegido_usd: 0 });
+      toast.success("Reserva baixada — marcada como sacada.");
+    } finally { setSaving(false); }
+  }
+
 
   return (
     <div className="mt-4 rounded-[10px] border border-[color:var(--border)] bg-[color:var(--surface-muted)]/40 p-3">
