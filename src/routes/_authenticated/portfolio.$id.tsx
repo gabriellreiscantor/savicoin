@@ -1556,13 +1556,25 @@ function MetasCard({
       {open && (
         <div className="mt-3 space-y-3">
           <p className="text-[11.5px] leading-relaxed text-[color:var(--fg-secondary)]">
-            Escolha <b>quanto de lucro</b> você quer alcançar. Quando o robô chegar lá, ele <b>trava o lucro já
-            realizado dentro do capital</b> (o capital sobe, e a partir daí ele só pode arriscar o que ganhar
-            depois), <b>para de abrir novos ciclos por 24h</b> — as posições que já estão abertas seguem até bater
-            TP ou stop — e recalcula os limites (perda máxima do dia, cut loss e a próxima meta) na mesma
-            proporção do novo capital. Passadas as 24h ele volta a operar sozinho; use <b>“rearmar meta”</b> para
-            liberar antes ou depois de sacar.
+            Escolha <b>quanto de lucro</b> você quer alcançar. Quando o robô chegar lá, ele <b>separa o lucro já
+            realizado numa reserva</b> — esse dinheiro sai da mesa: o robô não usa mais nele para calcular ordem
+            nenhuma e continua operando só com o capital original. Ele também <b>para de abrir novos ciclos por
+            24h</b> (as posições já abertas seguem até bater TP ou stop). O <b>saque é manual na exchange</b> — o
+            robô não tem permissão de retirar dinheiro, por segurança. Depois de sacar, toque em <b>“já saquei”</b>
+            para baixar a reserva, e em <b>“rearmar meta”</b> para ele voltar a mirar o próximo lucro.
           </p>
+
+          {reservado > 0 && (
+            <div className="rounded-[8px] border border-[color:var(--accent-gold)]/40 bg-[color:var(--accent-gold)]/10 px-3 py-2">
+              <div className="caps text-[9px] text-[color:var(--fg-muted)]">guardado · disponível para saque</div>
+              <div className="mono text-[16px] text-[color:var(--accent-gold)]">${reservado.toFixed(2)}</div>
+              <div className="text-[10.5px] text-[color:var(--fg-secondary)]">
+                fora da mesa de operação — saque na exchange quando quiser
+              </div>
+            </div>
+          )}
+
+
 
 
           <div className="grid grid-cols-2 gap-2">
