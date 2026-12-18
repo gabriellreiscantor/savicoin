@@ -2,10 +2,12 @@
 // DRY-RUN por padrão. Cada moeda opera em hedge real: uma linha por lado (long/short)
 // em moedas_estado, e uma linha compartilhada em moedas_config (per-coin config).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { loadCreds, nativeAdoptOrphan, nativeCloseSymbol, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "../_shared/native-exec.ts";
-import { montarGrade, type GradeLevel } from "../_shared/grade.ts";
-import { feeUsd, getKlines1m, simulateFills, type SimGate } from "../_shared/simfill.ts";
-import { bybitFetch, safeJson, type BybitCreds } from "../_shared/bybit-client.ts";
+import { loadCreds, checkUntracked, guardedClose, nativeEquityGuard, nativeOpenCycle, nativeReconcile } from "./lib/native-exec.ts";
+import { montarGrade, type GradeLevel } from "./lib/grade.ts";
+import { blocked, budget, floating, positionUnits, reserve, settlement, simExit } from "./lib/risk.ts";
+import { FEE, feeUsd, getKlines1m, simulateFills, type SimGate } from "./lib/simfill.ts";
+import { fundingBlock, type Quote } from "./lib/funding.ts";
+import { bybitFetch, safeJson, type BybitCreds } from "./lib/bybit-client.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -38,15 +40,24 @@ type Estrategia = {
   trailing_tp?: boolean | null;
 };
 
-async function getTicker(symbol: string): Promise<number | null> {
+
+type Observation = { quote?:Quote };
+
+async function getTicker(symbol: string, priceOnly = false): Promise<Quote | null> {
   // 2 retries com backoff curto — cobre blip transitório de rede da HL/Bybit.
   // Persistindo, o chamador é quem decide (missingPrice + streak).
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
+      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}${priceOnly ? "&priceOnly=1" : ""}`);
       const j = await safeJson(r, `public tickers mainnet ${symbol}`);
-      const price = parseFloat(j?.result?.list?.[0]?.lastPrice);
-      if (Number.isFinite(price)) return price;
+      const row = j?.result?.list?.[0];
+      const price = Number(row?.lastPrice);
+      if (Number.isFinite(price) && price > 0) {
+        const rate = row.fundingRate == null ? NaN : Number(row.fundingRate);
+        const next = Number(row.nextFundingTime);
+        const valid = Number.isFinite(rate) && Number.isFinite(next) && next > Date.now();
+        return { price, rate: valid ? rate : null, next: valid ? next : null };
+      }
     } catch { /* fall through to retry */ }
     if (attempt < 2) await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
   }
@@ -59,9 +70,10 @@ async function getKlines(symbol: string, interval: string, limit: number) {
   const j = await safeJson(r, `public kline ${symbol} ${interval}`);
   const list: string[][] = j?.result?.list ?? [];
   return list.map((c) => ({
-    open: parseFloat(c[1]), high: parseFloat(c[2]),
+    ts: Number(c[0]), open: parseFloat(c[1]), high: parseFloat(c[2]),
     low: parseFloat(c[3]), close: parseFloat(c[4]),
-  })).reverse();
+  })).reverse().filter(c => c.ts > 0 && [c.open,c.high,c.low,c.close].every(v => Number.isFinite(v) && v>0)
+    && c.high >= Math.max(c.open,c.close) && c.low <= Math.min(c.open,c.close));
 }
 
 // Tier 1 · A — Circuit breaker de mercado (side-aware).
@@ -74,7 +86,9 @@ async function computeMarketCircuit(): Promise<MarketCircuit> {
   const none: MarketCircuit = { blockLong: false, blockShort: false, reason: null };
   try {
     const candles = await getKlines("BTCUSDT", "1", 20);
-    if (candles.length < 16) return none;
+    const now = Date.now();
+    if (candles.length < 16 || now - candles.at(-1)!.ts > 120000 || candles.at(-1)!.ts > now ||
+        candles.some((c,i) => i>0 && c.ts - candles[i-1].ts !== 60000)) throw Error("BTC sem referência");
     const last = candles[candles.length - 1].close;
     const t5   = candles[candles.length - 6].close;
     const t15  = candles[candles.length - 16].close;
@@ -89,7 +103,7 @@ async function computeMarketCircuit(): Promise<MarketCircuit> {
     if (chg15 >= CIRCUIT_15M_DROP_PCT) return { blockLong: false, blockShort: true, reason: `BTC subiu ${chg15.toFixed(2)}% em 15min → SHORT pausado (limite ${CIRCUIT_15M_DROP_PCT}%)` };
     return none;
   } catch {
-    return none;
+    return {blockLong:true,blockShort:true,reason:"Referência BTC indisponível"};
   }
 }
 
@@ -128,16 +142,17 @@ async function writeSnapshot(
   sb: ReturnType<typeof createClient>,
   portfolio: any,
   moeda: any,
+  observation: Observation,
 ) {
   try {
     const symbol: string = moeda.symbol;
-    const [tickerRes, k1h] = await Promise.all([
-      bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`).then((r) => safeJson(r, `public tickers mainnet ${symbol}`)).catch(() => null),
+    // Se houve uma decisão de entrada, registre exatamente a cotação usada.
+    const [quote, k1h] = await Promise.all([
+      observation.quote ?? getTicker(symbol),
       getKlines(symbol, "60", 200).catch(() => [] as any[]),
     ]);
-    const row = tickerRes?.result?.list?.[0];
-    const price = row ? parseFloat(row.lastPrice) : null;
-    const funding = row ? parseFloat(row.fundingRate ?? "0") : null;
+    const price = quote?.price ?? null;
+    const funding = quote?.rate ?? null;
     const closes = k1h.map((c: any) => c.close);
     const sma168 = computeSMA(k1h, 168);
     const rsi = computeRSI(closes, 14);
@@ -198,15 +213,26 @@ async function processLado(
   blockShortOnly: boolean,
   circuitReason: string | null,
   creds: BybitCreds | null,
+  funds: {free:number},
+  observation: Observation,
 ) {
   const symbol: string = moeda.symbol;
   const lado: "long" | "short" = moeda.lado_hint === "short" ? "short" : "long";
   const isShort = lado === "short";
   const native = !!creds; // se creds carregou, portfolio.execucao_modo != dry_run
 
-  // Permissão pela posição configurada
-  if (cfg.posicao === "long" && isShort) return;
-  if (cfg.posicao === "short" && !isShort) return;
+  if (!moeda.ciclo_ativo && ((cfg.posicao === "long" && isShort) ||
+      (cfg.posicao === "short" && !isShort))) return;
+  const noAdd = blocked(portfolio) || portfolio.blockAdds || blockNewCycles ||
+    (isShort ? blockShortOnly : blockLongOnly) || moeda.pausada;
+  if (moeda.ciclo_ativo && native) {
+    await nativeReconcile(sb, portfolio, moeda, est, creds!, !!noAdd);
+    await sb.from("moedas_estado").update({last_tick_at:new Date().toISOString()}).eq("id",moeda.id);
+    return;
+  }
+  if (moeda.ciclo_ativo && !(Number(moeda.preco_medio)>0 && Number(moeda.qtd_total)>0))
+    throw Error("Ciclo sem quantidade ou preço");
+  if (!moeda.ciclo_ativo && (blocked(portfolio) || portfolio.blockAdds || !moeda.first_order || moeda.pausada)) return;
 
   // SAVI-1 v2 · universo_permitido: se a estratégia restringe o universo, bloqueia moedas fora dele.
   // Só bloqueia na ABERTURA (ciclo_ativo=false); posições já abertas seguem até fechar.
@@ -218,45 +244,22 @@ async function processLado(
   }
 
 
-  const price = await getTicker(symbol);
-  if (price == null) {
+  // Saídas simuladas não esperam o funding. O snapshot é complementar.
+  const quote = await getTicker(symbol, !!moeda.ciclo_ativo);
+  const price = quote?.price;
+  if (price == null || !quote) {
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn", mensagem: `${symbol}[${lado}]: falha ao buscar preço`,
     });
     return;
   }
 
-  const dobrar = isShort ? cfg.dobrar_short : cfg.dobrar_long;
+
+  if (!moeda.ciclo_ativo) observation.quote = quote;
   const firstBase = Number(isShort ? cfg.first_order_short_usd : cfg.first_order_long_usd);
 
   // === CICLO ATIVO ===
   if (moeda.ciclo_ativo && moeda.preco_medio) {
-    // Rota pela ORIGEM do ciclo, não pela config atual do portfólio. Um ciclo
-    // aberto em simfill (executor pausado, credencial ausente, dry_run) precisa
-    // continuar em simfill até fechar, mesmo que a flag native_hl_enabled tenha
-    // sido ligada no meio do caminho — caso contrário nativeReconcile vê size=0
-    // na HL, acha que a posição fechou e carimba um TP fantasma com pnl=0.
-    const origem: "sim" | "native" =
-      moeda.ciclo_origem === "native" ? "native"
-      : moeda.ciclo_origem === "sim" ? "sim"
-      : (native ? "native" : "sim"); // legado (coluna nula) usa a config atual
-    if (origem === "native" && native) {
-      await nativeReconcile(sb, portfolio, moeda, est, creds!);
-      await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
-      return;
-    }
-    if (origem === "native" && !native) {
-      // Ciclo nasceu nativo mas o executor está desligado agora. Não simfilla
-      // por cima — só marca last_tick e avisa. O usuário precisa religar a flag.
-      await sb.from("eventos_log").insert({
-        portfolio_id: portfolio.id, nivel: "warn",
-        mensagem: `${symbol}[${lado}]: ciclo nativo em espera · executor Hyperliquid desligado. Religue native_hl_enabled ou feche manualmente.`,
-      });
-      await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
-      return;
-    }
-
-
     // V4 · B1 — Fills a partir do kline entre o último tick e agora, não do preço instantâneo.
     const avg = Number(moeda.preco_medio);
     const qtd = Number(moeda.qtd_total);
@@ -276,13 +279,25 @@ async function processLado(
 
     // Próxima safety pendente
     const gradeArr: GradeLevel[] = (moeda.grade ?? []) as GradeLevel[];
-    const nextSafety = moeda.next_order ? gradeArr.find((g) => !g.executado) : undefined;
+    const nextSafety = moeda.next_order && !noAdd ? gradeArr.find((g) => !g.executado) : undefined;
+    const anchor = Number((nextSafety as any)?.anchor ?? avg);
     const safetyPrice = nextSafety
-      ? (isShort ? avg * (1 + nextSafety.trigger_pct / 100) : avg * (1 - nextSafety.trigger_pct / 100))
+      ? (isShort ? anchor * (1 + nextSafety.trigger_pct / 100) : anchor * (1 - nextSafety.trigger_pct / 100))
       : null;
 
     const since = moeda.last_tick_at ? new Date(moeda.last_tick_at).getTime() : Date.now() - 60_000;
-    const candles = await getKlines1m(symbol, since);
+    const minute = 60000;
+    const until = Math.floor(Date.now()/minute)*minute;
+    const start = Math.ceil(since/minute)*minute;
+    if (start>until) return;
+    const candles = (await getKlines1m(symbol, since)).filter(c => c.ts >= start && c.ts < until);
+    if (!Number.isFinite(start) || candles.length !== (until - start)/minute ||
+        candles.some((c,i) => c.ts !== start + i*minute ||
+          ![c.high,c.low,c.open,c.close].every(v => v > 0 && Number.isFinite(v)))) {
+      throw Error("Histórico de minutos incompleto. Confira o ciclo simulado.");
+    }
+    // No primeiro minuto usa apenas o preço atual, nunca extremos anteriores à entrada.
+    if (candles.length === 0) candles.push({ts:until,open:price,close:price,low:price,high:price});
     const gates: SimGate[] = [];
     if (slPrice != null) gates.push({ kind: "stop", price: slPrice });
     if (safetyPrice != null && nextSafety) gates.push({ kind: "safety", price: safetyPrice, extra: nextSafety });
@@ -291,83 +306,41 @@ async function processLado(
     const sim = simulateFills(candles, lado, gates);
     // O primeiro disparo é o evento deste tick.
     const first = sim.fired[0];
-    const nowIso = new Date().toISOString();
+    const lastBar = candles.find(c => first && (first.kind === "tp"
+      ? (isShort ? c.low <= first.price : c.high >= first.price)
+      : (isShort ? c.high >= first.price : c.low <= first.price)));
+    const nowIso = new Date(first && lastBar ? lastBar.ts+minute : Math.max(until,start)).toISOString();
 
-    if (first && first.kind === "tp") {
-      // TP maker (limit) → fee maker no notional na entrada + saída.
-      const feeIn = feeUsd(notional, "taker"); // base entrou a mercado
-      const feeOut = feeUsd(notional, "maker"); // TP como limit
-      const pnlGross = ((isShort ? (avg - first.price) : (first.price - avg)) / avg) * notional * alav;
-      const pnlNet = pnlGross - feeIn - feeOut;
-      await sb.from("ordens_log").insert({
-        portfolio_id: portfolio.id, symbol, tipo: "tp",
-        lado, qtd: qtd, preco: first.price, pnl_usd: pnlNet, dry_run: true,
+    if (first && (first.kind === "tp" || first.kind === "stop")) {
+      const stop = first.kind === "stop";
+      const {net,feeOut} = simExit(moeda,first.price,alav,FEE);
+      const patch = settlement(portfolio,net,feeOut);
+      const {error: logError} = await sb.from("ordens_log").insert({
+        portfolio_id:portfolio.id,symbol,tipo:first.kind,lado,qtd,preco:first.price,pnl_usd:net,dry_run:true,
       });
-      await sb.from("moedas_estado").update({
-        ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0,
-        grade: null, ciclos: moeda.ciclos + 1,
-        lucro_moeda: Number(moeda.lucro_moeda) + pnlNet,
-        recuperacao_ativa: false, last_tick_at: nowIso,
-      }).eq("id", moeda.id);
-      await sb.from("portfolios").update({
-        lucro_acumulado: Number(portfolio.lucro_acumulado) + pnlNet,
-        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut,
-      }).eq("id", portfolio.id);
-      return;
-    }
-
-    if (first && first.kind === "stop") {
-      // Stop é taker (fechamento a mercado, pior caso).
-      const feeIn = feeUsd(notional, "taker");
-      const feeOut = feeUsd(notional, "taker");
-      const pnlGross = ((isShort ? (avg - first.price) : (first.price - avg)) / avg) * notional * alav;
-      const pnlNet = pnlGross - feeIn - feeOut;
-      await sb.from("ordens_log").insert({
-        portfolio_id: portfolio.id, symbol, tipo: "stop",
-        lado, qtd: qtd, preco: first.price, pnl_usd: pnlNet, dry_run: true,
+      if (logError) throw logError;
+      const {error: posError} = await sb.from("moedas_estado").update({
+        ciclo_ativo:false,lado:null,preco_medio:null,qtd_total:null,so_usadas:0,grade:null,
+        ciclos:Number(moeda.ciclos ?? 0) + Number(!stop), stops:Number(moeda.stops ?? 0) + Number(stop),
+        lucro_moeda:Number(moeda.lucro_moeda ?? 0) + net, recuperacao_ativa:false,last_tick_at:nowIso,
+      }).eq("id",moeda.id);
+      if (posError) throw posError;
+      await saveTotals(sb,portfolio,patch);
+      if (patch.pausado_ate) await sb.from("eventos_log").insert({
+        portfolio_id:portfolio.id,nivel:"warn",mensagem:"Limite diário atingido. Pausa até " + patch.pausado_ate,
       });
-      // Perda diária só conta perdas reais (pnl negativo). Ganhos não reduzem o balde.
-      const novaPerdaDia = Number(portfolio.perda_dia) + (pnlNet < 0 ? Math.abs(pnlNet) : 0);
-      const novoLucroAcum = Number(portfolio.lucro_acumulado) + pnlNet;
-      const novasTaxas = Number(portfolio.taxas_acumuladas_usd ?? 0) + feeIn + feeOut;
-      const patch: any = {
-        perda_dia: novaPerdaDia,
-        lucro_acumulado: novoLucroAcum,
-        taxas_acumuladas_usd: novasTaxas,
-      };
-      // Mutação local: próximas moedas neste mesmo tick já enxergam perda_dia atualizada
-      // e o pausado_ate abaixo — sem isso o balde de perda só é relido no próximo tick,
-      // e uma cascata de stops no mesmo tick fura o limite (bug do evento 23:29 UTC).
-      portfolio.perda_dia = novaPerdaDia;
-      portfolio.lucro_acumulado = novoLucroAcum;
-      portfolio.taxas_acumuladas_usd = novasTaxas;
-      if (portfolio.perda_maxima_dia_usd && novaPerdaDia >= Number(portfolio.perda_maxima_dia_usd)) {
-        const ate = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
-        patch.pausado_ate = ate;
-        portfolio.pausado_ate = ate;
-        await sb.from("eventos_log").insert({
-          portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `Circuit breaker: perda diária ${novaPerdaDia.toFixed(2)} atingiu limite ${Number(portfolio.perda_maxima_dia_usd).toFixed(2)} — portfólio pausado por 24h`,
-        });
-      }
-      await sb.from("portfolios").update(patch).eq("id", portfolio.id);
-      await sb.from("moedas_estado").update({
-        ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null, so_usadas: 0,
-        grade: null, stops: moeda.stops + 1,
-        lucro_moeda: Number(moeda.lucro_moeda) + pnlNet,
-        recuperacao_ativa: dobrar, last_tick_at: nowIso,
-      }).eq("id", moeda.id);
       return;
     }
 
     if (first && first.kind === "safety" && nextSafety) {
       // Safety é limit (maker) — desconta fee maker na entrada dessa camada.
       // Surge protection ainda vale.
-      const k5 = await getKlines(symbol, "5", 15);
-      if (k5.length >= 15) {
-        const atr5 = computeATR(k5.slice(0, 14), 14);
+      const k5 = await getKlines(symbol, "5", 16);
+      if (k5.length < 16) return;
+      {
+        const atr5 = computeATR(k5.slice(-16,-1), 14);
         const cur = k5[k5.length - 1];
-        if (atr5 && (cur.high - cur.low) > 2.5 * atr5) {
+        if (!atr5 || (cur.high - cur.low) > 2.5 * atr5) {
           await sb.from("eventos_log").insert({
             portfolio_id: portfolio.id, nivel: "warn",
             mensagem: `${symbol}[${lado}]: SO ${nextSafety.idx} bloqueada por surge protection`,
@@ -380,7 +353,7 @@ async function processLado(
       const qtyNew = nextSafety.valor_usd / fillPrice;
       const newQty = qtd + qtyNew;
       const newAvg = (avg * qtd + fillPrice * qtyNew) / newQty;
-      const feeMaker = feeUsd(nextSafety.valor_usd, "maker");
+      const feeMaker = feeUsd(nextSafety.valor_usd * alav, "maker");
       nextSafety.executado = true;
       await sb.from("ordens_log").insert({
         portfolio_id: portfolio.id, symbol, tipo: "safety",
@@ -391,9 +364,7 @@ async function processLado(
         so_usadas: moeda.so_usadas + 1, grade: gradeArr,
         last_tick_at: nowIso,
       }).eq("id", moeda.id);
-      await sb.from("portfolios").update({
-        taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeMaker,
-      }).eq("id", portfolio.id);
+      await saveTotals(sb,portfolio,settlement(portfolio,0,feeMaker));
       return;
     }
 
@@ -413,14 +384,14 @@ async function processLado(
   // via SMA168 quando o ciclo oposto fechar.
   if (!portfolio.hedge_mode) {
     const oppHint = isShort ? "long" : "short";
-    const { data: opp } = await sb
+    const { data: opp, error: oppError } = await sb
       .from("moedas_estado")
       .select("ciclo_ativo")
       .eq("portfolio_id", portfolio.id)
       .eq("symbol", symbol)
       .eq("lado_hint", oppHint)
       .maybeSingle();
-    if (opp?.ciclo_ativo) {
+    if (oppError || opp?.ciclo_ativo) {
       await sb.from("eventos_log").insert({
         portfolio_id: portfolio.id, nivel: "info",
         mensagem: `${symbol}[${lado}]: abertura bloqueada · one-way (lado ${oppHint} já aberto)`,
@@ -430,18 +401,16 @@ async function processLado(
   }
 
 
-  // V4 · Piso de TP (item 9a): base taker 0.055% + TP maker 0.02% = 0.075%; piso = 2× = 0.15%.
-  // Se a estratégia definir TP abaixo disso, pausa a moeda com erro específico — evita
-  // loop de logs e força o usuário a corrigir o TP antes que ordens custem mais que rendem.
-  const TP_FLOOR_PCT = 0.15;
-  if (Number(est.tp_pct) < TP_FLOOR_PCT) {
+  // Duas ordens a mercado no custo estimado.
+  const TP_FLOOR_PCT = 4 * FEE.taker * 100;
+  if (!Number.isFinite(Number(est.tp_pct)) || Number(est.tp_pct) >= 100 || Number(est.tp_pct) < TP_FLOOR_PCT) {
     await sb.from("moedas_estado").update({
       pausada: true,
-      erro: `TP_BELOW_FLOOR: tp ${est.tp_pct}% < piso ${TP_FLOOR_PCT}% (2× custos maker+taker)`,
+      erro: `TP_BELOW_FLOOR: tp ${est.tp_pct}% < piso ${TP_FLOOR_PCT}% (2× custos taker+taker)`,
     }).eq("id", moeda.id);
     await sb.from("eventos_log").insert({
       portfolio_id: portfolio.id, nivel: "warn",
-      mensagem: `${symbol}[${lado}]: pausada · TP ${est.tp_pct}% abaixo do piso ${TP_FLOOR_PCT}% (custos ida+volta ~0.075%)`,
+      mensagem: `${symbol}[${lado}]: pausada · TP ${est.tp_pct}% abaixo do piso ${TP_FLOOR_PCT}% (custos ida+volta ~0.09%)`,
     });
     return;
   }
@@ -476,31 +445,19 @@ async function processLado(
   // V3 · Fase 2B — funding aware. Bloqueia abertura se |funding| desfavorável
   // > 0.05% e faltarem menos de 30min para o próximo pagamento (custo iminente).
   if (portfolio.funding_aware !== false) {
-    try {
-      const r = await bybitFetch(ENV_PUB, `/v5/market/tickers?category=linear&symbol=${symbol}`);
-      const j = await safeJson(r, `public tickers funding ${symbol}`);
-      const row = j?.result?.list?.[0];
-      const fundingRate = parseFloat(row?.fundingRate ?? "0");
-      const nextMs = parseInt(row?.nextFundingTime ?? "0");
-      const minsToFunding = nextMs ? (nextMs - Date.now()) / 60000 : 999;
-      const iminente = minsToFunding > 0 && minsToFunding < 30;
-      // Long paga quando funding > 0. Short paga quando funding < 0.
-      const desfavoravel = !isShort
-        ? fundingRate > 0.0005
-        : fundingRate < -0.0005;
-      if (iminente && desfavoravel) {
-        await sb.from("eventos_log").insert({
-          portfolio_id: portfolio.id, nivel: "info",
-          mensagem: `${symbol}[${lado}]: abertura adiada · funding ${(fundingRate * 100).toFixed(4)}% em ${minsToFunding.toFixed(0)}min`,
-        });
-        return;
-      }
-    } catch { /* falha na consulta pública não deve travar o motor */ }
+    const reason = fundingBlock(quote,isShort);
+    if (reason) {
+      await sb.from("eventos_log").insert({
+        portfolio_id: portfolio.id, nivel: quote.rate == null ? "warn" : "info",
+        mensagem: symbol + "[" + lado + "] · " + reason,
+      });
+      return;
+    }
   }
 
   // Guard de volatilidade (ATR)
   const k15 = await getKlines(symbol, "15", 30);
-  if (k15.length < 20) return;
+  if (k15.length < 20 || Date.now()-k15.at(-1)!.ts > 1800000) return;
   const atr = computeATR(k15, 14);
   const lastClose = k15[k15.length - 1].close;
   const atrPct = atr ? (atr / lastClose) * 100 : 0;
@@ -569,20 +526,29 @@ async function processLado(
   const vol = await volatilityAware(symbol, est);
   // Fonte da verdade da grade: first_order_* da moeda + estratégia + max_so_override do portfólio.
   // Não usa base_pct/mult_volume do modo; o wizard converte o modo em first_order/max_so ao criar.
+  const layers = Number(portfolio.max_so_override ?? (Number(est.camadas)-1));
+  if (!Number.isInteger(layers) || layers < 0 || layers > 100) return;
   const gradePlan = montarGrade({
     firstOrderUsd: firstBase,
     estrategia: est,
     maxSoOverride: portfolio.max_so_override,
     desvioEfetivo: vol.desvio_efetivo,
-    dobrarPrimeira: !!moeda.recuperacao_ativa,
+    dobrarPrimeira: false,
   });
   const first = gradePlan.firstUsd;
   const qty = first / price;
-  const grade = gradePlan.levels;
+  const grade = gradePlan.levels.map(g=>({...g,anchor:price}));
 
-  // MODO NATIVO: abre na Bybit (Market base + trading-stop + camadas PostOnly).
+  // Os filtros de sinal podem atravessar o horário de pagamento.
+  if (portfolio.funding_aware !== false && fundingBlock(quote,isShort)) return;
+  if (!(first > 0) || grade.some(g => !(g.valor_usd > 0 && g.trigger_pct > 0 && g.trigger_pct < 100)) ||
+      !reserve(funds,gradePlan.totalUsd,Number(cfg.alavancagem),Number(portfolio.stop_loss_pct))) {
+    await sb.from("eventos_log").insert({portfolio_id:portfolio.id,nivel:"warn",
+      mensagem:symbol+" · entrada bloqueada. Revise o saldo para a grade inteira, o stop e os parâmetros."});
+    return;
+  }
   if (native) {
-    await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!);
+    await nativeOpenCycle(sb, portfolio, moeda, cfg, est, lado, first, price, grade as any, creds!, quote);
     await sb.from("moedas_estado").update({ last_tick_at: new Date().toISOString() }).eq("id", moeda.id);
     return;
   }
@@ -591,10 +557,8 @@ async function processLado(
     portfolio_id: portfolio.id, symbol, tipo: "base",
     lado, qtd: qty, preco: price, dry_run: true,
   });
-  const feeBase = feeUsd(first, "taker");
-  await sb.from("portfolios").update({
-    taxas_acumuladas_usd: Number(portfolio.taxas_acumuladas_usd ?? 0) + feeBase,
-  }).eq("id", portfolio.id);
+  const feeBase = feeUsd(first * Number(cfg.alavancagem), "taker");
+  await saveTotals(sb,portfolio,settlement(portfolio,0,feeBase));
   await sb.from("moedas_estado").update({
     ciclo_ativo: true, lado, preco_medio: price, qtd_total: qty, so_usadas: 0, grade,
     last_tick_at: new Date().toISOString(),
@@ -604,11 +568,17 @@ async function processLado(
 
 }
 
+async function saveTotals(sb:ReturnType<typeof createClient>,p:any,patch:any) {
+  const {error} = await sb.from("portfolios").update(patch).eq("id",p.id);
+  if (error) throw error;
+  Object.assign(p,patch);
+}
+
 async function processPortfolio(
   sb: ReturnType<typeof createClient>,
   portfolio: any,
   estMap: Map<string, Estrategia>,
-  marketCircuit: { open: boolean; reason: string | null },
+  marketCircuit: MarketCircuit,
 ) {
   // V4 · A4 — Advisory lock por portfolio (leased row com TTL 2min).
   const lockRes = await (sb as any).rpc("try_lock_portfolio", { p_id: portfolio.id });
@@ -617,6 +587,9 @@ async function processPortfolio(
   }
 
   try {
+    const {data:fresh,error} = await sb.from("portfolios").select("*").eq("id",portfolio.id).single();
+    if (error || !fresh?.ativo) return;
+    portfolio = fresh;
     const hoje = new Date().toISOString().slice(0, 10);
     if (portfolio.dia_atual !== hoje) {
       await sb.from("portfolios").update({ dia_atual: hoje, perda_dia: 0 }).eq("id", portfolio.id);
@@ -627,7 +600,7 @@ async function processPortfolio(
       sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id),
       sb.from("moedas_config").select("*").eq("portfolio_id", portfolio.id),
     ]);
-    if (!moedas) return;
+    if (!moedas || !cfgs) throw Error("Falha ao carregar moedas");
     // Health-check: portfólio ativo sem moedas_estado é um "zumbi" (INSERT parcial via banco).
     // Loga uma vez por tick — engine não abre ciclo porque não há linha p/ iterar.
     if (moedas.length === 0 && (cfgs?.length ?? 0) > 0) {
@@ -657,7 +630,7 @@ async function processPortfolio(
       if (Date.now() - prev > 60_000) {
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "warn",
-          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Lado oposto continua livre pra abrir (hedge preservado).`,
+          mensagem: `[CIRCUIT BREAKER] ${marketCircuit.reason}. Confira os lados bloqueados.`,
         });
       }
       await sb.from("portfolios").update({ market_circuit_paused_at: new Date().toISOString() }).eq("id", portfolio.id);
@@ -665,7 +638,22 @@ async function processPortfolio(
     }
 
     // Credenciais nativas — carregadas 1x por tick.
+    // Pacote de validação. Nem carrega credenciais mainnet sem liberação explícita.
+    if (portfolio.execucao_modo === "mainnet" && Deno.env.get("SAVI_ALLOW_MAINNET") !== "true") {
+      await sb.from("eventos_log").insert({portfolio_id:portfolio.id,nivel:"error",
+        mensagem:"Mainnet desabilitada neste pacote. Ciclos reais não são gerenciados aqui."});
+      return;
+    }
     const creds = await loadCreds(sb, portfolio);
+    const simulation = portfolio.execucao_modo === "dry_run" && portfolio.dry_run === true;
+    const conflict = moedas.some((m:any) => m.ciclo_ativo && (simulation
+      ? m.ciclo_origem !== "sim" : !["native","adopt_orphan"].includes(m.ciclo_origem)));
+    if ((!simulation && !creds) || conflict) {
+      await sb.from("eventos_log").insert({portfolio_id:portfolio.id,nivel:"error",
+        mensagem:"Execução suspensa. Confira modo, credencial e origem dos ciclos. Verifique posições na corretora."});
+      return;
+    }
+    portfolio.blockAdds = false;
 
     // Helper: computa equity LOCAL do portfólio (capital + realizado + flutuante).
     // Usado pelo equity guard (native e dry-run) e pelos guards de trailing/profit.
@@ -676,16 +664,15 @@ async function processPortfolio(
       let missingPrice = false;
       const openLegs: { m: any; cfg: any; price: number; pnl: number }[] = [];
       for (const m of moedas) {
-        if (!m.ciclo_ativo || !m.preco_medio || !m.qtd_total) continue;
+        if (!m.ciclo_ativo) continue;
         const cfg = cfgBySym.get(m.symbol);
-        if (!cfg) continue;
-        const price = await getTicker(m.symbol);
+        if (!cfg || !(Number(m.preco_medio)>0 && Number(m.qtd_total)>0)) {
+          portfolio.blockAdds = true;
+          throw Error("Ciclo sem configuração, quantidade ou preço");
+        }
+        const price = (await getTicker(m.symbol,true))?.price;
         if (price == null) { missingPrice = true; continue; }
-        const avg = Number(m.preco_medio);
-        const qty = Number(m.qtd_total);
-        const alav = Number(cfg.alavancagem ?? 1);
-        const isShort = m.lado === "short";
-        const pnl = ((isShort ? (avg - price) : (price - avg)) / avg) * (avg * qty) * alav;
+        const pnl = floating(m,price,Number(cfg.alavancagem),!!creds);
         unrealized += pnl;
         openLegs.push({ m, cfg, price, pnl });
       }
@@ -721,26 +708,13 @@ async function processPortfolio(
             const lastAuto = portfolio.last_auto_resume_at ? new Date(portfolio.last_auto_resume_at).getTime() : 0;
             const recorrente = lastAuto > 0 && (Date.now() - lastAuto) < 24 * 3600_000;
             const motivo = recorrente ? "feed_morto_recorrente" : "feed_morto";
-            let totalPnl = 0;
-            const nowIso = new Date().toISOString();
-            for (const m of ativasDb) {
-              // nativeCloseSymbol já grava ordens_log (tipo=flatten_feed_morto)
-              // e atualiza lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
-              totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_feed_morto" });
-            }
-            await sb.from("moedas_estado").update({
-              ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
-              so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
-            }).eq("portfolio_id", portfolio.id);
-            await sb.from("portfolios").update({
-              parado: true, kill_switch: true, kill_switch_motivo: motivo,
-              missing_price_streak: newStreak, feed_ok_streak: 0,
-            }).eq("id", portfolio.id);
+            const totalPnl = await guardedClose(sb,portfolio,ativasDb,creds,motivo);
+            if (portfolio.closePending) return;
             await sb.from("eventos_log").insert({
               portfolio_id: portfolio.id, nivel: "error",
               mensagem: recorrente
                 ? `[FEED MORTO · RECORRENTE] segundo apagão em <24h. FLATTEN GERAL executado (pnl ${totalPnl.toFixed(2)} USDT). kill_switch travado com motivo 'feed_morto_recorrente' — NÃO religa sozinho, aguarda intervenção manual.`
-                : `[FEED MORTO] feed público sem preço por ${newStreak} ticks e havia ${ativasDb.length} ${ativasDb.length === 1 ? "perna aberta" : "pernas abertas"}. FLATTEN GERAL executado (reduce-only, cego), pnl ${totalPnl.toFixed(2)} USDT contabilizado como flatten_feed_morto. kill_switch ATIVADO (motivo 'feed_morto', religa auto após 10 ticks estáveis).`,
+                : `[FEED MORTO] feed público sem preço por ${newStreak} ticks e havia ${ativasDb.length} ${ativasDb.length === 1 ? "perna aberta" : "pernas abertas"}. FLATTEN GERAL executado (reduce-only, cego), pnl ${totalPnl.toFixed(2)} USDT contabilizado como flatten_feed_morto. kill_switch ATIVADO (motivo 'feed_morto', revisão manual necessária).`,
             });
           } else {
             if (!portfolio.parado) {
@@ -764,36 +738,7 @@ async function processPortfolio(
           await sb.from("portfolios").update({ missing_price_streak: 0 }).eq("id", portfolio.id);
           portfolio.missing_price_streak = 0;
         }
-        // Feed OK → conta streak de estabilidade e tenta religamento automático
-        // se o kill_switch atual for de 'feed_morto'.
-        const prevOk = Number(portfolio.feed_ok_streak ?? 0);
-        const newOk = prevOk + 1;
-        await sb.from("portfolios").update({ feed_ok_streak: newOk }).eq("id", portfolio.id);
-        portfolio.feed_ok_streak = newOk;
-        if (
-          portfolio.kill_switch &&
-          portfolio.kill_switch_motivo === "feed_morto" &&
-          newOk >= 10
-        ) {
-          const ativasDb = moedas.filter((m: any) => m.ciclo_ativo);
-          if (ativasDb.length === 0) {
-            const nowIso = new Date().toISOString();
-            await sb.from("portfolios").update({
-              kill_switch: false, parado: false, kill_switch_motivo: null,
-              feed_ok_streak: 0, missing_price_streak: 0,
-              last_auto_resume_at: nowIso,
-            }).eq("id", portfolio.id);
-            portfolio.kill_switch = false;
-            portfolio.parado = false;
-            portfolio.kill_switch_motivo = null;
-            portfolio.feed_ok_streak = 0;
-            portfolio.last_auto_resume_at = nowIso;
-            await sb.from("eventos_log").insert({
-              portfolio_id: portfolio.id, nivel: "info",
-              mensagem: `[FEED OK] feed público estável por 10 ticks consecutivos. Religamento automático: kill_switch desativado (motivo era 'feed_morto'). Volta a operar do zero — sem posição, grade nova no próximo sinal válido. Trava anti-loop: só religa 1x por 24h.`,
-            });
-          }
-        }
+        // Reinício após perda de feed exige revisão manual.
         const tripped = await nativeEquityGuard(sb, portfolio, moedas, creds, pre.equityLocal, {
           openLegsCount: pre.openLegs.length, missingPrice: false,
         });
@@ -805,23 +750,11 @@ async function processPortfolio(
 
 
 
-    // V4 · A3 — Adoção de órfãs ANTES de processar cada moeda em native.
-    if (creds) {
-      for (const m of moedas) {
-        const cfg = cfgBySym.get(m.symbol);
-        const est = cfg ? estMap.get(cfg.estrategia) : null;
-        if (!cfg || !est) continue;
-        await nativeAdoptOrphan(sb, portfolio, m, cfg, est, creds);
-      }
-      // Recarrega moedas (adopt pode ter alterado ciclo_ativo).
-      const { data: refreshed } = await sb.from("moedas_estado").select("*").eq("portfolio_id", portfolio.id);
-      if (refreshed) moedas.splice(0, moedas.length, ...refreshed);
+    // Não altera ordens de uma posição que não está vinculada ao ciclo.
+    if (creds && !blocked(portfolio) && !feedFailBlockOpenings) {
+      await checkUntracked(sb,portfolio,moedas,creds);
     }
 
-    // ────────────────────────────────────────────────────────────────
-    // V5 · Guards ligados no engine (equity guard dry-run + trailing + profit).
-    // Recomputa após adopt para pegar novas órfãs adotadas.
-    // ────────────────────────────────────────────────────────────────
     const post = await computeLocalEquity();
     const realized = post.realized;
     const openLegs = post.openLegs;
@@ -836,7 +769,7 @@ async function processPortfolio(
     if (portfolio.hedge_mode) {
       let notionalLong = 0, notionalShort = 0;
       for (const leg of openLegs) {
-        const notional = Number(leg.m.preco_medio) * Number(leg.m.qtd_total) * Number(leg.cfg.alavancagem ?? 1);
+        const notional = Number(leg.m.preco_medio) * positionUnits(leg.m,Number(leg.cfg.alavancagem),!!creds);
         if (leg.m.lado === "short") notionalShort += notional; else notionalLong += notional;
       }
       const imbalance = Math.abs(notionalLong - notionalShort);
@@ -862,10 +795,9 @@ async function processPortfolio(
         let totalPnl = 0;
         const nowIso = new Date().toISOString();
         for (const leg of openLegs) {
-          const avg = Number(leg.m.preco_medio);
           const qty = Number(leg.m.qtd_total);
-          const notional = avg * qty;
-          const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
+          const {net:pnlNet,feeOut} = simExit(leg.m,leg.price,Number(leg.cfg.alavancagem),FEE);
+          await saveTotals(sb,portfolio,settlement(portfolio,pnlNet,feeOut));
           totalPnl += pnlNet;
           await sb.from("ordens_log").insert({
             portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
@@ -912,24 +844,14 @@ async function processPortfolio(
           // nativeCloseSymbol já grava ordens_log (tipo=flatten_guard) e atualiza
           // lucro_acumulado + perda_dia com pnl real via getLastClosedPnl.
           const ativas = moedas.filter((m: any) => m.ciclo_ativo);
-          for (const m of ativas) {
-            totalPnl += await nativeCloseSymbol(sb, portfolio, m, creds, { tipo: "flatten_guard" });
-          }
-          await sb.from("moedas_estado").update({
-            ciclo_ativo: false, lado: null, preco_medio: null, qtd_total: null,
-            so_usadas: 0, grade: null, stale_alerted: false, last_tick_at: nowIso,
-          }).eq("portfolio_id", portfolio.id);
-          await sb.from("portfolios").update({
-            kill_switch: true,
-            kill_switch_motivo: "trailing_dd",
-          }).eq("id", portfolio.id);
+          totalPnl = await guardedClose(sb,portfolio,ativas,creds,"trailing_dd");
+          if (portfolio.closePending) return;
         } else {
           // DRY-RUN: fecha simulado a preço público.
           for (const leg of openLegs) {
-            const avg = Number(leg.m.preco_medio);
             const qty = Number(leg.m.qtd_total);
-            const notional = avg * qty;
-            const pnlNet = leg.pnl - feeUsd(notional, "taker") * 2;
+            const {net:pnlNet,feeOut} = simExit(leg.m,leg.price,Number(leg.cfg.alavancagem),FEE);
+            await saveTotals(sb,portfolio,settlement(portfolio,pnlNet,feeOut));
             totalPnl += pnlNet;
             await sb.from("ordens_log").insert({
               portfolio_id: portfolio.id, symbol: leg.m.symbol, tipo: "stop",
@@ -965,7 +887,7 @@ async function processPortfolio(
     // abertas seguem até TP/stop. O saque em si é manual na exchange.
     // Fail-closed: só avalia com equity confiável.
     const meta = Number(portfolio.profit_guard_transfer_at_usd ?? 0);
-    if (equityConfiavel && meta > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
+    if (equityConfiavel && meta > 0 && realized > 0 && !portfolio.profit_guard_hit_at && equityDry >= meta) {
       const realizadoReservado = Math.max(0, Number(portfolio.lucro_acumulado ?? 0));
       const reservaTotal = Number(portfolio.lucro_protegido_usd ?? 0) + realizadoReservado;
       const ate = new Date(Date.now() + 24 * 3_600_000).toISOString();
@@ -1009,27 +931,23 @@ async function processPortfolio(
 
 
 
-    const AUTO_RETRY_MIN = 10;
+    const funds = budget(portfolio,moedas,cfgBySym,Math.min(equityDry,capital+Number(portfolio.lucro_acumulado)),!!creds);
+    if (!equityConfiavel) portfolio.blockAdds = true;
+    moedas.sort((a:any,b:any) => Number(b.ciclo_ativo)-Number(a.ciclo_ativo));
+
     for (const m of moedas) {
+      const observation: Observation = {};
       try {
-        // Auto-restart: se estava pausada há >10min por erro transiente, destrava e tenta de novo.
-        if (m.pausada && m.erro && !String(m.erro).startsWith("TP_BELOW_FLOOR")) {
-          const desde = m.pausada_desde ? new Date(m.pausada_desde).getTime() : 0;
-          if (Date.now() - desde >= AUTO_RETRY_MIN * 60_000) {
-            await sb.from("moedas_estado").update({ pausada: false, erro: null, pausada_desde: null }).eq("id", m.id);
-            await sb.from("eventos_log").insert({
-              portfolio_id: portfolio.id, nivel: "info",
-              mensagem: `${m.symbol}[${m.lado_hint}]: auto-restart após ${AUTO_RETRY_MIN}min pausada · tentando operar novamente`,
-            });
-            m.pausada = false; m.erro = null;
-          }
-        }
+        // A pausa manual e os erros persistem até revisão.
         const cfg = cfgBySym.get(m.symbol);
-        if (!cfg) continue;
-        const est = estMap.get(cfg.estrategia);
-        if (!est) continue;
-        await processLado(sb, portfolio, m, cfg, est, blockNewCycles || feedFailBlockOpenings, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds);
+        if (!cfg || !estMap.has(cfg.estrategia)) {
+          if (m.ciclo_ativo) portfolio.blockAdds = true;
+          continue;
+        }
+        const est = estMap.get(cfg.estrategia)!;
+        await processLado(sb, portfolio, m, cfg, est, blockNewCycles || feedFailBlockOpenings, marketCircuit.blockLong, marketCircuit.blockShort, marketCircuit.reason, creds, funds, observation);
       } catch (err) {
+        portfolio.blockAdds = true;
         await sb.from("eventos_log").insert({
           portfolio_id: portfolio.id, nivel: "error",
           mensagem: `${m.symbol}[${m.lado_hint}]: ${String(err).slice(0, 300)}`,
@@ -1038,7 +956,7 @@ async function processPortfolio(
       }
 
       // Escrita ADICIONAL — snapshot ao vivo. Nunca altera decisão.
-      await writeSnapshot(sb, portfolio, m);
+      await writeSnapshot(sb, portfolio, m, observation);
     }
   } finally {
     await (sb as any).rpc("release_lock_portfolio", { p_id: portfolio.id });

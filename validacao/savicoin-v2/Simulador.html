@@ -1,0 +1,294 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://api.hyperliquid.xyz">
+<title>Savicoin • Simulador</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#091311;color:#f3faf5;font:15px/1.5 system-ui,sans-serif;--accent:#b1f897;--sub:#a2b6af;--edge:#273a34}main{max-width:1090px;margin:auto;padding:24px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:20px;border-bottom:1px solid var(--edge)}.brand{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:700;letter-spacing:-.6px}.logo{font-weight:900;font-style:italic;background:var(--accent);color:#0a2117;border-radius:11px;padding:2px 12px;font-size:23px}small,label,p,summary{color:var(--sub)}small,label{font-size:13px}.tag{color:var(--accent);font-size:12px;letter-spacing:1px;font-weight:650}h1{font-size:clamp(24px,4vw,37px);letter-spacing:-1.3px;line-height:1.2;margin:30px 0 6px}p{margin:6px 0 18px;font-size:14px}button,select,input,.file{border:1px solid #375046;border-radius:10px;background:#162821;color:#eaf5ef;padding:11px 15px;font:inherit;cursor:pointer}button:hover,.file:hover{border-color:var(--accent)}button.primary{background:var(--accent);color:#132518;font-weight:680}input{width:120px;padding:7px;margin-left:5px;font-size:16px}.actions{display:flex;gap:8px;flex-wrap:wrap}section{background:#0f1d19;border:1px solid var(--edge);border-radius:18px;padding:22px;margin:18px 0}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}strong{display:block;font-weight:630;font-size:clamp(20px,3vw,29px);letter-spacing:-.8px;font-variant-numeric:tabular-nums}.up{color:var(--accent)}.down{color:#ff9c91}canvas{width:100%;height:225px;display:block;margin:18px 0 10px}#notice{color:#f5d596;font-size:14px;padding-top:8px}h2{font-size:19px;letter-spacing:-.3px;margin:0}table{width:100%;font-variant-numeric:tabular-nums;white-space:nowrap;border-collapse:collapse;font-size:14px;text-align:right}td,th{padding:11px 6px;border-bottom:1px solid var(--edge)}th{font-weight:500;color:var(--sub);font-size:13px}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}summary{cursor:pointer}#export{padding:7px 12px;font-size:13px}#source{font-size:14px;color:var(--accent)}@media(max-width:640px){main{padding:15px}.stats{grid-template-columns:1fr 1fr}section{padding:14px}.actions>*{flex:1;text-align:center;font-size:14px;padding:10px;white-space:nowrap}canvas{height:175px}.tag{font-size:10px}#period{font-size:12px}header{padding:6px 0 14px}}
+</style>
+<main><header><div class="brand"><span class="logo">S</span>Savicoin</div><span class="tag">● &nbsp; SIMULAÇÃO &nbsp; / &nbsp; SEM ORDENS REAIS</span></header>
+<h1>Teste sua estratégia DCA</h1>
+<p>O robô simula entradas, compras adicionais e saídas a cada vela de 15 minutos.</p>
+<div class="row"><div class="actions"><select id="asset" aria-label="Ativo"><option>BTC</option><option>ETH</option><option>SOL</option></select><button class="primary" id="live">Acompanhar mercado</button><button id="demo">Exemplo</button><label class="file" tabindex="0">Abrir CSV<input hidden type="file" id="file" accept=".csv"></label></div>
+<label>Capital em US$ <input type="number" id="capital" min="100" max="10000000" step="100" value="1000"></label></div>
+<div id="notice" role="status"></div>
+<section><div class="row" style="margin-bottom:20px"><b id="source"></b><small id="period"></small></div>
+<div class="stats"><div><small>Patrimônio · US$</small><strong id="balance"></strong></div><div><small>Resultado estimado</small><strong id="ret"></strong></div><div><small>Queda máxima</small><strong id="dd"></strong></div><div><small>Taxas · US$</small><strong id="fees"></strong></div></div>
+<canvas id="chart" aria-label="Evolução do patrimônio simulado em dólares"></canvas>
+<div class="row"><small id="summary"></small><b id="state"></b></div></section>
+<section><div class="row"><h2>Operações simuladas</h2><button id="export">Exportar CSV ↓</button></div><p id="count"></p>
+<div style="overflow:auto"><table><thead><tr><th>Data · UTC</th><th>Evento</th><th>Preço · US$</th><th>Volume · US$</th><th>Resultado · US$</th></tr></thead><tbody id="ledger"></tbody></table></div></section>
+<details><summary>Entenda os critérios e os limites do teste</summary>
+<p>Este cenário simplificado usa apenas compras, sem alavancagem. A entrada acontece na abertura após um fechamento acima da média de 48 velas e abaixo da média de 8. A grade reserva 5%, 6,25% e 7,81% do capital inicial. As compras adicionais ficam a 1% e 2,3% abaixo da primeira entrada. O alvo fica 1,2% acima do preço médio e o stop, 3% abaixo. A simulação prioriza o stop em velas ambíguas e permite até uma camada adicional por vela. Após perdas realizadas de 1% no dia UTC, pausa novas entradas por 24 horas. Depois de uma queda de 5% do pico no fechamento da vela, encerra a posição e interrompe o teste.</p>
+<p>Custos estimados de 0,045% a mercado, 0,015% em ordens limitadas e deslizamento de 0,05% a mercado. Não considera funding, fila de execução, liquidação ou restrições de tamanho. O patrimônio inclui o custo estimado de encerrar a posição. A queda máxima usa o fechamento de cada vela. O motor do Supabase tem filtros adicionais. Nada aqui demonstra rentabilidade futura.</p>
+<p>O acompanhamento consulta dados públicos da Hyperliquid uma vez por minuto com a página aberta. Recalcula a janela desde o início da sessão, até 4.900 velas. Fechar a página encerra o acompanhamento. O CSV deve ter cabeçalho <code>timestamp,open,high,low,close</code>, data em milissegundos Unix, ponto decimal, linhas consecutivas de 15 minutos em ordem crescente e ao menos 50 velas fechadas.</p></details>
+<p>Uso local · Sem acesso à carteira ou às credenciais da corretora.</p></main>
+<script>
+"use strict";
+ // Fonte única da montagem de grade DCA.
+// Usada pelo engine-tick e pela UI para que orçamento e execução usem a mesma aritmética.
+
+                             
+                                                                        
+                               
+                                       
+                                      
+  
+
+                          
+              
+                      
+                    
+                     
+  
+
+                                
+                                 
+                            
+                                                                                                
+                                         
+                                         
+                                                                                                  
+                                                                                   
+                           
+  
+
+function finiteNumber(value                                    , fallback        )         {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function camadasTotais(estrategia               , maxSoOverride                         )         {
+  if (maxSoOverride != null) return Math.max(1, Math.floor(finiteNumber(maxSoOverride, 0)) + 1);
+  return Math.max(1, Math.floor(finiteNumber(estrategia.camadas, 1)));
+}
+
+function montarGrade(input                  )   
+                   
+                  
+                
+                              
+                   
+                       
+  {
+  const camadas = camadasTotais(input.estrategia, input.maxSoOverride);
+  const multVolume = finiteNumber(input.estrategia.mult_volume, 1);
+  const multDesvio = finiteNumber(input.estrategia.mult_desvio, 1);
+  const step0 = finiteNumber(input.desvioEfetivo ?? input.estrategia.desvio_pct, 0);
+  const firstUsd = Math.max(0, finiteNumber(input.firstOrderUsd, 0)) * (input.dobrarPrimeira ? 2 : 1);
+
+  const levels               = [];
+  let totalUsd = firstUsd;
+  let somaMultiplicadores = 1;
+  let accTrigger = 0;
+
+  for (let i = 1; i < camadas; i++) {
+    const volumeMult = Math.pow(multVolume, i);
+    somaMultiplicadores += volumeMult;
+    const valorUsd = firstUsd * volumeMult;
+    totalUsd += valorUsd;
+
+    const step = step0 * Math.pow(multDesvio, i - 1);
+    accTrigger += step;
+    levels.push({ idx: i, trigger_pct: accTrigger, valor_usd: valorUsd, executado: false });
+  }
+
+  return { firstUsd, camadas, maxSo: Math.max(0, camadas - 1), somaMultiplicadores, totalUsd, levels };
+}
+
+// As quantidades do simulador legado representam margem / preço.
+// Na exchange a quantidade já contém a alavancagem.
+function positionUnits(m     , leverage        , nativeFallback = false)         {
+  const native = m.ciclo_origem === "native" || m.ciclo_origem === "adopt_orphan" ||
+    (m.ciclo_origem == null && nativeFallback);
+  const units = Number(m.qtd_total) * (native ? 1 : leverage);
+  if (!Number.isFinite(units) || units <= 0) throw Error("Quantidade inválida");
+  return units;
+}
+
+function floating(m     , price        , leverage        , nativeFallback = false) {
+  const avg = Number(m.preco_medio);
+  if (![price, avg].every(v => v > 0 && Number.isFinite(v)) ||
+      !["long", "short"].includes(m.lado)) throw Error("Posição ou preço inválido");
+  return (m.lado === "short" ? -1 : 1) * (price - avg) * positionUnits(m, leverage, nativeFallback);
+}
+
+function blocked(p     , now = Date.now()) {
+  const until = p.pausado_ate ? Date.parse(p.pausado_ate) : 0;
+  const loss = Number(p.perda_dia ?? 0), limit = Number(p.perda_maxima_dia_usd ?? 0);
+  return !!(p.kill_switch || p.parado || ![loss, limit, until].every(Number.isFinite) ||
+    loss < 0 || limit < 0 || (limit > 0 && loss >= limit) || until > now);
+}
+
+function settlement(p     , net        , extraFee = 0, now = Date.now()) {
+  const loss = Number(p.perda_dia ?? 0) + Math.max(0, -net);
+  const pnl = Number(p.lucro_acumulado ?? 0) + net;
+  const fees = Number(p.taxas_acumuladas_usd ?? 0) + extraFee;
+  if (![loss,pnl,fees].every(Number.isFinite) || extraFee < 0) throw Error("Saldo inválido");
+  const cap = Number(p.perda_maxima_dia_usd);
+  const pause = cap > 0 && loss >= cap && net < 0;
+  return {
+    perda_dia: loss, lucro_acumulado: pnl, taxas_acumuladas_usd: fees,
+    ...(pause ? { pausado_ate: new Date(Math.max(Date.parse(p.pausado_ate) || 0, now + 86400000)).toISOString() } : {}),
+  };
+}
+
+// TP do adaptador HL é um gatilho a mercado. Entrada base e saída são taker.
+// As taxas de entrada já foram registradas no contador na abertura de cada ordem.
+function simExit(m     , price        , leverage        , fees                             ) {
+  const units = positionUnits(m, leverage);
+  const open = units * Number(m.preco_medio);
+  const layers = (m.grade ?? []).filter((g    ) => g.executado)
+    .reduce((s       , g    ) => s + Number(g.valor_usd) * leverage, 0);
+  if (!(layers >= 0 && layers < open)) throw Error("Grade incompatível com a posição");
+  const feeIn = (open - layers) * fees.taker + layers * fees.maker;
+  const feeOut = units * price * fees.taker;
+  return { net: floating(m, price, leverage) - feeIn - feeOut, feeIn, feeOut };
+}
+
+// Reserva a grade inteira, inclusive camadas ainda não executadas.
+// Não libera margem de ciclos fechados antes do próximo tick.
+function budget(p    , coins      , configs                , equity       , native        ) {
+  let used = 0;
+  for (const m of coins) {
+    if (!m.ciclo_ativo) continue;
+    const lev = Number(configs.get(m.symbol)?.alavancagem);
+    if (!(lev >= 1 && Number.isFinite(lev) && Number(m.preco_medio) > 0)) return {free:0};
+    used += positionUnits(m,lev,native) * Number(m.preco_medio) / lev;
+    for (const g of m.grade ?? []) if (!g.executado) {
+      if (!(Number(g.valor_usd) > 0)) return {free:0};
+      used += Number(g.valor_usd);
+    }
+  }
+  return { free: Math.max(0, Math.min(Number(p.capital_usd), equity) - used) };
+}
+
+function reserve(b              , total       , lev       , stopPct       ) {
+  if (![b.free,total,lev,stopPct].every(Number.isFinite) || lev < 1 || !(total > 0) ||
+    !(stopPct > 0 && stopPct < 100) || total > b.free) return false;
+  b.free -= total;
+  return true;
+}
+
+const $=id=>document.getElementById(id), step=900000, slip=.0005, fees={maker:.00015,taker:.00045};
+const fmt=x=>x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+function date(t){return new Date(t).toISOString().slice(0,16).replace("T"," ")}
+function dataCheck(rows){
+ if(rows.length<50||rows.length>100000)throw Error("Use de 50 a 100.000 velas.");
+ for(const [i,r] of rows.entries()){
+  if(![r.t,r.o,r.h,r.l,r.c].every(v=>Number.isFinite(v)&&v>0)||r.t%step!==0||r.t+step>Date.now()||r.h<Math.max(r.o,r.c)||r.l>Math.min(r.o,r.c)||(i&&r.t-rows[i-1].t!==step))throw Error("Dados inválidos ou intervalo incompleto na vela "+(i+1)+".");
+ }
+ return rows;
+}
+function sample(){
+ let seed=2459,px=100;
+ const rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ return Array.from({length:960},(_,i)=>{
+ const o=px,c=px*=1+(rand()-.5)*.014+.0012*Math.sin(i/35);
+ return {t:Date.UTC(2025,0,1)+i*step,o,c,h:Math.max(o,c)*(1+rand()*.004),l:Math.min(o,c)*(1-rand()*.004)};
+ });
+}
+function replay(rows,capital){
+ const log=[],curve=[],p={lucro_acumulado:0,perda_dia:0,perda_maxima_dia_usd:capital*.01};
+ let m=null,anchor=0,peak=capital,dd=0,day=-1,paid=0,closed=0,wins=0;
+ const plan=montarGrade({firstOrderUsd:capital*.05,estrategia:{camadas:3,mult_volume:1.25,mult_desvio:1.3,desvio_pct:1}});
+ function exit(c,price,event){
+   const px=price*(1-slip),r=simExit(m,px,1,fees);
+   paid+=r.feeOut;Object.assign(p,settlement(p,r.net,r.feeOut,c.t));
+   log.push([date(c.t),event,px,m.qtd_total*px,r.net]);closed++;wins+=Number(r.net>0);m=null;
+ }
+ for(const [i,c] of rows.entries()){
+   const today=Math.floor(c.t/86400000);if(day!==today){day=today;p.perda_dia=0}
+   if(!m&&!blocked(p,c.t)&&i>=48){
+    const sma=n=>rows.slice(i-n,i).reduce((sum,c)=>sum+c.c,0)/n;
+    const last=rows[i-1].c;
+    if(last>sma(48)&&last<sma(8)&&reserve({free:capital+Math.min(0,p.lucro_acumulado)},plan.totalUsd,1,3)){
+     anchor=c.o*(1+slip);
+     m={preco_medio:anchor,qtd_total:plan.firstUsd/anchor,lado:"long",ciclo_origem:"sim",grade:plan.levels.map(g=>({...g}))};
+     paid+=plan.firstUsd*fees.taker;log.push([date(c.t),"Entrada",anchor,plan.firstUsd,null]);
+    }
+   }
+   if(m){
+    const stop=m.preco_medio*.97,tp=m.preco_medio*1.012,g=m.grade.find(g=>!g.executado),level=g?anchor*(1-g.trigger_pct/100):0;
+    if(c.l<=stop)exit(c,Math.min(c.o,stop),"Stop");
+    else if(g&&c.l<=level&&!blocked(p,c.t)){
+     const q=g.valor_usd/level;
+     m.preco_medio=(m.preco_medio*m.qtd_total+g.valor_usd)/(m.qtd_total+q);
+     m.qtd_total+=q;g.executado=true;paid+=g.valor_usd*fees.maker;log.push([date(c.t),"Camada "+g.idx,level,g.valor_usd,null]);
+    }else if(c.h>=tp)exit(c,tp,"Alvo");
+   }
+   const equity=capital+p.lucro_acumulado+(m?simExit(m,c.c*(1-slip),1,fees).net:0);
+   peak=Math.max(peak,equity);dd=Math.max(dd,1-equity/peak);
+   if(dd>=.05&&!p.kill_switch){if(m)exit(c,c.c,"Proteção");p.kill_switch=true}
+   curve.push(equity);
+ }
+ return {curve,log,paid,dd,closed,wins,state:p.kill_switch?"Teste interrompido":m?"Posição aberta":blocked(p,rows.at(-1).t)?"Em pausa":"Sem posição"};
+}
+let rows=[],source="",result,version=0,watch=false,timer;
+function plot(){
+ if(!result)return;
+ const canvas=$("chart"),w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio||1;
+ canvas.width=w*d;canvas.height=h*d;const pen=canvas.getContext("2d");pen.scale(d,d);
+ const a=result.curve,lo=Math.min(...a),hi=Math.max(...a),range=hi-lo||1;
+ const color=a.at(-1)>=a[0]?"#b1f897":"#ff9c91";
+ const x=i=>i/(a.length-1)*(w-80)+2,y=v=>14+(hi-v)/range*(h-32);
+ pen.font="11px system-ui";pen.fillStyle="#90a89e";pen.textAlign="right";
+ for(let i=0;i<=4;i++){
+ const v=hi-range*i/4;pen.strokeStyle="#263a33";pen.beginPath();pen.moveTo(0,y(v));pen.lineTo(w-76,y(v));pen.stroke();pen.fillText(fmt(v),w-1,y(v)+4);
+ }
+ pen.beginPath();a.forEach((v,i)=>pen.lineTo(x(i),y(v)));pen.strokeStyle=color;pen.lineWidth=2;pen.stroke();
+ const fill=pen.createLinearGradient(0,0,0,h);fill.addColorStop(0,color+"3a");fill.addColorStop(1,color+"00");pen.lineTo(x(a.length-1),h);pen.lineTo(0,h);pen.closePath();pen.fillStyle=fill;pen.fill();
+}
+function render(){
+ const start=Number($("capital").value);if(!(start>=100&&start<=1e7)){$("capital").value=1000;return render()}
+ result=replay(rows,start);
+ const {curve,log,paid,dd,closed,wins,state}=result,end=curve.at(-1);
+ $("source").textContent=source;$("period").textContent=date(rows[0].t).slice(0,10)+" → "+date(rows.at(-1).t+step)+" UTC";
+ $("balance").textContent=fmt(end);$("ret").textContent=fmt((end/start-1)*100)+"%";$("ret").className=end>=start?"up":"down";
+ $("fees").textContent=fmt(paid);$("dd").textContent=fmt(dd*100)+"%";$("state").textContent=state;
+ $("summary").textContent=rows.length+" velas  ·  "+closed+" ciclos fechados  ·  "+wins+" positivos";
+ $("count").textContent="Últimos "+Math.min(log.length,10)+" de "+log.length+" eventos. O CSV inclui todos.";
+ $("ledger").replaceChildren();
+ for(const row of log.slice(-10).reverse()){
+ const tr=$("ledger").insertRow();row.forEach((v,i)=>{const cell=tr.insertCell();cell.textContent=v===null?"—":i<2?v:fmt(v);if(i===4&&v!==null)cell.className=v>=0?"up":"down"});
+ }
+ plot();
+}
+function stop(){version++;clearTimeout(timer);watch=false;$("live").textContent="Acompanhar mercado";$("notice").textContent=""}
+function demo(){stop();source="Exemplo fictício · dados sintéticos";rows=sample();render()}
+$("demo").onclick=demo;$("asset").onchange=demo;$("capital").onchange=render;window.onresize=plot;
+$("live").onclick=()=>{
+ if(watch){stop();$("notice").textContent="Atualização interrompida. O último teste continua visível.";return}
+ stop();watch=true;$("live").textContent="Parar atualização";
+ const id=version,coin=$("asset").value,startTime=Math.floor(Date.now()/step)*step-960*step;
+ async function update(){
+  $("notice").textContent="Consultando a Hyperliquid…";
+  try{
+   const endTime=Date.now();
+   if((endTime-startTime)/step>4900)throw Error("Janela de teste concluída.");
+   const r=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin,interval:"15m",startTime,endTime}}),signal:AbortSignal.timeout(12000)});
+   if(!r.ok)throw Error("HTTP "+r.status);
+   const list=await r.json();if(version!==id)return;
+   const data=dataCheck(list.filter(b=>b.t>=startTime&&Number(b.t)+step<=endTime).map(b=>({t:+b.t,o:+b.o,h:+b.h,l:+b.l,c:+b.c})));
+   if(data[0].t!==startTime||data.at(-1).t+step!==Math.floor(endTime/step)*step)throw Error("Janela incompleta.");
+   source=coin+" · Hyperliquid · simulação";rows=data;render();
+   $("notice").textContent="Atualização automática a cada minuto. Apenas velas fechadas entram no cálculo.";
+  }catch(e){if(version!==id)return;stop();$("notice").textContent="A consulta parou. Os dados anteriores continuam na tela. Verifique a conexão ou abra um CSV. "+e.message;return}
+  timer=setTimeout(update,60000);
+ }
+ update();
+};
+$("file").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;stop();const id=version;
+ try{
+  if(file.size>12000000)throw Error("Tamanho acima de 12 MB.");
+  const lines=(await file.text()).trim().split(/\r?\n/);if(version!==id)return;
+  if(lines.shift().trim().toLowerCase()!=="timestamp,open,high,low,close")throw Error("Confira o cabeçalho do CSV.");
+  rows=dataCheck(lines.map(line=>{const [t,o,h,l,c]=line.split(",").map(Number);return {t,o,h,l,c}}));source="CSV local · "+file.name;render();
+ }catch(e){$("notice").textContent="Arquivo não carregado. "+e.message}finally{$("file").value=""}
+};
+document.querySelector(".file").onkeydown=e=>{if(e.key==="Enter")$("file").click()};
+$("export").onclick=()=>{
+ const csv=["utc,evento,preco_usd,volume_usd,resultado_usd",...result.log.map(row=>row.map(v=>typeof v==="number"?v.toFixed(6):v).join(","))].join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="savicoin-"+(source.includes("fictício")?"exemplo":source.includes("Hyperliquid")?$("asset").value:"local")+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+demo();
+</script></html>

@@ -1,0 +1,35 @@
+HIPÓTESE FIXADA ANTES DA APURAÇÃO
+
+A absorção de um fluxo excepcional pode interromper uma corrida de compras ou
+vendas forçadas. Se o preço se afasta muito da abertura com volume elevado e
+volta antes do fechamento, o movimento contrário pode persistir por 12 horas.
+O pavio e o volume são aproximações. Não identificam diretamente liquidações.
+
+Universo fixo de perpétuos Hyperliquid BTC, ETH e SOL. Velas de uma hora UTC.
+Sem seleção por desempenho. Seis blocos de dois meses de janeiro a dezembro de
+2025. Janeiro e fevereiro de 2026 ficam separados até a avaliação final.
+No começo de cada bloco, para cada ativo, calibrar quantis nos 90 dias anteriores.
+Usar quantil 98 da excursão absoluta máxima a partir da abertura, em percentual
+da abertura, e quantil 90 do volume na moeda base. Interpolação linear.
+Exigir ambas as condições na mesma vela. Se a excursão dominante foi para baixo
+e a vela fechou nos 40% superiores da faixa, comprar. Se foi para cima e fechou
+nos 40% inferiores, vender. Descartar empates e velas planas.
+
+Uma hora completa de atraso após o sinal. Entrar na abertura t+2 e sair na
+abertura t+14, sem stop intrabar, sem aumentar posições. Apenas um ativo por vez.
+Em colisões, usar maior razão excursão/limiar e desempatar em ordem alfabética.
+Ignorar sinais enquanto posicionado, sem carregar posições entre blocos. Não
+aceitar negócios que saiam no bloco seguinte. Capital inicial por bloco de
+10.000 USDC, nocional limitado a 25% do saldo, sem alavancar. Arredondar para
+baixo em quantidades de 5, 4 e 2 casas para BTC, ETH e SOL. Medir o risco
+também pelo pior extremo de cada vela. Desconsiderar juros do saldo ocioso.
+
+Por ponta, cobrar 4,5 pb taker sobre o preço executado, 1 pb de meio spread
+e 3 pb de impacto/deslizamento adverso. Estresse com 2 e 6 pb, respectivamente.
+Aplicar taxas históricas de funding em cada hora posterior à entrada até a saída
+inclusive, aproximando o oráculo pela abertura da respectiva hora. Não substituir
+faltas por zero. Se houver lacunas, parar. Verificar coerência dos timestamps.
+Aprovação para continuar apenas em simulação requer simultaneamente pelo menos
+4 de 6 blocos positivos, composto positivo mesmo no estresse, hold-out positivo
+em ambos os cenários, e no mínimo 30 operações nos 6 blocos e 10 no hold-out.
+Não retunar nem inverter o sinal após observar os blocos.

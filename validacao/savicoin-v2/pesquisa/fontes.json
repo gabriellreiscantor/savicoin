@@ -1,0 +1,64 @@
+{
+  "precos_e_funding": "https://github.com/guibvieira/freqtrade-hyperliquid-data/tree/fd2e97371185ad20cb590dffd13045a4d83aac16/user_data/data/hyperliquid/futures",
+  "conferencia": "https://github.com/molinamanlio/perp-funding-study/tree/43027ae93977c063430f5c9fd2ef140bbfba762e/data/full",
+  "arquivos": {
+    "BTC_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "0a100e0344b539163f030b470cf1b2144cc8c0bb4374c984d06772f66bfbdae5",
+      "git_blob": "abf04d6729aa242bf8174581fdca3aad91b535a8"
+    },
+    "BTC_USDC_USDC-1h-futures.feather": {
+      "sha256": "623e137868816caeae7452d1e35225458ead64826d3d9c5dfb5216ed2178391f",
+      "git_blob": "4c817c366d6d90fcab7cd3d815bcd27b36c8d408"
+    },
+    "ETH_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "7b55b522e43b9bcc89127542f88fbdc43a4dd83d84da75cb2045ee6b76ac4a08",
+      "git_blob": "94f6b9758fe878cf0e0446d81439a99358113f3f"
+    },
+    "ETH_USDC_USDC-1h-futures.feather": {
+      "sha256": "b7b832dc329f32a40a652c20e968bb52ce71b56ded8ce167d93d37a0c602ac10",
+      "git_blob": "b7244c6fc4fa9bba2cf6a8f267031c6b37b25f33"
+    },
+    "SOL_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "b5d706879df50f56027c38d0346f70ed2b133434ed6c7e358726aeb9c3da41b2",
+      "git_blob": "0c2ffcf9885f902201506d9a9f68734fce8def36"
+    },
+    "SOL_USDC_USDC-1h-futures.feather": {
+      "sha256": "8bcaa8749d7967a91dc243fcc3681b0d63bb61124183f8c143b92ed8bb515165",
+      "git_blob": "442adf2d737e7f39e1ac7487dacfd0626ae26297"
+    },
+    "historico.csv.gz": {
+      "sha256": "9137eef94bae051acd6d8152a16d2b5e442ada73de521e323bda7d9c8df34bcc"
+    },
+    "reserva.csv.gz": {
+      "sha256": "1eeab6dc5f1d6e4553829b07165e401c8e75728f285287363b26f87a7bae6cbb"
+    },
+    "extensao/BTC_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "2a5452e665b27610e11d5b6a33295fa5e8e569b22f2611ccfd2a74097ec20fa0",
+      "git_blob": "946e9de493aec53b439df756c9d3695a6a774195"
+    },
+    "extensao/BTC_USDC_USDC-1h-futures.feather": {
+      "sha256": "72819efb052837e35c8dd41f5a4deb831e7cafa25896546f2bd82de0163c548b",
+      "git_blob": "a56abd79760d1745c19aa4e3a3920113a75e7858"
+    },
+    "extensao/ETH_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "3fcaebdfc10d3241f73b50dad60afee7f9c1a88bbb2923efe82aa07f121f57ca",
+      "git_blob": "ac8aa01630f3da7c6e812647b8a22db49f61ae40"
+    },
+    "extensao/ETH_USDC_USDC-1h-futures.feather": {
+      "sha256": "b985183272cacf7eb73267b7c8fa93cb0dd9d68a797773eede2b96c3785b498e",
+      "git_blob": "15fed4f3937e2884e300a565c86ae0dc352cb337"
+    },
+    "extensao/SOL_USDC_USDC-1h-funding_rate.feather": {
+      "sha256": "77cd790e1ec592475e0c8208e5d56ea1c0305eb052a5bc8889e9982c419805da",
+      "git_blob": "5bbc2936690bba0eadd6dd08c86911179da514e5"
+    },
+    "extensao/SOL_USDC_USDC-1h-futures.feather": {
+      "sha256": "86231f41fefe79d2e1123028a838dda595b4724d741f26356ffd6cb4a0165f19",
+      "git_blob": "6c0368a4e936359babde205ab8d6a8fb4bc8c6f1"
+    },
+    "extensao.csv.gz": {
+      "sha256": "909055dc48b3a1b9317216e943f01746c1abcf6e4b2dca5958921755bd6afff5"
+    }
+  },
+  "extensao": "https://github.com/Peng1211/freqtrade_hyperliquid_download-data/tree/3cb6b1676f85b35f9ffd444422953d3489413dcb/user_data/data/hyperliquid/futures"
+}

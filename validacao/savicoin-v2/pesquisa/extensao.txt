@@ -1,0 +1,7 @@
+Verificação adicional definida após o hold-out inicial e antes de calcular novos resultados.
+O hold-out inicial registra apenas 8 operações. Ele permanece reprovado pelo mínimo
+pré-fixado de 10. Não alterar o protocolo nem o resultado inicial.
+Rodar as mesmas regras em uma segunda base de mercado, no período adicional disponível
+de 01/03/2026 a 17/12/2026 UTC inclusive. Usar quatro blocos bimestrais completos e
+um bloco parcial a partir de 01/11/2026. Publicar todos, incluindo perdas.
+Usar o mesmo código de simulação, parâmetros, custos e teste de estresse.
